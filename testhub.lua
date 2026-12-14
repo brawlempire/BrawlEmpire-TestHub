@@ -330,12 +330,12 @@ Loc.add("es", {
 	["ks.state.ready"] = "Listo para autenticar", ["ks.state.authenticating"] = "Autenticando...", ["ks.state.activated"] = "Premium activado",
 	["ks.state.invalid"] = "Clave inválida", ["ks.state.expired"] = "Clave expirada", ["ks.state.connection"] = "Error de conexión",
 	["ks.detail.ready"] = "Introduce tu clave o pulsa Obtener clave.", ["ks.detail.authenticating"] = "Validando con el servicio...",
-	["ks.detail.activated"] = "Cuenta Premium · sesión activa.", ["ks.detail.invalid"] = "La clave no es válida.", ["ks.detail.expired"] = "La clave caducó. Pulsa Obtener clave y genera otra con LootLabs.", ["ks.timeleft"] = "Tiempo restante:", ["ks.warn.title"] = "Premium por expirar", ["ks.warn.60"] = "Quedan menos de 60 minutos.", ["ks.warn.10"] = "Quedan menos de 10 minutos.",
+	["ks.detail.activated"] = "Cuenta Premium · sesión activa.", ["ks.detail.invalid"] = "La clave no es válida.", ["ks.detail.expired"] = "La clave caducó. Pulsa Obtener clave y genera otra con LootLabs.", ["ks.timeleft"] = "Tiempo restante:", ["ks.notime"] = "Sin contador", ["ks.notime.short"] = "Sin hora del servidor.", ["ks.notime.detail"] = "Contador no disponible: falta la hora del servidor. El servidor controla la expiración.", ["ks.warn.title"] = "Premium por expirar", ["ks.warn.60"] = "Quedan menos de 60 minutos.", ["ks.warn.10"] = "Quedan menos de 10 minutos.",
 	["ks.detail.connection"] = "No se pudo contactar con el servicio.",
 	["ks.detail.nobackend"] = "Servicio de claves no configurado: Premium aún no está disponible. Free funciona igual.",
 	["ks.detail.format"] = "Formato no válido (8-128 caracteres: letras, números, - y _). No se envió nada.",
 	["ks.detail.demo"] = "Vista de demostración: no es un resultado real.", ["ks.demo"] = "DEMO",
-	["ks.detail.creating"] = "Creando sesión de clave...", ["ks.detail.mismatch"] = "Esta clave pertenece a otra cuenta.", ["ks.detail.revoked"] = "La clave fue revocada. Obtén una nueva.",
+	["ks.detail.creating"] = "Creando sesión de clave...", ["ks.detail.mismatch"] = "Esta clave pertenece a otra cuenta.", ["ks.detail.revoked"] = "La clave fue revocada o reemplazada por otra más nueva.",
 	["ks.detail.ratelimited"] = "Demasiados intentos. Espera un momento.", ["ks.detail.provider"] = "Este proveedor aún no está disponible.", ["ks.detail.nohttp"] = "Tu executor no permite peticiones HTTP. Free funciona igual.",
 	["ks.detail.badresponse"] = "Respuesta no válida del servicio. Free funciona igual.", ["ks.detail.timeout"] = "El servicio tardó demasiado en responder.", ["ks.detail.sessionexpired"] = "La sesión caducó antes de completar las tareas. Pulsa Obtener clave otra vez.",
 	["ks.link.copied"] = "Enlace copiado. Pégalo en tu navegador y completa las tareas: Premium se activa solo.", ["ks.link.manual"] = "No se pudo copiar el enlace. Cópialo a mano:", ["ks.session.ended"] = "Tu sesión Premium terminó. Vuelves a Free.",
@@ -411,12 +411,12 @@ Loc.add("en", {
 	["ks.state.ready"] = "Ready for Authentication", ["ks.state.authenticating"] = "Authenticating...", ["ks.state.activated"] = "Premium Activated",
 	["ks.state.invalid"] = "Invalid Key", ["ks.state.expired"] = "Expired Key", ["ks.state.connection"] = "Connection Error",
 	["ks.detail.ready"] = "Enter your key or press Get Key.", ["ks.detail.authenticating"] = "Validating with the service...",
-	["ks.detail.activated"] = "Premium account · session active.", ["ks.detail.invalid"] = "The key is not valid.", ["ks.detail.expired"] = "The key has expired. Press Get Key and get a new one with LootLabs.", ["ks.timeleft"] = "Time left:", ["ks.warn.title"] = "Premium expiring", ["ks.warn.60"] = "Less than 60 minutes left.", ["ks.warn.10"] = "Less than 10 minutes left.",
+	["ks.detail.activated"] = "Premium account · session active.", ["ks.detail.invalid"] = "The key is not valid.", ["ks.detail.expired"] = "The key has expired. Press Get Key and get a new one with LootLabs.", ["ks.timeleft"] = "Time left:", ["ks.notime"] = "No timer", ["ks.notime.short"] = "No server time.", ["ks.notime.detail"] = "Timer unavailable: no server time. The server still controls expiry.", ["ks.warn.title"] = "Premium expiring", ["ks.warn.60"] = "Less than 60 minutes left.", ["ks.warn.10"] = "Less than 10 minutes left.",
 	["ks.detail.connection"] = "Could not reach the service.",
 	["ks.detail.nobackend"] = "Key service not configured: Premium is not available yet. Free works as usual.",
 	["ks.detail.format"] = "Invalid format (8-128 characters: letters, numbers, - and _). Nothing was sent.",
 	["ks.detail.demo"] = "Demo preview: not a real result.", ["ks.demo"] = "DEMO",
-	["ks.detail.creating"] = "Creating key session...", ["ks.detail.mismatch"] = "This key belongs to another account.", ["ks.detail.revoked"] = "The key was revoked. Get a new one.",
+	["ks.detail.creating"] = "Creating key session...", ["ks.detail.mismatch"] = "This key belongs to another account.", ["ks.detail.revoked"] = "The key was revoked or replaced by a newer one.",
 	["ks.detail.ratelimited"] = "Too many attempts. Wait a moment.", ["ks.detail.provider"] = "This provider is not available yet.", ["ks.detail.nohttp"] = "Your executor does not allow HTTP requests. Free works as usual.",
 	["ks.detail.badresponse"] = "Invalid response from the service. Free works as usual.", ["ks.detail.timeout"] = "The service took too long to respond.", ["ks.detail.sessionexpired"] = "The session expired before the tasks were completed. Press Get Key again.",
 	["ks.link.copied"] = "Link copied. Paste it in your browser and complete the tasks: Premium activates by itself.", ["ks.link.manual"] = "Could not copy the link. Copy it by hand:", ["ks.session.ended"] = "Your Premium session ended. Back to Free.",
@@ -1608,7 +1608,7 @@ local function refreshBrand()
 	local sub = brand:FindFirstChild("Sub")
 	if not sub then return end
 	local premium = Core.Auth.tier == "premium"
-	local left = premium and Core.Auth.timeLeft and Core.Auth.timeLeft()
+	local left = premium and Core.Auth.timeText and Core.Auth.timeText()
 	sub.Text = Core.T("tier." .. (premium and "premium" or "free")) .. " · " .. (left or (Config.Version .. " · " .. Core.T("day." .. (os.date("%w") or "0"))))
 	sub.TextColor3 = premium and C.Pink or C.Muted
 end
@@ -1734,16 +1734,22 @@ do
 	local KNOWN = { ok = true, pending = true, invalid = true, expired = true, revoked = true, mismatch = true, rate_limited = true, bad_request = true, unavailable = true }
 	-- <TIMER:BEGIN>
 	net.Timer = {} -- hora del SERVIDOR + reloj monotono; nunca la hora del dispositivo
-	function net.Timer.httpDate(s) -- "Sun, 13 Dec 2026 10:00:00 GMT" -> epoch UTC
-		local d, name, y, h, m, sec = tostring(s or ""):match("(%d+) (%a%a%a) (%d%d%d%d) (%d%d):(%d%d):(%d%d) GMT")
-		local month = d and ({ Jan = 1, Feb = 2, Mar = 3, Apr = 4, May = 5, Jun = 6, Jul = 7, Aug = 8, Sep = 9, Oct = 10, Nov = 11, Dec = 12 })[name]
+	function net.Timer.httpDate(s) -- RFC 7231 IMF-fixdate: "Sun, 13 Dec 2026 10:00:00 GMT" (estricto) -> epoch UTC | nil
+		if type(s) ~= "string" then return nil end
+		local wd, d, name, y, h, m, sec = s:match("^%s*(%a%a%a), (%d%d) (%a%a%a) (%d%d%d%d) (%d%d):(%d%d):(%d%d) GMT%s*$")
+		local month = ({ Jan = 1, Feb = 2, Mar = 3, Apr = 4, May = 5, Jun = 6, Jul = 7, Aug = 8, Sep = 9, Oct = 10, Nov = 11, Dec = 12 })[name]
 		if not month then return nil end
-		y = tonumber(y) - (month <= 2 and 1 or 0)
+		d, y, h, m, sec = tonumber(d), tonumber(y), tonumber(h), tonumber(m), tonumber(sec)
+		local leap = y % 4 == 0 and (y % 100 ~= 0 or y % 400 == 0)
+		local last = ({ 31, leap and 29 or 28, 31, 30, 31, 30, 31, 31, 30, 31, 30, 31 })[month]
+		if d < 1 or d > last or h > 23 or m > 59 or sec > 60 then return nil end
+		y = y - (month <= 2 and 1 or 0)
 		local era = math.floor(y / 400)
 		local yoe = y - era * 400
-		local doy = math.floor((153 * ((month + 9) % 12) + 2) / 5) + tonumber(d) - 1
+		local doy = math.floor((153 * ((month + 9) % 12) + 2) / 5) + d - 1
 		local days = era * 146097 + yoe * 365 + math.floor(yoe / 4) - math.floor(yoe / 100) + doy - 719468
-		return days * 86400 + tonumber(h) * 3600 + tonumber(m) * 60 + tonumber(sec)
+		if ({ "Thu", "Fri", "Sat", "Sun", "Mon", "Tue", "Wed" })[days % 7 + 1] ~= wd then return nil end
+		return days * 86400 + h * 3600 + m * 60 + sec
 	end
 	function net.Timer.start(expiresAt, serverNow, clock)
 		local at = clock()
@@ -1774,6 +1780,10 @@ do
 		if serverNow then net.left = net.Timer.start(expiresAt, serverNow, os.clock) end
 	end
 	function Auth.timeLeft() return Auth.tier == "premium" and net.left and net.Timer.format(net.left()) or nil end
+	function Auth.timeText() -- nil en Free; en Premium, contador o aviso de que no hay uno fiable
+		if Auth.tier ~= "premium" then return nil end
+		return Auth.timeLeft() or Loc.T("ks.notime")
+	end
 	function net.begin() net.seq = net.seq + 1 return net.seq end
 	function net.base() -- solo HTTPS y host simple; Url vacia = Premium no disponible
 		local u = tostring(cfg.Url or ""):gsub("/+$", "")
@@ -1816,10 +1826,12 @@ do
 		local okD, d = pcall(HttpService.JSONDecode, HttpService, slot.res.Body)
 		if not okD or type(d) ~= "table" then return nil, "badresponse" end
 		if d.nonce ~= nonce then return nil, "badnonce" end -- respuesta repetida o ajena
-		d.serverNow = nil -- solo vale la cabecera Date de la respuesta HTTP
+		d.serverNow, net.headerNames = nil, {} -- hora SOLO del backend: data.serverTime o, si falta, la cabecera Date
 		for k, v in pairs(type(slot.res.Headers) == "table" and slot.res.Headers or {}) do
+			table.insert(net.headerNames, tostring(k))
 			if tostring(k):lower() == "date" then d.serverNow = net.Timer.httpDate(v) end
 		end
+		if type(d.data) == "table" and type(d.data.serverTime) == "number" then d.serverNow = d.data.serverTime end
 		if type(d.ok) ~= "boolean" or type(d.status) ~= "string" or not KNOWN[d.status] or d.ok ~= (d.status == "ok" or d.status == "pending") then return nil, "badresponse" end
 		return d
 	end
@@ -1893,6 +1905,10 @@ do
 		net.store(token)
 		Auth.tier = "premium" -- unico lugar donde el tier pasa a premium
 		setState("Activated")
+		if not net.left then
+			notify("ks.notime", "ks.notime.short", "Warning", 8)
+			warn("[BrawlEmpire] sin hora del servidor; cabeceras recibidas: " .. table.concat(net.headerNames or {}, ", "))
+		end
 		pcall(Core.Modules.resolve) -- carga los modulos Premium que ahora esten permitidos
 		net.recheck(net.act)
 		net.countdown(net.act)
@@ -2384,10 +2400,10 @@ do
 			local angle = (os.clock() * 360) % 360
 			if u.spin then u.sIcon.Rotation = angle end
 			if KS.loading then u.loadIcon.Rotation = angle end
-			local left = KS.visible and Auth.state == "Activated" and not u.demo.Visible and Auth.timeLeft()
-			if left then
+			if KS.visible and Auth.state == "Activated" and Auth.tier == "premium" and not u.demo.Visible then
+				local left = Auth.timeLeft()
 				Loc.track(u.sDetail, "Text", "")
-				u.sDetail.Text = Loc.T("ks.timeleft") .. " " .. left
+				u.sDetail.Text = left and (Loc.T("ks.timeleft") .. " " .. left) or Loc.T("ks.notime.detail")
 			end
 			if KS.visible and (Core.Experience and Core.Experience.Name) ~= u.shownGame then renderInfo() end -- el nombre llega despues de abrir
 		end)
@@ -2527,7 +2543,7 @@ connect(RunService.RenderStepped, function()
 	local t = math.floor(now - start)
 	playtime.Text = string.format("%02d:%02d", t // 60, t % 60)
 	players.Text = Loc.T("home.players", #Players:GetPlayers(), Players.MaxPlayers)
-	status.Text = Core.Auth.timeLeft and Core.Auth.timeLeft() or (f .. " FPS | " .. pingText)
+	status.Text = Core.Auth.timeText and Core.Auth.timeText() or (f .. " FPS | " .. pingText)
 	refreshBrand() -- sigue a Core.Auth.tier sin necesitar un evento
 end)
 
