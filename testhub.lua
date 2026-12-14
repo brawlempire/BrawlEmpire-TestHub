@@ -18,7 +18,7 @@ local Config = {
 	File = "BrawlEmpire.json",
 	Logo = "https://i.imgur.com/Nd5iGsQ.png",
 	Links = { Discord = "", TikTok = "" }, -- pon tus enlaces
-	KeySystem = { Url = "https://brawl-empire-api-test.brawlempire26.workers.dev", ShowOnStart = true, Timeout = 10, ExtraButtons = false }, -- Url: servicio de claves (backend, solo HTTPS; NO es un secreto). Vacia = autenticacion premium NO disponible (Free funciona igual). Opcionales: PollInterval=3, RecheckSeconds=300, PollMaxSeconds=2100, OpenBrowser=true. Nunca pongas secretos aqui
+	KeySystem = { Url = "https://brawl-empire-api-test.brawlempire26.workers.dev", ShowOnStart = true, Timeout = 10, ExtraButtons = false, Remember = true }, -- Remember: guarda el token de sesion (nunca la key). Url: servicio de claves (backend, solo HTTPS; NO es un secreto). Vacia = autenticacion premium NO disponible (Free funciona igual). Opcionales: PollInterval=3, RecheckSeconds=300, PollMaxSeconds=2100, OpenBrowser=true. Nunca pongas secretos aqui
 	ExposeCore = true, -- true: publica Core en getgenv().BrawlEmpire para cargar modulos desde archivos externos (false si todo va en este archivo)
 }
 local function rgb(hex) return Color3.fromHex(hex) end
@@ -330,7 +330,7 @@ Loc.add("es", {
 	["ks.state.ready"] = "Listo para autenticar", ["ks.state.authenticating"] = "Autenticando...", ["ks.state.activated"] = "Premium activado",
 	["ks.state.invalid"] = "Clave inválida", ["ks.state.expired"] = "Clave expirada", ["ks.state.connection"] = "Error de conexión",
 	["ks.detail.ready"] = "Introduce tu clave o pulsa Obtener clave.", ["ks.detail.authenticating"] = "Validando con el servicio...",
-	["ks.detail.activated"] = "Cuenta Premium · sesión activa.", ["ks.detail.invalid"] = "La clave no es válida.", ["ks.detail.expired"] = "La clave ha caducado. Obtén una nueva.",
+	["ks.detail.activated"] = "Cuenta Premium · sesión activa.", ["ks.detail.invalid"] = "La clave no es válida.", ["ks.detail.expired"] = "La clave caducó. Pulsa Obtener clave y genera otra con LootLabs.", ["ks.timeleft"] = "Tiempo restante:", ["ks.warn.title"] = "Premium por expirar", ["ks.warn.60"] = "Quedan menos de 60 minutos.", ["ks.warn.10"] = "Quedan menos de 10 minutos.",
 	["ks.detail.connection"] = "No se pudo contactar con el servicio.",
 	["ks.detail.nobackend"] = "Servicio de claves no configurado: Premium aún no está disponible. Free funciona igual.",
 	["ks.detail.format"] = "Formato no válido (8-128 caracteres: letras, números, - y _). No se envió nada.",
@@ -340,7 +340,7 @@ Loc.add("es", {
 	["ks.detail.badresponse"] = "Respuesta no válida del servicio. Free funciona igual.", ["ks.detail.timeout"] = "El servicio tardó demasiado en responder.", ["ks.detail.sessionexpired"] = "La sesión caducó antes de completar las tareas. Pulsa Obtener clave otra vez.",
 	["ks.link.copied"] = "Enlace copiado. Pégalo en tu navegador y completa las tareas: Premium se activa solo.", ["ks.link.manual"] = "No se pudo copiar el enlace. Cópialo a mano:", ["ks.session.ended"] = "Tu sesión Premium terminó. Vuelves a Free.",
 	["ks.input.placeholder"] = "Introduce tu clave premium...", ["ks.input.copied"] = "Clave copiada", ["ks.clipboard.none"] = "Tu executor no permite usar el portapapeles",
-	["ks.privacy"] = "Solo se envían tu clave y tu userId al servicio de validación. No se recopila IP, HWID ni datos del executor.",
+	["ks.privacy"] = "Solo se envían tu clave y tu userId al servicio de validación. El token de sesión se guarda en este dispositivo. No se recopila IP, HWID ni datos del executor.",
 	["ks.btn.free"] = "Versión Free", ["ks.btn.get"] = "Obtener clave", ["ks.btn.enter"] = "Validar", ["ks.providers"] = "Elige un proveedor",
 	["ks.prov.lootlabs"] = "LootLabs", ["ks.prov.lootlabs.desc"] = "Completa las tareas y recibe tu clave",
 	["ks.free.kept"] = "Continúas con la versión gratuita", ["ks.settings"] = "Key System", ["ks.settings.row"] = "Autenticación premium", ["ks.settings.desc"] = "Free sigue disponible sin clave",
@@ -411,7 +411,7 @@ Loc.add("en", {
 	["ks.state.ready"] = "Ready for Authentication", ["ks.state.authenticating"] = "Authenticating...", ["ks.state.activated"] = "Premium Activated",
 	["ks.state.invalid"] = "Invalid Key", ["ks.state.expired"] = "Expired Key", ["ks.state.connection"] = "Connection Error",
 	["ks.detail.ready"] = "Enter your key or press Get Key.", ["ks.detail.authenticating"] = "Validating with the service...",
-	["ks.detail.activated"] = "Premium account · session active.", ["ks.detail.invalid"] = "The key is not valid.", ["ks.detail.expired"] = "The key has expired. Get a new one.",
+	["ks.detail.activated"] = "Premium account · session active.", ["ks.detail.invalid"] = "The key is not valid.", ["ks.detail.expired"] = "The key has expired. Press Get Key and get a new one with LootLabs.", ["ks.timeleft"] = "Time left:", ["ks.warn.title"] = "Premium expiring", ["ks.warn.60"] = "Less than 60 minutes left.", ["ks.warn.10"] = "Less than 10 minutes left.",
 	["ks.detail.connection"] = "Could not reach the service.",
 	["ks.detail.nobackend"] = "Key service not configured: Premium is not available yet. Free works as usual.",
 	["ks.detail.format"] = "Invalid format (8-128 characters: letters, numbers, - and _). Nothing was sent.",
@@ -421,7 +421,7 @@ Loc.add("en", {
 	["ks.detail.badresponse"] = "Invalid response from the service. Free works as usual.", ["ks.detail.timeout"] = "The service took too long to respond.", ["ks.detail.sessionexpired"] = "The session expired before the tasks were completed. Press Get Key again.",
 	["ks.link.copied"] = "Link copied. Paste it in your browser and complete the tasks: Premium activates by itself.", ["ks.link.manual"] = "Could not copy the link. Copy it by hand:", ["ks.session.ended"] = "Your Premium session ended. Back to Free.",
 	["ks.input.placeholder"] = "Enter your premium key...", ["ks.input.copied"] = "Key copied", ["ks.clipboard.none"] = "Your executor does not support the clipboard",
-	["ks.privacy"] = "Only your key and your userId are sent to the validation service. No IP, HWID or executor data is collected.",
+	["ks.privacy"] = "Only your key and your userId are sent to the validation service. The session token is stored on this device. No IP, HWID or executor data is collected.",
 	["ks.btn.free"] = "Free Version", ["ks.btn.get"] = "Get Key", ["ks.btn.enter"] = "Enter Key", ["ks.providers"] = "Choose a provider",
 	["ks.prov.lootlabs"] = "LootLabs", ["ks.prov.lootlabs.desc"] = "Complete the tasks and get your key",
 	["ks.free.kept"] = "Continuing with the free version", ["ks.settings"] = "Key System", ["ks.settings.row"] = "Premium authentication", ["ks.settings.desc"] = "Free stays available without a key",
@@ -1608,7 +1608,8 @@ local function refreshBrand()
 	local sub = brand:FindFirstChild("Sub")
 	if not sub then return end
 	local premium = Core.Auth.tier == "premium"
-	sub.Text = Core.T("tier." .. (premium and "premium" or "free")) .. " · " .. Config.Version .. " · " .. Core.T("day." .. (os.date("%w") or "0"))
+	local left = premium and Core.Auth.timeLeft and Core.Auth.timeLeft()
+	sub.Text = Core.T("tier." .. (premium and "premium" or "free")) .. " · " .. (left or (Config.Version .. " · " .. Core.T("day." .. (os.date("%w") or "0"))))
 	sub.TextColor3 = premium and C.Pink or C.Muted
 end
 
@@ -1683,7 +1684,7 @@ end
 -- <LANGUI:END>
 
 -- 18. KEY SYSTEM (Fase 7 - Etapa B: interfaz). Parte del Universal Core, NO de un modulo de juego. Extiende Core.Auth (no crea otro sistema).
--- Etapa B = ventana + selector + estados. Etapa F = cliente real del backend (net.*): Premium SOLO tras respuesta ok del servidor, via activate(); sin persistencia.
+-- Etapa B = ventana + selector + estados. Etapa F = cliente real del backend (net.*): Premium SOLO tras respuesta ok del servidor, via activate(); persiste solo el token de sesion (Config.KeySystem.Remember).
 -- Core.Auth.tier solo cambia en activate()/deactivate(). KS.preview() es solo una vista "DEMO".
 -- <KEYSYSTEM:BEGIN>
 do
@@ -1726,11 +1727,53 @@ do
 		return r
 	end
 	-- ===== Cliente del backend (Etapa F) =====
-	-- Sin persistencia: el token vive SOLO en memoria (net.token) y la key escrita nunca se guarda; en cada sesion se vuelve a introducir.
+	-- La key escrita nunca se guarda. El token de sesion se guarda (Remember) y SIEMPRE se revalida con el backend antes de dar Premium.
 	-- Se envia solo: key, userId DECLARADO (dato no autenticado), placeId, version y un nonce. Sin HWID, sin IP, sin datos del executor.
 	-- Cualquier fallo (red, timeout, respuesta rara, nonce distinto) = error de conexion: Free nunca se bloquea.
 	local net, sessions = { seq = 0, act = 0 }, {} -- seq: accion en curso (cualquier accion nueva, cerrar o salir la invalida); act: activacion Premium vigente
 	local KNOWN = { ok = true, pending = true, invalid = true, expired = true, revoked = true, mismatch = true, rate_limited = true, bad_request = true, unavailable = true }
+	-- <TIMER:BEGIN>
+	net.Timer = {} -- hora del SERVIDOR + reloj monotono; nunca la hora del dispositivo
+	function net.Timer.httpDate(s) -- "Sun, 13 Dec 2026 10:00:00 GMT" -> epoch UTC
+		local d, name, y, h, m, sec = tostring(s or ""):match("(%d+) (%a%a%a) (%d%d%d%d) (%d%d):(%d%d):(%d%d) GMT")
+		local month = d and ({ Jan = 1, Feb = 2, Mar = 3, Apr = 4, May = 5, Jun = 6, Jul = 7, Aug = 8, Sep = 9, Oct = 10, Nov = 11, Dec = 12 })[name]
+		if not month then return nil end
+		y = tonumber(y) - (month <= 2 and 1 or 0)
+		local era = math.floor(y / 400)
+		local yoe = y - era * 400
+		local doy = math.floor((153 * ((month + 9) % 12) + 2) / 5) + tonumber(d) - 1
+		local days = era * 146097 + yoe * 365 + math.floor(yoe / 4) - math.floor(yoe / 100) + doy - 719468
+		return days * 86400 + tonumber(h) * 3600 + tonumber(m) * 60 + tonumber(sec)
+	end
+	function net.Timer.start(expiresAt, serverNow, clock)
+		local at = clock()
+		return function() return math.max(0, math.ceil(expiresAt - serverNow - (clock() - at))) end
+	end
+	function net.Timer.format(s) return string.format("%dh %02dm %02ds", math.floor(s / 3600), math.floor(s / 60) % 60, s % 60) end
+	function net.Timer.warning(left, warned) -- 3600 | 600 | nil, una sola vez cada uno
+		local hit
+		for _, limit in ipairs({ 3600, 600 }) do
+			if left > 0 and left <= limit and not warned[limit] then warned[limit], hit = true, limit end
+		end
+		return hit
+	end
+	-- <TIMER:END>
+	net.FINAL = { expired = true, revoked = true, invalid = true, mismatch = true } -- negativas definitivas: se borra el token guardado
+	function net.file() return "BrawlEmpire_session_" .. tostring(player.UserId) .. ".txt" end
+	function net.store(token)
+		if cfg.Remember and writefile then pcall(writefile, net.file(), token or "") end
+	end
+	function net.load()
+		if not (cfg.Remember and readfile) then return nil end
+		local ok, t = pcall(readfile, net.file())
+		if ok and type(t) == "string" and #t == 43 and not t:find("[^%w%-_]") then return t end
+		return nil
+	end
+	function net.sync(expiresAt, serverNow)
+		net.expiresAt = expiresAt
+		if serverNow then net.left = net.Timer.start(expiresAt, serverNow, os.clock) end
+	end
+	function Auth.timeLeft() return Auth.tier == "premium" and net.left and net.Timer.format(net.left()) or nil end
 	function net.begin() net.seq = net.seq + 1 return net.seq end
 	function net.base() -- solo HTTPS y host simple; Url vacia = Premium no disponible
 		local u = tostring(cfg.Url or ""):gsub("/+$", "")
@@ -1773,6 +1816,10 @@ do
 		local okD, d = pcall(HttpService.JSONDecode, HttpService, slot.res.Body)
 		if not okD or type(d) ~= "table" then return nil, "badresponse" end
 		if d.nonce ~= nonce then return nil, "badnonce" end -- respuesta repetida o ajena
+		d.serverNow = nil -- solo vale la cabecera Date de la respuesta HTTP
+		for k, v in pairs(type(slot.res.Headers) == "table" and slot.res.Headers or {}) do
+			if tostring(k):lower() == "date" then d.serverNow = net.Timer.httpDate(v) end
+		end
 		if type(d.ok) ~= "boolean" or type(d.status) ~= "string" or not KNOWN[d.status] or d.ok ~= (d.status == "ok" or d.status == "pending") then return nil, "badresponse" end
 		return d
 	end
@@ -1817,24 +1864,42 @@ do
 				-- SOLO una respuesta valida mantiene Premium: ok, status ok, tier premium y expiresAt numerico y vigente.
 				-- Cualquier otra cosa (red, timeout, JSON invalido, nonce, estado desconocido, sin expiresAt, vencido) = Free.
 				local d = env and env.ok and env.status == "ok" and type(env.data) == "table" and env.data or nil
-				if d and d.tier == "premium" and type(d.expiresAt) == "number" and d.expiresAt > os.time() then
-					net.expiresAt = d.expiresAt
+				if d and d.tier == "premium" and type(d.expiresAt) == "number" and (not env.serverNow or d.expiresAt > env.serverNow) then
+					net.sync(d.expiresAt, env.serverNow)
 				else
-					deactivate(env and (env.ok and "badresponse" or net.code(env)) or code or "default")
+					local ended = d and env.serverNow and type(d.expiresAt) == "number" and d.expiresAt <= env.serverNow
+					deactivate(ended and "expired" or env and (env.ok and "badresponse" or net.code(env)) or code or "default")
 					return
 				end
 			end
 		end)
 	end
-	function activate(token, expiresAt)
-		net.token, net.expiresAt, net.act = token, expiresAt, net.act + 1
+	function net.countdown(act) -- avisos y corte al llegar a cero, aunque la ventana este cerrada
+		task.spawn(function()
+			while act == net.act do
+				local left = net.left and net.left()
+				if left then
+					if left <= 0 then deactivate("expired") return end
+					local limit = net.Timer.warning(left, net.warned)
+					if limit then notify("ks.warn.title", limit == 600 and "ks.warn.10" or "ks.warn.60", "Warning", 8) end
+				end
+				task.wait(1)
+			end
+		end)
+	end
+	function activate(token, expiresAt, serverNow)
+		net.token, net.act, net.left, net.warned = token, net.act + 1, nil, {}
+		net.sync(expiresAt, serverNow)
+		net.store(token)
 		Auth.tier = "premium" -- unico lugar donde el tier pasa a premium
 		setState("Activated")
 		pcall(Core.Modules.resolve) -- carga los modulos Premium que ahora esten permitidos
 		net.recheck(net.act)
+		net.countdown(net.act)
 	end
 	function deactivate(code)
-		net.token, net.expiresAt, net.act = nil, nil, net.act + 1
+		if net.FINAL[code] then net.store(nil) end
+		net.token, net.expiresAt, net.left, net.act = nil, nil, nil, net.act + 1
 		Auth.tier = "free"
 		for _, id in ipairs(Core.Modules.activeList()) do
 			local d = Core.Modules.describe(id)
@@ -1842,6 +1907,7 @@ do
 		end
 		net.fail(net.view[code] and code or "default")
 		notify("ks.state.expired", "ks.session.ended", "Warning")
+		if code == "expired" then pcall(KS.open) end -- muestra como generar otra con LootLabs
 	end
 	connect(gui.Destroying, function() net.begin() net.act = net.act + 1 end) -- cerrar el hub detiene esperas y revalidaciones
 
@@ -1863,7 +1929,8 @@ do
 		if not env.ok then return nil, net.code(env) end
 		local d = env.data
 		if type(d) ~= "table" or type(d.token) ~= "string" or #d.token ~= 43 or d.tier ~= "premium" or type(d.expiresAt) ~= "number" then return nil, "badresponse" end
-		activate(d.token, d.expiresAt)
+		if env.serverNow and d.expiresAt <= env.serverNow then return nil, "expired" end
+		activate(d.token, d.expiresAt, env.serverNow)
 		return true
 	end
 
@@ -1883,7 +1950,7 @@ do
 			local d = env.data
 			if type(d) ~= "table" or d.state ~= "completed" or type(d.token) ~= "string" or #d.token ~= 43 or d.tier ~= "premium" or type(d.expiresAt) ~= "number" then return nil, "badresponse" end
 			sessions[sessionId] = nil
-			activate(d.token, d.expiresAt)
+			activate(d.token, d.expiresAt, env.serverNow)
 			return "completed"
 		end
 		if env.status ~= "rate_limited" then sessions[sessionId] = nil end
@@ -2037,6 +2104,29 @@ do
 		notify("ks.state.activated", "ks.detail.activated", "Success")
 		if ui then ui.input.Text = "" end
 		if KS.gating then KS.finish() end
+	end
+	function KS.restore() -- al reejecutar o cambiar de servidor: el backend decide si el token guardado sigue vivo
+		local token = net.load()
+		if not token or net.busy or Auth.tier == "premium" then return false end
+		local my = net.begin()
+		net.busy = my
+		setState("Authenticating")
+		local env, code = net.call("POST", "/v1/token/check", { token = token, userId = player.UserId })
+		if net.busy == my then net.busy = nil end
+		if my ~= net.seq then return false end
+		local d = env and env.ok and env.status == "ok" and env.data
+		local why = env and (env.ok and "badresponse" or net.code(env)) or code
+		if type(d) == "table" and d.tier == "premium" and type(d.expiresAt) == "number" then
+			if not env.serverNow or d.expiresAt > env.serverNow then
+				activate(token, d.expiresAt, env.serverNow)
+				net.done()
+				return true
+			end
+			why = "expired"
+		end
+		if net.FINAL[why] then net.store(nil) end
+		net.fail(why or "default")
+		return false
 	end
 	function KS.getKey(id)
 		local def = Providers.get(id)
@@ -2294,6 +2384,11 @@ do
 			local angle = (os.clock() * 360) % 360
 			if u.spin then u.sIcon.Rotation = angle end
 			if KS.loading then u.loadIcon.Rotation = angle end
+			local left = KS.visible and Auth.state == "Activated" and not u.demo.Visible and Auth.timeLeft()
+			if left then
+				Loc.track(u.sDetail, "Text", "")
+				u.sDetail.Text = Loc.T("ks.timeleft") .. " " .. left
+			end
 			if KS.visible and (Core.Experience and Core.Experience.Name) ~= u.shownGame then renderInfo() end -- el nombre llega despues de abrir
 		end)
 		connect(gui:GetPropertyChangedSignal("AbsoluteSize"), function() if KS.visible then closePopup() layout() end end)
@@ -2432,7 +2527,7 @@ connect(RunService.RenderStepped, function()
 	local t = math.floor(now - start)
 	playtime.Text = string.format("%02d:%02d", t // 60, t % 60)
 	players.Text = Loc.T("home.players", #Players:GetPlayers(), Players.MaxPlayers)
-	status.Text = f .. " FPS | " .. pingText
+	status.Text = Core.Auth.timeLeft and Core.Auth.timeLeft() or (f .. " FPS | " .. pingText)
 	refreshBrand() -- sigue a Core.Auth.tier sin necesitar un evento
 end)
 
@@ -2453,3 +2548,5 @@ else
 	tween(main, { Size = fullSize }, 0.3)
 	notify("Brawl Empire", "notify.loaded", "Success")
 end
+
+task.spawn(Core.KeySystem.restore) -- recupera Premium si el token guardado sigue vigente
