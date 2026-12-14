@@ -1831,7 +1831,10 @@ do
 			table.insert(net.headerNames, tostring(k))
 			if tostring(k):lower() == "date" then d.serverNow = net.Timer.httpDate(v) end
 		end
-		if type(d.data) == "table" and type(d.data.serverTime) == "number" then d.serverNow = d.data.serverTime end
+		if type(d.data) == "table" then
+			local serverNow = type(d.data.serverNow) == "number" and d.data.serverNow or d.data.serverTime
+			if type(serverNow) == "number" then d.serverNow = serverNow end
+		end
 		if type(d.ok) ~= "boolean" or type(d.status) ~= "string" or not KNOWN[d.status] or d.ok ~= (d.status == "ok" or d.status == "pending") then return nil, "badresponse" end
 		return d
 	end
