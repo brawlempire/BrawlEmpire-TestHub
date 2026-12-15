@@ -145,6 +145,28 @@ local function methodNames(object)
     return found
 end
 
+local function clipboardFunction()
+    local roots = { _G }
+    if type(getgenv) == "function" then
+        local ok, value = pcall(getgenv)
+        if ok and type(value) == "table" then roots[#roots + 1] = value end
+    end
+    for _, root in ipairs(roots) do
+        for _, key in ipairs({ "setclipboard", "toclipboard", "writeclipboard", "set_clipboard" }) do
+            if type(root[key]) == "function" then return root[key] end
+        end
+        local synApi = root.syn
+        if type(synApi) == "table" and type(synApi.write_clipboard) == "function" then
+            return synApi.write_clipboard
+        end
+        local clipboardApi = root.Clipboard
+        if type(clipboardApi) == "table" and type(clipboardApi.set) == "function" then
+            return function(value) return clipboardApi.set(value) end
+        end
+    end
+    return nil
+end
+
 local function makeTab(ctx, page, name, iconName)
     local ui = ctx.ui
     local left = ui.section(page.left, name, iconName)
@@ -171,8 +193,7 @@ local function makeTab(ctx, page, name, iconName)
             end
         end
         local payload = table.concat(lines, "\n")
-        local clipboard = (type(setclipboard) == "function" and setclipboard)
-            or (type(toclipboard) == "function" and toclipboard)
+        local clipboard = clipboardFunction()
         if not clipboard then
             ctx.notify("Diagnostics", "Clipboard is not supported by this executor.", "Warning")
             return
@@ -195,7 +216,7 @@ local function copyDiagnosticsNow(ctx, parent, tabName)
     local lines = {
         "BRAWL EMPIRE | RCU diagnostics",
         "Module: Rebirth Champions: Ultimate",
-        "Version: 0.1.6-test",
+        "Version: " .. tostring(ctx.version or "unknown"),
         "PlaceId: " .. tostring(game.PlaceId),
         "UniverseId: " .. tostring(game.GameId),
         "Timestamp UTC: " .. os.date("!%Y-%m-%dT%H:%M:%SZ"),
@@ -208,8 +229,7 @@ local function copyDiagnosticsNow(ctx, parent, tabName)
             lines[#lines + 1] = safeText
         end
     end
-    local clipboard = (type(setclipboard) == "function" and setclipboard)
-        or (type(toclipboard) == "function" and toclipboard)
+    local clipboard = clipboardFunction()
     if not clipboard then
         ctx.notify("Diagnostics", "Clipboard unsupported. Use the tab's Copy diagnostics button.", "Warning")
         return false
@@ -742,7 +762,8 @@ local function buildMarket(ctx, page)
         if not fresh then status.Text = short(why) ctx.notify("Market", tostring(why), "Error") return end
         snapshot = fresh
         renderMarket(snapshot)
-        ctx.notify("Market", "Market and inventory refreshed", "Success")
+        copyDiagnosticsNow(ctx, right, "Market")
+        ctx.notify("Market", "Market and inventory refreshed; report copied if clipboard is available.", "Success")
     end, { icon = "refresh-cw", desc = "Rechecks inventory, market prices, and protected materials.", width = 76 })
 
     ui.action(left, "Sell selected item", "Sell", function()
@@ -806,7 +827,8 @@ local function buildMarket(ctx, page)
         table.sort(ids, function(a,b) if a.tier ~= b.tier then return a.tier < b.tier end if a.since ~= b.since then return a.since > b.since end return tostring(a.id) < tostring(b.id) end)
         addStatus(ui, right, "Placed minions", tostring(#ids), "users")
         addStatus(ui, right, "Next pickup", ids[1] and (ids[1].name .. " (tier " .. ids[1].tier .. ")") or "None", "hand")
-        ctx.notify("Pickup", "Placed-minion data refreshed", "Success")
+        copyDiagnosticsNow(ctx, right, "Minions")
+        ctx.notify("Pickup", "Placed-minion data refreshed; report copied if clipboard is available.", "Success")
     end, { icon = "scan", desc = "Read-only inventory inspection.", width = 76 })
 
     local confirmId, confirmAt = nil, 0
