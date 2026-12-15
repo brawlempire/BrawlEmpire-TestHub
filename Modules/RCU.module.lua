@@ -204,7 +204,8 @@ local function copyDiagnosticsNow(ctx, parent, tabName)
     }
     for _, object in ipairs(parent:GetDescendants()) do
         if object:IsA("TextLabel") and object.Text ~= "" and object.Text ~= "Copy" then
-            lines[#lines + 1] = object.Text
+            local safeText = object.Text:gsub("%x%x%x%x%x%x%x%x%x%x%x%x%x%x%x%x%x%x%x%x%x%x%x%x%x%x%x%x%x%x%x%x", "[ID hidden]")
+            lines[#lines + 1] = safeText
         end
     end
     local clipboard = (type(setclipboard) == "function" and setclipboard)
@@ -477,7 +478,9 @@ local function buildIndex(ctx, page)
                     if type(fresh[key]) == "table" then
                         for _, entry in pairs(fresh[key]) do
                             count += 1
-                            if not sampleShape and type(entry) == "table" then sampleShape = table.concat(sortedKeys(entry), ",") end
+                            if key ~= "equippedPetTeams" and not sampleShape and type(entry) == "table" then
+                                sampleShape = table.concat(sortedKeys(entry), ",")
+                            end
                         end
                     end
                     addStatus(ui, right, key .. " summary", tostring(count) .. " entries" .. (sampleShape and ("; pet fields: " .. sampleShape) or ""), "list")
@@ -548,6 +551,7 @@ local function buildProgression(ctx, page)
         local data, why = readData()
         if not data then ctx.notify("Progression", short(why), "Error") return end
         renderProgress(data)
+        copyDiagnosticsNow(ctx, right, "Progression")
         ctx.notify("Progression", "Read-only progression API scan complete", "Success")
     end, { icon = "scan-search", desc = "Maps relevant controller methods and refreshes progress fields without triggering actions.", width = 76 })
     ui.info(left, "Safety", "Read-only scan. No rebirth, upgrade, quest completion, or reward claim is triggered.", "shield")
@@ -566,6 +570,7 @@ local function buildMining(ctx, page)
             if svc then found[#found + 1] = name .. " service" end
         end
         addStatus(ui, right, "Detected interfaces", #found > 0 and table.concat(found, ", ") or "No known mining interface", "search")
+        copyDiagnosticsNow(ctx, right, "Mining")
         ctx.notify("Mining", "Interface scan complete", "Success")
     end, { icon = "scan", desc = "Read-only interface discovery; no mining actions are sent.", width = 76 })
     addStatus(ui, left, "Status", "Waiting for verified mining controller, resources, and task schema.", "info")
@@ -861,7 +866,7 @@ local RCUIconData = {
 local definition = {
     Id = "rebirth-champions-ultimate",
     Name = "Rebirth Champions: Ultimate",
-    Version = "0.1.6-test",
+    Version = "0.1.7-test",
     Api = 1,
     Tier = "premium",
     PlaceIds = { PLACE_ID },
