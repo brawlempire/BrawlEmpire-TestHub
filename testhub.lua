@@ -92,7 +92,7 @@ local IconData = {
 	eye = "iVBORw0KGgoAAAANSUhEUgAAAEAAAABACAYAAACqaXHeAAAACXBIWXMAAA7EAAAOxAGVKw4bAAAEvElEQVR4nO2a24uVVRTAPx1LncgcnbdqxkrtpcJArMay0iGhhzJNew6pTBCTes28VCC91FuBjmlSFEFWHqeIzEtodIGiiCx6a5z+gXJUZn6xOEs4Tfu2vvOdM6PtHxw4nO+stfZ1rbXX/ooik8lkMplMJpNpOcA04HpgKdAPrNFPv/4mz6YVlwvAAuBp4ADwI3CBOBf0vwdUdn5xKQEsBLYDp6mOX4BtMqDFZAV4ABgExmgdovswsKKYLFDfuydoP4eAmyey43OBgRbPeIzzwKvAnIlY7sOGhv4MvA48BdwL3Ah0AR36ke836bMNwBsqk8oZiSTt6PgU4KXEWf8GeEZCWxP2JCxuAb5LsDeqzndKtb1WgJnA+5FGyMAcBO4qKgboA2oJA/EeMKNq41cBRyKGvwKWVGrY3ZaVwE+RtnwGdFZlcAZwLGDsb2ATMLUSg+kZ5WbgbKBdR5peCcDUyLKXZOcWo85rgMeAncBe/ezU32YZdd0K/BbZDuUnBngxMsJdBl03aHp7LqBTnr0FzDOG49AK3V628w+qZ3VRsywvzelDHR/PiIRMo4P+xKNL+rDS2vm5wJ8ehV8A0w26XqE8u4y+6nggT0herQWwL3AomW3Qs57m2WCw1xU4hA2kKrnDk+iIt19k3POhZT+kW6mmM+RDPH2v0TH+5dAjfepLUfClpyGbUhuhesThufgDeLgxY9MMc5UOiov9RtuSgbo4FhNc4RE8aQknGurOeTp/XUCux7MaRiwhUsO3JGYu7g8JDpZeOv/WIzHdxUMJso94ZNca2+DbyrWQAxlzCHxgMRzIH4ZSDio6e65VsKNEOz70TOh/IwL1o6gL0+yrLqkTjOewQd61EveULNa4WOb68zLPn5eWMLzHoWfQIP+pQ353iXbcbRmAbs8WOFjRFjhj2ALDFW2Bj5K3gKAFR5eA6XwPrPOM/KoEWbkncPFoRcu/FhJa7hE6ZQyDszxhUBxhT0Cu1zP7EgavNtiXMtvXnr7cFxM+4RHcnNoA1SOnOjxbYXXjgOqyXxOoM+4z2n7Wo+doivASjy+QlPR2QyPm6cz5GFZvPxg4eF2022NMhSVtH4/0aXGqkr2expw21gAep3meNNibEyiQpEcR6kmR74By3FgL2NVE51821gR855ghyym2sfjoK4hI8WFmkYjMYqR+Nx7573qD/k4thLoYLX1nQL3O7uOoFE4MusTD74/4hRGtRVj2fHfkam5rqc43eOd3A8plv91WGNAQKXnCDk2ZB3Sg11pCnepaBPweaN/bTVergemRO4Gzev7uaMqQrU0demMUWk2yJa6symBnYI81XoVVfiPkyfC+jbTF5KMsRcfQdrjIx8A9RcXoaTXlauwdS9HWhJautgWiQyPfa0bW24Q9cZzPAT8k2JM2bW3Z5aijdOar3/kSqN3ARilJ6btDXXrFdYV+X6DPNup/fzXol7YsL9oJMBt4LXE1tIoxDa3dbe18I8CdelnSbj6Xul8xWaB+lD7U4hUxqkUOf2V3ogHmAy8YX3GJIbqel1driksJ6u8CyTngTfXk8lJTjPMaQUTmCblhKi4XqGdw1+rrLv1aGFmt3/v0Wdsyykwmk8lkMplM8T/mHwNtcXlSurugAAAAAElFTkSuQmCC",
 	eye_off = "iVBORw0KGgoAAAANSUhEUgAAAEAAAABACAYAAACqaXHeAAAACXBIWXMAAA7EAAAOxAGVKw4bAAAEq0lEQVR4nO2bW6iVRRTHx67aRTS7PHShq4FiUFoZ5rEiKzxaKZQPvRhE+VIpQVAkVj5UvvUQPVinTkEvFcnpcoIiuxdRRNDdiiDTl+hBDNPc/mK116HtObPmm/nOfN/ZZ+/9hw2bj2/WWvOfmTVr1qzPuR56OATAHGAFMMt1G4DN/I/dQL/rFgBzGYt9wHLXDQCWewjoHhKAE3XadzUJ/drZribhOmBvgIQbXKeDHgmuEhKAKcBpwCXAMuAm/V0PXAacDRzlOpEEmtvsdxRjP/A18AKwFji/2l7WRALwOeXxA/AQMNtNRhKAI4CDjB8i4w1gaX29jyPhH+AWF4BO65x4T/yGayMSBBsCbS8GdpAXMiMGgJl1k7AvYJC5HMTDA/OAc4HjW54fA5wJLAbuAJ4EvkkgYhdwbR2dP0ydUWg9ZwuWgFOBdZEOtAE8LDbm0D0GwNHAS5Ejkj1iBBYBWyN0vyi2uszKjwPeiex8ZSSoLQuBTwp0bwOOzTnybweU/a3BS50kyFK8E/grYJfYPDWHopcLApR5E3WAUt3fB+wT26eMR8GDBfvwjJZ3J4qEGWqLhY1lBS9Tz+rDa77pVUCCLJOVOTrt0TsVGDb0NpK3SJqs/mYI/CjkYApIkO1zbY5Oe/ROC8yEHUnBEjBoCPqxddqXJKFR4XI4AfjJ0DsQK+RSI9ARjzs3wZg12KjaMe41iF8QI+BDw+i7Eg15JkBA1SSsN3S+X9TwKqPhxykhpvoQOSEWoco44VND55JQw2FPA1kOixINuDmi83VEjL6l/LrVYKbRYGsJ5Y965PxRd5wADBkDOnZHAJYYxiWNvsoa8DFfd7AEXG7o6vO93Bf9crlt9L+pVycJAZ/Wl7IE3iyh+BGPnN9H4vK6SADe9cg/aMYywKuGUQsTFa825NzY8k6lJGj+wIdXioIgH76SzG7iNug7Iu8EzogkoVE2bAaOBL4wRv+iosbbDIPWJxrxnCFHSFgVuRzE4FUlCNhoyBuKabwAOOBpLEbOTzDiLE2WhBKZw/r7M/De/sQbqAuM2RcXCguAJwxjfpU6AhcJ4HbyIOUGyjoRPu4S1/AuQ9AHKfk24LG6SNDLV9/ob0/OEQJXGkthJN82LUHWbQXLIScJX3qm/uKkzo8AuC9gjCRGTnGR0IuPwcClCjp6T+tRutQWqT5sZ4u8dbE2WlNK8uwWfhGn4xIATNeagE3As9rhTbozTM8RJ2gm+8IUf+UKrrOsAGmEZUmeHu46tVKFZtLxLcL4rMy5IUJ3UZxwb26doWn1PMUYLu10yl3IClbn1FfkE+6PLHb4FrgHOMeVhLRVGSKLXMHSuAFcrUFRLH4GngLuBq4BzgNO1lS2/E7SZ0sl9whs0TYpqLeEj6Y335Kp9CUX6q9jBOZLzmACOttoq2JOmim1oUD0mAMHdEvua5st0qjq2JC5KErKZR4Q2aN0tScJo8i4VUNgKXPZE9HZPfruoLY9pNOj0fYkGKWy4jeu0E9zVuh/eXZ6mfv8SUVCVeiR4HoktH76E/roo7/bSdid5Zg8yUno/E9/CkiILvTolA/BWr+G2+y6DcAsjTfmTLQtPbg2w7+IObS0aAGRNAAAAABJRU5ErkJggg==",
 }
-local IconAlias = { farm = "tractor", sub_farm = "sprout", sea_esp = "compass", player = "user", trials = "swords", shop = "cart", misc = "settings", status = "shield", credits = "users", users = "user", code = "terminal", minimize = "minus", close = "x", shield_check = "shield", ["shield-check"] = "shield", alert_triangle = "warning", circle_x = "error", refresh_cw = "refresh", dungeon = "castle", key = "key_round", games = "globe", list = "badge", map = "compass", ["map-pin"] = "compass", map_pin = "compass", ["paw-print"] = "gem", paw_print = "gem", database = "terminal", package = "gem", sparkles = "star", ["code-2"] = "terminal", code_2 = "terminal", tag = "badge", percent = "activity", ["sliders-horizontal"] = "sliders", sliders_horizontal = "sliders", ["user-cog"] = "user", user_cog = "user" }
+local IconAlias = { farm = "tractor", sub_farm = "sprout", sea_esp = "compass", player = "user", trials = "swords", shop = "cart", misc = "settings", status = "shield", credits = "users", code = "terminal", minimize = "minus", close = "x", shield_check = "shield", ["shield-check"] = "shield", alert_triangle = "warning", circle_x = "error", refresh_cw = "refresh", dungeon = "castle", key = "key_round", games = "globe", list = "badge", map = "compass", ["map-pin"] = "compass", map_pin = "compass", ["paw-print"] = "gem", paw_print = "gem", database = "terminal", package = "gem", sparkles = "star", ["code-2"] = "terminal", code_2 = "terminal", tag = "badge", percent = "activity", ["sliders-horizontal"] = "sliders", sliders_horizontal = "sliders", ["user-cog"] = "user", user_cog = "user" }
 -- <ICONLIB:END>
 local B64 = "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/"
 local B64Map = {}
@@ -1714,6 +1714,8 @@ do
 		if not panel then loadBusy = false return end
 		if modalList then modalList.Visible = false end
 		if loadButton then loadButton.Visible = false end
+		local selectorSubtitle = panel:FindFirstChild("SelectorSubtitle")
+		if selectorSubtitle then selectorSubtitle.Visible = false end
 		local center = new("Frame", { Name = "LoadAnimation", Size = UDim2.fromScale(1, 1), BackgroundColor3 = C.Panel,
 			BackgroundTransparency = 1, BorderSizePixel = 0, ZIndex = panel.ZIndex + 30, Active = false }, panel)
 		local image = new("ImageLabel", { Size = UDim2.fromOffset(56, 56), Position = UDim2.fromScale(0.5, 0.47),
@@ -1760,6 +1762,7 @@ do
 				loadBusy = false
 				if modalList then modalList.Visible = true end
 				if loadButton then loadButton.Visible = true end
+				if selectorSubtitle then selectorSubtitle.Visible = true end
 				renderModal()
 			end
 		end)
@@ -1803,7 +1806,7 @@ do
 		for _, it in ipairs(items) do
 			local stColor = stateColor(it.Compat)
 			local selected = it.Id == selectedId
-			local card = box(modalList, UDim2.new(1, -8, 0, 72), nil, C.Second, { BackgroundTransparency = 0.24 })
+			local card = box(modalList, UDim2.new(1, -8, 0, 76), nil, C.Second, { BackgroundTransparency = 0.24 })
 			round(card, 13)
 			local stroke = line(card, selected and C.Accent or C.Border)
 			stroke.Transparency = selected and 0.04 or 0.48
@@ -1836,9 +1839,9 @@ do
 			local gameCounts = gameId and presence.games[it.Id]
 			local rawOnline = gameCounts and gameCounts[tostring(gameId)] or (not gameId and presence.counts[it.Id])
 			local online = tonumber(rawOnline) or 0
-			icon(card, "users", 10, UDim2.fromOffset(12, 58), online > 0 and C.Green or C.Muted)
+			icon(card, "users", 11, UDim2.fromOffset(12, 62), online > 0 and C.Green or C.Muted)
 			local onlineText = label(card, not presence.loaded and "..." or (tostring(online) .. " ONLINE"), 8,
-				UDim2.fromOffset(84, 12), UDim2.fromOffset(26, 57), online > 0 and C.Green or C.Muted, true)
+				UDim2.fromOffset(84, 12), UDim2.fromOffset(26, 61), online > 0 and C.Green or C.Muted, true)
 			onlineText.TextXAlignment, onlineText.TextTruncate = Enum.TextXAlignment.Left, Enum.TextTruncate.AtEnd
 			local statusIcon = it.Compat == "active" and "check" or it.Compat == "compatible" and "play" or it.Compat == "locked" and "lock"
 				or it.Compat == "error" and "alert_triangle" or "circle_x"
@@ -1876,7 +1879,7 @@ do
 		selectedCard, selectedThumb, loadBusy = nil, nil, false
 		-- Altura ajustada al número de módulos: compacta con pocos juegos y scroll al superar el máximo.
 		local count = #M.info()
-		local rowHeight, rowGap = 72, 8
+		local rowHeight, rowGap = 76, 8
 		local contentHeight = count > 0 and (count * rowHeight + (count - 1) * rowGap) or 42
 		local desiredHeight = 142 + contentHeight + 10
 		local panel = openModal(T("sel.title"), 560, desiredHeight, "games", function()
@@ -1912,12 +1915,12 @@ do
 		local brandTitle = label(panel, "BRAWL EMPIRE", 21, UDim2.new(0, 212, 0, 34), UDim2.new(0.5, -84, 0, 4), C.Text, true)
 		brandTitle.Name, brandTitle.FontFace = "SelectorBrandTitle", F.BlackItalic
 		brandTitle.TextXAlignment = Enum.TextXAlignment.Center
-		local subtitle = label(panel, T("sel.subtitle"), 11, UDim2.fromOffset(76, 18), UDim2.fromOffset(16, 46), C.Muted, true)
+		local subtitle = label(panel, "", 11, UDim2.fromOffset(220, 18), UDim2.fromOffset(16, 46), C.Muted, true)
 		subtitle.Name = "SelectorSubtitle"
+		subtitle.RichText = true
 		subtitle.TextXAlignment = Enum.TextXAlignment.Left
-		local subtitleAccent = label(panel, T("sel.subtitle.game"), 11, UDim2.fromOffset(72, 18), UDim2.fromOffset(95, 46), C.Accent, true)
-		subtitleAccent.Name = "SelectorSubtitleAccent"
-		subtitleAccent.TextXAlignment = Enum.TextXAlignment.Left
+		local accentHex = string.format("%02X%02X%02X", math.floor(C.Accent.R * 255), math.floor(C.Accent.G * 255), math.floor(C.Accent.B * 255))
+		subtitle.Text = T("sel.subtitle") .. ' <font color="#' .. accentHex .. '">' .. T("sel.subtitle.game") .. "</font>"
 		local testPill = box(panel, UDim2.fromOffset(38, 18), UDim2.new(1, -82, 0, 10), C.Accent, { BackgroundTransparency = 0.86 })
 		round(testPill, 6)
 		line(testPill, C.Accent).Transparency = 0.45
