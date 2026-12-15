@@ -1708,10 +1708,11 @@ do
 	local function runCardTransition(card, thumb, action, operation)
 		if card:GetAttribute("TransitionBusy") then return end
 		card:SetAttribute("TransitionBusy", true)
+		local started = os.clock()
 		local originalText = action and action.Text or ""
 		if action then action.Text = "LOADING..." end
 		local ring = new("Frame", { Name = "LoadRing", Size = UDim2.fromOffset(68, 68),
-			Position = UDim2.fromOffset(7, 10), BackgroundTransparency = 1, BorderSizePixel = 0,
+			Position = thumb.Position - UDim2.fromOffset(5, 5), BackgroundTransparency = 1, BorderSizePixel = 0,
 			ZIndex = card.ZIndex + 8, Active = false }, card)
 		round(ring, 34)
 		local ringStroke = Instance.new("UIStroke")
@@ -1724,9 +1725,15 @@ do
 		spin:Play()
 		task.spawn(function()
 			local ok, result = pcall(operation)
+			local remaining = 0.48 - (os.clock() - started)
+			if remaining > 0 then task.wait(remaining) end
 			spin:Cancel()
 			if ring and ring.Parent then ring:Destroy() end
 			if ok and result then
+				if modal and modal.Parent then
+					TweenService:Create(modal, TweenInfo.new(0.16, Enum.EasingStyle.Quad, Enum.EasingDirection.Out), { BackgroundTransparency = 1 }):Play()
+					task.wait(0.16)
+				end
 				main.Visible = true
 				closeModal()
 				M.open(card:GetAttribute("ModuleId"))
@@ -1828,7 +1835,7 @@ do
 				card:SetAttribute("ModuleId", it.Id)
 				local act = button(card, actionText, UDim2.fromOffset(104, 27), UDim2.new(1, -116, 1, -39), function()
 					runCardTransition(card, thumb, nil, function()
-						if it.Compat == "active" then return M.open(it.Id) end
+						if it.Compat == "active" then return true end
 						if it.Compat == "error" then return M.load(it.Id) end
 						local ok = M.select(it.Id)
 						return ok and M.compat(it.Id) == "active"
