@@ -1835,13 +1835,10 @@ do
 			local gameCounts = gameId and presence.games[it.Id]
 			local rawOnline = gameCounts and gameCounts[tostring(gameId)] or (not gameId and presence.counts[it.Id])
 			local online = tonumber(rawOnline) or 0
-			local onlinePill = box(card, UDim2.fromOffset(94, 20), UDim2.fromOffset(82, 57), C.Panel, { BackgroundTransparency = 0.12 })
-			round(onlinePill, 7)
-			icon(onlinePill, "users", 11, UDim2.fromOffset(8, 4), online > 0 and C.Green or C.Muted)
-			local onlineText = label(onlinePill, not presence.loaded and "..." or (tostring(online) .. " ONLINE"), 8,
-				UDim2.new(1, -20, 1, 0), UDim2.fromOffset(24, 0), online > 0 and C.Green or C.Muted, true)
-			onlineText.TextXAlignment = Enum.TextXAlignment.Left
-			onlineText.TextTruncate = Enum.TextTruncate.AtEnd
+			icon(card, "users", 10, UDim2.fromOffset(68, 50), online > 0 and C.Green or C.Muted)
+			local onlineText = label(card, not presence.loaded and "..." or (tostring(online) .. " ONLINE"), 8,
+				UDim2.fromOffset(74, 12), UDim2.fromOffset(82, 49), online > 0 and C.Green or C.Muted, true)
+			onlineText.TextXAlignment, onlineText.TextTruncate = Enum.TextXAlignment.Left, Enum.TextTruncate.AtEnd
 			local statusIcon = it.Compat == "active" and "check" or it.Compat == "compatible" and "play" or it.Compat == "locked" and "lock"
 				or it.Compat == "error" and "alert_triangle" or "circle_x"
 			local statusPill = box(card, UDim2.fromOffset(102, 22), UDim2.new(1, -112, 0.5, -11), C.Panel, { BackgroundTransparency = 0.16 })
@@ -1851,13 +1848,14 @@ do
 			status.TextXAlignment = Enum.TextXAlignment.Left
 			card:SetAttribute("ModuleId", it.Id)
 			local selectHit = new("TextButton", { Text = "", BackgroundTransparency = 1, AutoButtonColor = false,
-				Size = UDim2.new(1, -128, 1, 0), Position = UDim2.new(), ZIndex = card.ZIndex + 1 }, card)
+				Size = UDim2.fromScale(1, 1), Position = UDim2.new(), ZIndex = card.ZIndex + 1 }, card)
 			selectHit.Activated:Connect(function()
 				if loadBusy then return end
 				selectedId, selectedCard, selectedThumb = it.Id, card, thumb
 				M.selected = it.Id
 				renderModal()
-			end)			card.BackgroundTransparency = 0.34
+			end)
+			card.BackgroundTransparency = 0.34
 			TweenService:Create(card, TweenInfo.new(0.22, Enum.EasingStyle.Quad, Enum.EasingDirection.Out), { BackgroundTransparency = 0.24 }):Play()
 		end
 		if loadButton and loadButton.Parent then
