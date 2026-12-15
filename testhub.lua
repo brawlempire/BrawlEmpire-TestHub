@@ -600,13 +600,20 @@ local connections = {}
 local function connect(signal, fn) table.insert(connections, signal:Connect(fn)) end
 
 -- UI FEEDBACK: sonidos locales, centralizados y totalmente opcionales.
-local UIAudio = { lastTick = 0, sounds = {} }
+local UIAudio = { lastTick = 0, lastType = 0, sounds = {} }
 UIAudio.sounds.click = new("Sound", { Name = "BrawlEmpire_Click", SoundId = "rbxassetid://15675032796", Volume = 0.20 }, game:GetService("SoundService"))
-UIAudio.sounds.tick = new("Sound", { Name = "BrawlEmpire_Tick", SoundId = "rbxassetid://15675032796", Volume = 0.14 }, game:GetService("SoundService"))
+UIAudio.sounds.typing = new("Sound", { Name = "BrawlEmpire_Typing", SoundId = "rbxassetid://9058815929", Volume = 0.12 }, game:GetService("SoundService"))
+UIAudio.sounds.ding = new("Sound", { Name = "BrawlEmpire_Ding", SoundId = "rbxassetid://478544929", Volume = 0.20 }, game:GetService("SoundService"))
+UIAudio.sounds.chime = new("Sound", { Name = "BrawlEmpire_Chime", SoundId = "rbxassetid://7695983456", Volume = 0.22 }, game:GetService("SoundService"))
 UIAudio.play = function(kind)
 	if Settings.UISounds ~= true then return end
-	if kind == "tick" then
-		if os.clock() - UIAudio.lastTick < 0.08 then return end
+	if kind == "tick" then kind = "click" end
+	if kind == "typing" then
+		if os.clock() - UIAudio.lastType < 0.05 then return end
+		UIAudio.lastType = os.clock()
+	end
+	if kind == "click" then
+		if os.clock() - UIAudio.lastTick < 0.035 then return end
 		UIAudio.lastTick = os.clock()
 	end
 	pcall(function()
@@ -616,9 +623,13 @@ UIAudio.play = function(kind)
 	end)
 end
 UIAudio.bind = function(object)
-	if not object:IsA("GuiButton") or object:GetAttribute("BEAudioBound") then return end
-	object:SetAttribute("BEAudioBound", true)
-	object.Activated:Connect(function() if not object:GetAttribute("BESilentToggle") then UIAudio.play("click") end end)
+	if object:IsA("GuiButton") and not object:GetAttribute("BEAudioBound") then
+		object:SetAttribute("BEAudioBound", true)
+		object.Activated:Connect(function() if not object:GetAttribute("BESilentToggle") then UIAudio.play("click") end end)
+	elseif object:IsA("TextBox") and not object:GetAttribute("BEAudioTypingBound") then
+		object:SetAttribute("BEAudioTypingBound", true)
+		object:GetPropertyChangedSignal("Text"):Connect(function() if object:IsFocused() then UIAudio.play("typing") end end)
+	end
 end
 for _, object in ipairs(gui:GetDescendants()) do UIAudio.bind(object) end
 connect(gui.DescendantAdded, UIAudio.bind)
@@ -726,7 +737,9 @@ list(toasts, 6)
 local kinds = { Success = { "check", C.Green }, Warning = { "warning", C.Yellow }, Error = { "error", C.Red }, Info = { "info", C.Accent } }
 local function notify(title, message, kind, duration)
 	if not Settings.Notify then return end
-	local k = kinds[kind or "Info"]
+	local notificationKind = kind or "Info"
+	UIAudio.play(notificationKind == "Success" and "chime" or "ding")
+	local k = kinds[notificationKind]
 	duration = duration or 3
 	local holder = box(toasts, UDim2.new(1, 0, 0, 56))
 	local t = box(holder, UDim2.fromScale(1, 1), UDim2.fromScale(1.2, 0), C.Second)
