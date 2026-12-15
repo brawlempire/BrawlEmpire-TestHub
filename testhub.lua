@@ -148,7 +148,7 @@ local Accents = {
 }
 
 -- 4. SETTINGS (archivo si existe writefile; si no, solo la sesión)
-local Settings = { Theme = "DefaultDark", Language = "en", LanguageExplicit = false, Notify = true, AntiAFK = true, PillX = 0.5, PillY = 0.1, Modules = {} } -- English por defecto; Anti-AFK activado por defecto
+local Settings = { Theme = "DefaultDark", Language = "en", LanguageExplicit = false, Notify = true, AntiAFK = true, UIScale = 0.85, PillX = 0.5, PillY = 0.1, Modules = {} } -- English por defecto; Anti-AFK activado por defecto
 pcall(function()
 	local raw = (isfile and isfile(Config.File) and readfile(Config.File)) or player:GetAttribute("BrawlEmpire")
 	if raw then
@@ -156,6 +156,8 @@ pcall(function()
 	end
 end)
 if type(Settings.Modules) ~= "table" then Settings.Modules = {} end -- archivo antiguo o corrupto
+if type(Settings.UIScale) ~= "number" then Settings.UIScale = 0.85 end
+Settings.UIScale = math.clamp(Settings.UIScale, 0.65, 1)
 -- Los ajustes antiguos no distinguian el idioma por defecto de una eleccion manual: migrarlos a English una vez.
 if Settings.LanguageExplicit ~= true then Settings.Language = "en" end
 if Settings.Language ~= "en" and Settings.Language ~= "es" then Settings.Language = "en" end
@@ -312,7 +314,7 @@ Loc.add("es", {
 	["demo.custom"] = "Personalización", ["demo.value"] = "Valor",
 	["demo.dungeon.settings"] = "Ajustes de mazmorra", ["demo.difficulty"] = "Dificultad", ["demo.diff.easy"] = "Fácil", ["demo.diff.normal"] = "Normal",
 	["demo.diff.hard"] = "Difícil", ["demo.actions"] = "Acciones", ["demo.demo"] = "Demo", ["demo.run"] = "Ejecutar", ["demo.executed"] = "Acción de demostración ejecutada",
-	["settings.misc"] = "Varios", ["settings.text"] = "Texto", ["settings.text.ph"] = "Escribe un texto...", ["settings.text.received"] = "Texto recibido",
+	["settings.misc"] = "Varios", ["settings.ui_scale"] = "Tamaño del hub", ["settings.text"] = "Texto", ["settings.text.ph"] = "Escribe un texto...", ["settings.text.received"] = "Texto recibido",
 	["settings.notify"] = "Notificaciones", ["settings.notify.test"] = "Notificación de prueba",
 	["settings.language"] = "Idioma", ["settings.language.row"] = "Idioma de la interfaz", ["settings.language.desc"] = "Se guarda y se aplica al instante",
 	["settings.language.changed"] = "Idioma cambiado", ["settings.language.pick"] = "Elegir idioma",
@@ -393,7 +395,7 @@ Loc.add("en", {
 	["demo.custom"] = "Customization", ["demo.value"] = "Value",
 	["demo.dungeon.settings"] = "Dungeon Settings", ["demo.difficulty"] = "Difficulty", ["demo.diff.easy"] = "Easy", ["demo.diff.normal"] = "Normal",
 	["demo.diff.hard"] = "Hard", ["demo.actions"] = "Actions", ["demo.demo"] = "Demo", ["demo.run"] = "Run", ["demo.executed"] = "Demo action executed",
-	["settings.misc"] = "Miscellaneous", ["settings.text"] = "Text", ["settings.text.ph"] = "Enter text...", ["settings.text.received"] = "Input received",
+	["settings.misc"] = "Miscellaneous", ["settings.ui_scale"] = "Hub size", ["settings.text"] = "Text", ["settings.text.ph"] = "Enter text...", ["settings.text.received"] = "Input received",
 	["settings.notify"] = "Notifications", ["settings.notify.test"] = "Test notification",
 	["settings.language"] = "Language", ["settings.language.row"] = "Interface language", ["settings.language.desc"] = "Saved and applied instantly",
 	["settings.language.changed"] = "Language changed", ["settings.language.pick"] = "Select language",
@@ -632,6 +634,7 @@ end
 
 -- 8. WINDOW
 local main = box(gui, UDim2.fromOffset(720, 430), UDim2.fromScale(0.5, 0.5), C.Bg, { AnchorPoint = Vector2.new(0.5, 0.5), ClipsDescendants = true, Active = true })
+local mainScale = new("UIScale", { Scale = Settings.UIScale }, main)
 round(main, 14) line(main, C.Accent)
 local backdrop = box(main, UDim2.fromScale(1, 1), nil, Color3.new(1, 1, 1))
 round(backdrop, 14)
@@ -739,14 +742,14 @@ local function openModal(title, width, height, ic, onClose)
 	modal = new("Frame", { Size = UDim2.fromScale(1, 1), BackgroundTransparency = 1,
 		BorderSizePixel = 0, Active = false, Selectable = false, ZIndex = 10 }, gui)
 	local panel = box(modal, UDim2.fromOffset(width, 0), UDim2.fromScale(0.5, 0.5), C.Panel, { Name = "Panel", AnchorPoint = Vector2.new(0.5, 0.5), ClipsDescendants = true, Active = true, BackgroundTransparency = 1 })
-	local panelScale = new("UIScale", { Scale = 0.97 }, panel)
+	local panelScale = new("UIScale", { Scale = Settings.UIScale * 0.97 }, panel)
 	round(panel, 12) line(panel, C.Accent)
 	if ic then icon(panel, ic, 16, UDim2.fromOffset(14, 12), C.Accent) end
 	label(panel, title, 13, UDim2.new(1, -60, 0, 40), UDim2.fromOffset(ic and 38 or 14, 0), nil, true)
 	iconButton(panel, "x", UDim2.fromOffset(30, 30), UDim2.new(1, -36, 0, 5), onClose or closeModal, nil, 14)
 	-- Fondo exterior transparente; el panel hace fade + escala breve.
 	tween(panel, { Size = UDim2.fromOffset(width, height), BackgroundTransparency = 0 }, 0.18)
-	TweenService:Create(panelScale, TweenInfo.new(0.18, Enum.EasingStyle.Quad, Enum.EasingDirection.Out), { Scale = 1 }):Play()
+	TweenService:Create(panelScale, TweenInfo.new(0.18, Enum.EasingStyle.Quad, Enum.EasingDirection.Out), { Scale = Settings.UIScale }):Play()
 	return panel, width, height
 end
 
@@ -1095,6 +1098,13 @@ end
 do
 	local p = addTab("tab.misc", "settings", "Misc") -- visible como Settings en inglés
 	local s = section(p.left, "settings.misc", "settings")
+	slider(s, "settings.ui_scale", 65, 100, math.floor(Settings.UIScale * 100 + 0.5), function(v)
+		Settings.UIScale = v / 100
+		mainScale.Scale = Settings.UIScale
+		if modal then local panel = modal:FindFirstChild("Panel"); local scale = panel and panel:FindFirstChildOfClass("UIScale"); if scale then scale.Scale = Settings.UIScale end end
+		if pillScale then pillScale.Scale = Settings.UIScale end
+		save()
+	end, "sliders")
 	toggle(s, "Anti-AFK", "Prevents idle disconnects when the executor supports VirtualUser.", Settings.AntiAFK ~= false, function(v)
 		Settings.AntiAFK = v
 		save()
@@ -1112,6 +1122,7 @@ end
 
 -- MINIMIZED CAPSULE
 local pill = box(gui, UDim2.fromOffset(270, 44), nil, C.Panel, { AnchorPoint = Vector2.new(0.5, 0.5), Visible = false, Active = true })
+pillScale = new("UIScale", { Scale = Settings.UIScale }, pill)
 round(pill, 22) line(pill, C.Accent)
 local grip = box(pill, UDim2.new(1, -78, 1, 0), nil, nil, { Active = true })
 logo(grip, UDim2.fromOffset(6, 3))
@@ -1786,7 +1797,7 @@ do
 		pcall(presence.fetchCounts)
 		task.spawn(function()
 			while selectorOpen and modalList and modalList.Parent do
-				task.wait(18)
+				task.wait(5)
 				if selectorOpen and modalList and modalList.Parent then pcall(presence.fetchCounts) end
 			end
 		end)
