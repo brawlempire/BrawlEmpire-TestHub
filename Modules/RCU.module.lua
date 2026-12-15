@@ -372,6 +372,25 @@ local function safeGetterSummary(object, name)
     return name .. ": " .. keyPreview(value, 8)
 end
 
+local function functionUpvalueSummary(object, name)
+    local fn = type(object) == "table" and object[name]
+    if type(fn) ~= "function" then return name .. ": unavailable" end
+    if not debug or type(debug.getupvalues) ~= "function" then
+        return name .. " upvalues: inspection unsupported"
+    end
+    local ok, values = pcall(debug.getupvalues, fn)
+    if not ok or type(values) ~= "table" then return name .. " upvalues: unavailable" end
+    local keys = {}
+    for key in pairs(values) do keys[#keys + 1] = tostring(key) end
+    table.sort(keys)
+    local shown = {}
+    for i = 1, math.min(#keys, 24) do
+        local value = values[keys[i]]
+        shown[#shown + 1] = keys[i] .. "=" .. valueSummary(value)
+    end
+    return name .. " upvalues (" .. tostring(#keys) .. "): " .. (#shown > 0 and table.concat(shown, " | ") or "none")
+end
+
 local function functionConstantSummary(object, name)
     local fn = type(object) == "table" and object[name]
     if type(fn) ~= "function" then return name .. ": unavailable" end
@@ -473,8 +492,23 @@ local function buildEggs(ctx, page)
             hatchState.Text = ok2 and (active and "Active" or "Inactive") or "Read failed"
             local ok3, canStart = pcall(function() return E:canStartHatching() end)
             addStatus(ui, right, "canStartHatching()", ok3 and tostring(canStart) or "Read failed", "shield")
-            addStatus(ui, right, "EggController API", methodReport(E, 24), "code")
+            addStatus(ui, right, "getCurrentEgg() raw", ok and valueSummary(value) .. " / " .. tostring(value) or "Read failed", "egg")
             addStatus(ui, right, "getOpenParams()", safeGetterSummary(E, "getOpenParams"), "code")
+            addStatus(ui, right, "getClosestEgg signature", (function()
+                local fn = E.getClosestEgg
+                if type(fn) ~= "function" or not debug or type(debug.info) ~= "function" then return "Unavailable" end
+                local good, count, variadic = pcall(debug.info, fn, "a")
+                return good and ("args=" .. tostring(count) .. (variadic and ", vararg" or "")) or "Unavailable"
+            end)(), "code")
+            addStatus(ui, right, "EggController state fields", (function()
+                local keys = {}
+                for key, field in pairs(E) do
+                    if type(key) == "string" and type(field) ~= "function" then keys[#keys + 1] = key end
+                end
+                table.sort(keys)
+                return #keys > 0 and table.concat(keys, ", ") or "No direct state fields"
+            end)(), "database")
+            addStatus(ui, right, "EggController API", methodReport(E, 24), "code")
         else
             status.Text = "Controller unavailable"
             hatchState.Text = short(controllerError)
@@ -518,8 +552,11 @@ local function buildEggs(ctx, page)
         if not fresh then addStatus(ui, right, "Egg definitions error", short(eggWhy), "alert-circle") end
         addStatus(ui, right, "openEgg internals", functionConstantSummary(E, "openEgg"), "code")
         addStatus(ui, right, "autoHatch internals", functionConstantSummary(E, "autoHatch"), "code")
+        addStatus(ui, right, "autoHatch dependencies", functionUpvalueSummary(E, "autoHatch"), "code")
         addStatus(ui, right, "canStartHatching internals", functionConstantSummary(E, "canStartHatching"), "code")
+        addStatus(ui, right, "canStartHatching dependencies", functionUpvalueSummary(E, "canStartHatching"), "code")
         addStatus(ui, right, "getOpenParams internals", functionConstantSummary(E, "getOpenParams"), "code")
+        addStatus(ui, right, "getOpenParams dependencies", functionUpvalueSummary(E, "getOpenParams"), "code")
         addStatus(ui, right, "inputs internals", functionConstantSummary(E, "inputs"), "code")
         addStatus(ui, right, "isAutoHatching internals", functionConstantSummary(E, "isAutoHatching"), "code")
         addStatus(ui, right, "getCurrentEgg internals", functionConstantSummary(E, "getCurrentEgg"), "code")
@@ -1016,7 +1053,7 @@ local RCUIconData = {
 local definition = {
     Id = "rebirth-champions-ultimate",
     Name = "Rebirth Champions: Ultimate",
-    Version = "0.2.5-test",
+    Version = "0.2.6-test",
     Api = 1,
     Tier = "premium",
     PlaceIds = { PLACE_ID },
