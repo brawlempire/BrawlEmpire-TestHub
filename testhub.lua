@@ -148,7 +148,7 @@ local Accents = {
 }
 
 -- 4. SETTINGS (archivo si existe writefile; si no, solo la sesión)
-local Settings = { Theme = "DefaultDark", Language = "en", LanguageExplicit = false, Notify = true, PillX = 0.5, PillY = 0.1, Modules = {} } -- English por defecto; el idioma elegido se recuerda
+local Settings = { Theme = "DefaultDark", Language = "en", LanguageExplicit = false, Notify = true, AntiAFK = true, PillX = 0.5, PillY = 0.1, Modules = {} } -- English por defecto; Anti-AFK activado por defecto
 pcall(function()
 	local raw = (isfile and isfile(Config.File) and readfile(Config.File)) or player:GetAttribute("BrawlEmpire")
 	if raw then
@@ -159,6 +159,22 @@ if type(Settings.Modules) ~= "table" then Settings.Modules = {} end -- archivo a
 -- Los ajustes antiguos no distinguian el idioma por defecto de una eleccion manual: migrarlos a English una vez.
 if Settings.LanguageExplicit ~= true then Settings.Language = "en" end
 if Settings.Language ~= "en" and Settings.Language ~= "es" then Settings.Language = "en" end
+-- Anti-AFK: habilitado por defecto. La conexión permanece estable y respeta el interruptor guardado.
+if Settings.AntiAFK == nil then Settings.AntiAFK = true end
+local antiAfkLast = 0
+local antiAfkConnection
+pcall(function()
+	antiAfkConnection = player.Idled:Connect(function()
+		if Settings.AntiAFK ~= true or os.clock() - antiAfkLast < 45 then return end
+		antiAfkLast = os.clock()
+		local ok = pcall(function()
+			local virtualUser = game:GetService("VirtualUser")
+			virtualUser:CaptureController()
+			virtualUser:ClickButton2(Vector2.new(0, 0))
+		end)
+		if not ok then warn("BrawlEmpire: Anti-AFK input unavailable in this executor.") end
+	end)
+end)
 local function save()
 	local ok, raw = pcall(HttpService.JSONEncode, HttpService, Settings) -- un modulo con datos no serializables no debe romper el guardado
 	if not ok then warn("BrawlEmpire: no se pudieron guardar los ajustes:", raw) return end
@@ -1053,6 +1069,11 @@ end
 do
 	local p = addTab("tab.misc", "settings", "Misc") -- visible como Settings en inglés
 	local s = section(p.left, "settings.misc", "settings")
+	toggle(s, "Anti-AFK", "Prevents idle disconnects when the executor supports VirtualUser.", Settings.AntiAFK ~= false, function(v)
+		Settings.AntiAFK = v
+		save()
+		notify("Anti-AFK", v and "Enabled" or "Disabled", "Success")
+	end, "shield-check")
 	local _, themeName = action(s, "quick.themes", findTheme(Settings.Theme).Name, openThemes, { rowIcon = "palette", width = 132 })
 	table.insert(themeHooks, function(t) themeName.Text = t.Name end)
 	input(s, "settings.text", "settings.text.ph", changed("settings.text.received"))
