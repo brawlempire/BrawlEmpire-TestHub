@@ -722,6 +722,56 @@ local function buildEggs(ctx, page)
         local eggName = eggOptionLookup[choice]
         if eggName then showSelected(eggName, eggs) end
     end)
+
+    local function findNativeAutoButton()
+        local ok, button = pcall(function()
+            local root = player.PlayerGui.MainUI.Menus.EggDisplayFrame.Main.Buttons
+            local auto = root:FindFirstChild("Auto")
+            local click = auto and auto:FindFirstChild("Click")
+            if click and click:IsA("GuiButton") and click.Visible and click.Active then
+                return click
+            end
+            return nil
+        end)
+        return ok and button or nil
+    end
+
+    ui.action(left, "Toggle native Auto Hatch", "Toggle", function()
+        local E = currentController
+        if not E then
+            ctx.notify("Egg Automation", "EggController unavailable.", "Error")
+            return
+        end
+        local currentOk, currentEgg = pcall(function() return E:getCurrentEgg() end)
+        if not currentOk or type(currentEgg) ~= "string" or currentEgg == "" then
+            ctx.notify("Egg Automation", "Open an egg in-game and stand near it first.", "Warning")
+            return
+        end
+        local button = findNativeAutoButton()
+        if not button then
+            ctx.notify("Egg Automation", "Native Auto button is not currently available. Open the in-game Egg Display first.", "Warning")
+            return
+        end
+        local beforeOk, before = pcall(function() return E:isAutoHatching() end)
+        local activated, activationError = pcall(function() button:Activate() end)
+        if not activated then
+            ctx.notify("Egg Automation", "Native button activation failed: " .. short(activationError), "Error")
+            return
+        end
+        task.spawn(function()
+            task.wait(0.35)
+            local afterOk, after = pcall(function() return E:isAutoHatching() end)
+            if afterOk and beforeOk and after ~= before then
+                hatchState.Text = after and "Active" or "Inactive"
+                ctx.notify("Egg Automation", after and ("Auto Hatch started for " .. currentEgg) or "Auto Hatch stopped.", "Success")
+            elseif afterOk then
+                hatchState.Text = after and "Active" or "Inactive"
+                ctx.notify("Egg Automation", "Native button was activated, but Auto Hatch state did not change. Check the game's requirements (group, currency, range).", "Warning")
+            else
+                ctx.notify("Egg Automation", "Button activated; Auto Hatch state could not be verified.", "Warning")
+            end
+        end)
+    end, { icon = "play", desc = "Activates the game's own Auto button for the currently opened egg. No direct remotes or purchases.", width = 76 })
     ui.action(left, "Inspect egg APIs", "Inspect", function()
         local E, why = controller("EggController")
         local fresh, eggWhy = eggList()
@@ -771,7 +821,7 @@ local function buildEggs(ctx, page)
         copyDiagnosticsNow(ctx, right, "Eggs")
         ctx.notify("Egg Automation", "Read-only egg API scan complete", "Success")
     end, { icon = "scan", desc = "Refreshes egg definitions and safe controller state; does not hatch or spend currency.", width = 76 })
-    ui.info(left, "Safety", "Selector is informational in this build. No hatch, purchase, or automatic spending is triggered.", "shield")
+    ui.info(left, "Safety", "Auto uses the game's native button. Egg selection remains informational; travel and opening are not triggered.", "shield")
 end
 
 local scanProgressionNetworkObjects
