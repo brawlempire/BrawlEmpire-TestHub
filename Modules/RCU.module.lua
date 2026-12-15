@@ -869,6 +869,148 @@ local function buildEggs(ctx, page)
         if eggName then showSelected(eggName, eggs) end
     end)
 
+    local travelStatus = ui.info(left, "Egg travel", "Ready", "navigation")
+    local travelRun = 0
+
+    local function findSelectedEggModel(eggName)
+        if type(eggName) ~= "string" or eggName == "" then
+            return nil, "Select an egg first."
+        end
+        local CollectionService = game:GetService("CollectionService")
+        local tagged = CollectionService:GetTagged("Egg")
+        local exact, attributeMatch = nil, nil
+        for _, candidate in ipairs(tagged) do
+            if candidate and candidate:IsDescendantOf(workspace) then
+                local ok, result = pcall(function()
+                    if candidate.Name == eggName then return "exact" end
+                    local attributes = {
+                        "eggId", "eggName", "globalEggId", "luckyEggHuntId"
+                    }
+                    for _, attributeName in ipairs(attributes) do
+                        local value = candidate:GetAttribute(attributeName)
+                        if value ~= nil and tostring(value) == eggName then
+                            return "attribute"
+                        end
+                    end
+                    return nil
+                end)
+                if ok and result == "exact" then exact = candidate break end
+                if ok and result == "attribute" then attributeMatch = attributeMatch or candidate end
+            end
+        end
+        local model = exact or attributeMatch
+        if not model then
+            return nil, "No loaded world model matched '" .. eggName .. "'. It may belong to another map or be an event egg."
+        end
+        return model
+    end
+
+    local function getEggWorldPosition(model)
+        local ok, position = pcall(function()
+            if model:IsA("BasePart") then return model.Position end
+            if model:IsA("Model") then return model:GetPivot().Position end
+            local part = model:FindFirstChildWhichIsA("BasePart", true)
+            return part and part.Position or nil
+        end)
+        if ok and position then return position end
+        return nil, "The egg model has no usable world position."
+    end
+
+    ui.action(left, "Travel to selected egg", "Travel", function()
+        local eggName = selectedEgg
+        if not eggName then
+            ctx.notify("Egg Automation", "Select an egg first.", "Warning")
+            return
+        end
+        travelRun += 1
+        local thisRun = travelRun
+        task.spawn(function()
+            travelStatus.Text = "Finding " .. eggName .. "..."
+            local model, why = findSelectedEggModel(eggName)
+            if not model then
+                travelStatus.Text = "Egg not loaded"
+                ctx.notify("Egg Automation", short(why), "Warning")
+                return
+            end
+            local target, positionWhy = getEggWorldPosition(model)
+            if not target then
+                travelStatus.Text = "Position unavailable"
+                ctx.notify("Egg Automation", short(positionWhy), "Error")
+                return
+            end
+            local character = player.Character
+            local humanoid = character and character:FindFirstChildOfClass("Humanoid")
+            local rootPart = character and character:FindFirstChild("HumanoidRootPart")
+            if not humanoid or not rootPart then
+                travelStatus.Text = "Character unavailable"
+                ctx.notify("Egg Automation", "Your character is not ready. Respawn and try again.", "Warning")
+                return
+            end
+            local destination = target + Vector3.new(0, 3, 0)
+            local distance = (rootPart.Position - target).Magnitude
+            if distance <= 12 then
+                travelStatus.Text = "Already in range"
+                ctx.notify("Egg Automation", eggName .. " is already within hatch range.", "Success")
+                return
+            end
+            travelStatus.Text = "Pathfinding to " .. eggName .. "..."
+            local PathfindingService = game:GetService("PathfindingService")
+            local path = PathfindingService:CreatePath({
+                AgentRadius = 2,
+                AgentHeight = 5,
+                AgentCanJump = true
+            })
+            local computed, computeError = pcall(function()
+                path:ComputeAsync(rootPart.Position, destination)
+            end)
+            if thisRun ~= travelRun then return end
+            if not computed or path.Status ~= Enum.PathStatus.Success then
+                travelStatus.Text = "No reachable path"
+                ctx.notify("Egg Automation", "The selected egg is not reachable from this map by normal movement. " .. short(computeError or path.Status), "Warning")
+                return
+            end
+            local waypoints = path:GetWaypoints()
+            for index, waypoint in ipairs(waypoints) do
+                if thisRun ~= travelRun then return end
+                if not humanoid.Parent or not rootPart.Parent then
+                    travelStatus.Text = "Character changed"
+                    return
+                end
+                if waypoint.Action == Enum.PathWaypointAction.Jump then
+                    humanoid.Jump = true
+                end
+                humanoid:MoveTo(waypoint.Position)
+                local reached = humanoid.MoveToFinished:Wait()
+                if not reached then
+                    travelStatus.Text = "Path interrupted"
+                    ctx.notify("Egg Automation", "Movement stopped before reaching " .. eggName .. ". Try again from a closer location.", "Warning")
+                    return
+                end
+                travelStatus.Text = "Moving " .. tostring(index) .. "/" .. tostring(#waypoints)
+            end
+            if thisRun ~= travelRun then return end
+            local finalDistance = (rootPart.Position - target).Magnitude
+            if finalDistance <= 14 then
+                travelStatus.Text = "Arrived near " .. eggName
+                ctx.notify("Egg Automation", "Reached " .. eggName .. ". You can now enable the game's Auto Hatch.", "Success")
+            else
+                travelStatus.Text = "Reached path end (" .. math.floor(finalDistance) .. " studs away)"
+                ctx.notify("Egg Automation", "Path ended before hatch range. The game may require a map entrance or its own travel system.", "Warning")
+            end
+        end)
+    end, { icon = "navigation", desc = "Finds the selected egg in the loaded world and walks to it using Roblox pathfinding. It does not teleport across maps.", width = 76 })
+
+    ui.action(left, "Stop egg travel", "Stop", function()
+        travelRun += 1
+        local character = player.Character
+        local humanoid = character and character:FindFirstChildOfClass("Humanoid")
+        if humanoid then
+            pcall(function() humanoid:MoveTo(humanoid.RootPart.Position) end)
+        end
+        travelStatus.Text = "Travel stopped"
+        ctx.notify("Egg Automation", "Egg travel stopped.", "Info")
+    end, { icon = "square", desc = "Cancels the current egg travel route.", width = 76 })
+
     local function findNativeAutoButton()
         local ok, button = pcall(function()
             local root = player.PlayerGui.MainUI.Menus.EggDisplayFrame.Main.Buttons
