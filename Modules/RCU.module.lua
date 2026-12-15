@@ -307,6 +307,48 @@ local function scanControllerMethods(patterns)
     return #out > 0 and table.concat(out, " || ") or "No matching controllers found"
 end
 
+local function scanProgressionMethodsAcrossControllers()
+    local folder
+    local ok = pcall(function()
+        folder = player.PlayerScripts.Client.Controllers
+    end)
+    if not ok or not folder then return "Controller folder unavailable" end
+    local patterns = { "rebirth", "prestige", "quest", "upgrade", "world", "progress", "level", "rank" }
+    local out = {}
+    for _, child in ipairs(folder:GetChildren()) do
+        local object = controller(child.Name)
+        if type(object) == "table" then
+            local matched = {}
+            for _, methodName in ipairs(methodNames(object)) do
+                local low = methodName:lower()
+                for _, pattern in ipairs(patterns) do
+                    if low:find(pattern, 1, true) then
+                        local fn = object[methodName]
+                        local detail = methodName
+                        if debug and type(debug.info) == "function" then
+                            local good, count, variadic = pcall(debug.info, fn, "a")
+                            if good and type(count) == "number" then
+                                detail = detail .. "(args=" .. tostring(count) .. (variadic and ",vararg" or "") .. ")"
+                            end
+                        end
+                        matched[#matched + 1] = detail
+                        break
+                    end
+                end
+            end
+            if #matched > 0 then
+                table.sort(matched)
+                out[#out + 1] = child.Name .. ": " .. table.concat(matched, ", ")
+            end
+        end
+    end
+    table.sort(out)
+    if #out == 0 then return "No matching methods found across controller modules" end
+    local shown = {}
+    for i = 1, math.min(#out, 24) do shown[#shown + 1] = out[i] end
+    return table.concat(shown, " || ")
+end
+
 local function safeGetterSummary(object, name)
     if type(object) ~= "table" or type(object[name]) ~= "function" then
         return name .. ": unavailable"
@@ -561,6 +603,8 @@ local function buildProgression(ctx, page)
         addStatus(ui, right, "Key progress values", tostring(shown) .. " summarized", "trending-up")
         addStatus(ui, right, "Quest / rebirth controller APIs",
             scanControllerMethods({ "quest", "rebirth", "upgrade", "angel", "miner", "progress" }), "code")
+        addStatus(ui, right, "Progression methods across all controllers",
+            scanProgressionMethodsAcrossControllers(), "scan-search")
     end
 
     local initial, initialError = readData()
