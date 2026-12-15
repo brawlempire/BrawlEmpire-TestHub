@@ -588,6 +588,62 @@ local function buildIndex(ctx, page)
     ui.info(left, "Safety", "Read-only scan. No pets are equipped, deleted, traded, or rewards claimed.", "shield")
 end
 
+local function scanProgressionNetworkObjects()
+    local roots = {}
+    local rootOk, root = pcall(function() return ReplicatedStorage end)
+    if rootOk and root then roots[#roots + 1] = root end
+    local playerScriptsOk, playerScripts = pcall(function() return player:FindFirstChild("PlayerScripts") end)
+    if playerScriptsOk and playerScripts then roots[#roots + 1] = playerScripts end
+
+    local patterns = { "rebirth", "prestige", "quest", "upgrade", "progress", "world", "rank", "level", "reward", "claim", "angel", "miner", "fishing" }
+    local remotes, modules, scanned = {}, {}, 0
+    local seen = {}
+    for _, rootNode in ipairs(roots) do
+        local descendantsOk, descendants = pcall(function() return rootNode:GetDescendants() end)
+        if descendantsOk and type(descendants) == "table" then
+            for _, object in ipairs(descendants) do
+                scanned += 1
+                local ok, name, className, fullName = pcall(function()
+                    return object.Name, object.ClassName, object:GetFullName()
+                end)
+                if ok and type(name) == "string" then
+                    local low = name:lower()
+                    local relevant = false
+                    for _, pattern in ipairs(patterns) do
+                        if low:find(pattern, 1, true) then relevant = true break end
+                    end
+                    if relevant then
+                        local isRemote = className == "RemoteEvent" or className == "RemoteFunction"
+                            or className == "UnreliableRemoteEvent" or className == "BindableEvent"
+                            or className == "BindableFunction"
+                        local isModule = className == "ModuleScript"
+                        local entry = tostring(className) .. " " .. tostring(fullName)
+                        if isRemote and not seen["R" .. entry] then
+                            seen["R" .. entry] = true
+                            remotes[#remotes + 1] = entry
+                        elseif isModule and not seen["M" .. entry] then
+                            seen["M" .. entry] = true
+                            modules[#modules + 1] = entry
+                        end
+                    end
+                end
+            end
+        end
+    end
+    table.sort(remotes)
+    table.sort(modules)
+    local function compact(items, limit)
+        local out = {}
+        for i = 1, math.min(#items, limit) do out[#out + 1] = items[i] end
+        if #items > limit then out[#out + 1] = "... +" .. tostring(#items - limit) .. " more" end
+        return #items > 0 and table.concat(out, " || ") or "No matching objects found"
+    end
+    return "Objects scanned=" .. tostring(scanned)
+        .. " | Remotes (" .. tostring(#remotes) .. "): " .. compact(remotes, 35)
+        .. " | ModuleScripts (" .. tostring(#modules) .. "): " .. compact(modules, 25)
+        .. " | READ-ONLY: no remote or function was invoked"
+end
+
 local function buildProgression(ctx, page)
     local ui = ctx.ui
     local left, right = makeTab(ctx, page, "Progression Assistant", "trending-up")
@@ -619,6 +675,8 @@ local function buildProgression(ctx, page)
             scanControllerMethods({ "quest", "rebirth", "upgrade", "angel", "miner", "progress" }), "code")
         addStatus(ui, right, "Progression methods across all controllers",
             scanProgressionMethodsAcrossControllers(), "scan-search")
+        addStatus(ui, right, "Progression remotes and modules",
+            scanProgressionNetworkObjects(), "network")
     end
 
     local initial, initialError = readData()
@@ -631,7 +689,13 @@ local function buildProgression(ctx, page)
         renderProgress(data)
         copyDiagnosticsNow(ctx, right, "Progression")
         ctx.notify("Progression", "Read-only progression API scan complete", "Success")
-    end, { icon = "scan-search", desc = "Maps relevant controller methods and refreshes progress fields without triggering actions.", width = 76 })
+    end, { icon = "scan-search", desc = "Maps relevant controller methods, remotes, modules and progress fields without triggering actions.", width = 76 })
+    ui.action(left, "Rescan progression network", "Rescan", function()
+        local result = scanProgressionNetworkObjects()
+        addStatus(ui, right, "Progression remotes and modules", result, "network")
+        copyDiagnosticsNow(ctx, right, "Progression Network")
+        ctx.notify("Progression", "Read-only network scan complete. No remotes invoked.", "Success")
+    end, { icon = "network", desc = "Lists matching RemoteEvents, RemoteFunctions and ModuleScripts by name only. Never invokes them.", width = 76 })
     ui.info(left, "Safety", "Read-only scan. No rebirth, upgrade, quest completion, or reward claim is triggered.", "shield")
 end
 
@@ -948,7 +1012,7 @@ local RCUIconData = {
 local definition = {
     Id = "rebirth-champions-ultimate",
     Name = "Rebirth Champions: Ultimate",
-    Version = "0.1.9-test",
+    Version = "0.2.0-test",
     Api = 1,
     Tier = "premium",
     PlaceIds = { PLACE_ID },
