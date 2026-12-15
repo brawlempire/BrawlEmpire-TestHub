@@ -575,6 +575,19 @@ local function travelApiDiscoverySummary()
             local line = category .. "/" .. moduleScript.Name .. ": " .. table.concat(methods, ", ")
             if not seen[line] then seen[line] = true; rows[#rows+1] = line end
         end
+        if moduleScript.Name == "MapController" then
+            for _, methodName in ipairs({"setCurrentMap", "getCurrentMap", "hasVisitedMap", "setCustomZone", "getCurrentCustomZone"}) do
+                if type(object[methodName]) == "function" then
+                    rows[#rows+1] = "MapController " .. functionConstantSummary(object, methodName)
+                    rows[#rows+1] = "MapController " .. functionUpvalueSummary(object, methodName)
+                    rows[#rows+1] = "MapController " .. functionSourceSummary(object, methodName)
+                end
+            end
+        elseif moduleScript.Name == "EggController" and type(object.teleportToEgg) == "function" then
+            rows[#rows+1] = "EggController " .. functionConstantSummary(object, "teleportToEgg")
+            rows[#rows+1] = "EggController " .. functionUpvalueSummary(object, "teleportToEgg")
+            rows[#rows+1] = "EggController " .. functionSourceSummary(object, "teleportToEgg")
+        end
     end
     local controllers = player:FindFirstChild("PlayerScripts")
     controllers = controllers and controllers:FindFirstChild("Client")
@@ -598,6 +611,26 @@ local function travelApiDiscoverySummary()
         end
         table.sort(keys)
         rows[#rows+1] = "Player data map/world fields: " .. (#keys > 0 and table.concat(keys, " || ") or "none at root")
+        local maps = data.maps
+        if type(maps) == "table" then
+            local samples = {}
+            for key, value in pairs(maps) do
+                local entryKeys = {}
+                if type(value) == "table" then
+                    for entryKey in pairs(value) do entryKeys[#entryKeys+1] = tostring(entryKey) end
+                    table.sort(entryKeys)
+                end
+                samples[#samples+1] = tostring(key) .. "{" .. table.concat(entryKeys, ",") .. "}"
+                if #samples >= 8 then break end
+            end
+            rows[#rows+1] = "maps schema sample (max 8): " .. table.concat(samples, " || ")
+        end
+        if type(data.currentMap) == "table" then
+            local current = {}
+            for key, value in pairs(data.currentMap) do current[#current+1] = tostring(key) .. "=" .. valueSummary(value) end
+            table.sort(current)
+            rows[#rows+1] = "currentMap fields: " .. table.concat(current, " || ")
+        end
     else
         rows[#rows+1] = "Player data unavailable: " .. tostring(dataWhy)
     end
