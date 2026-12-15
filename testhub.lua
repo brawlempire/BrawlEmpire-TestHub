@@ -707,9 +707,13 @@ local function closeModal()
 	if not modal then return end
 	local m = modal
 	modal = nil
-	tween(m, { BackgroundTransparency = 1 }, 0.15)
+	tween(m, { BackgroundTransparency = 1 }, 0.18)
 	local panel = m:FindFirstChild("Panel")
-	tween(panel, { Size = UDim2.fromOffset(panel.Size.X.Offset, 0) }, 0.15).Completed:Connect(function() m:Destroy() end)
+	if panel then
+		tween(panel, { Size = UDim2.fromOffset(panel.Size.X.Offset, 0), BackgroundTransparency = 1 }, 0.18).Completed:Connect(function() m:Destroy() end)
+	else
+		m:Destroy()
+	end
 end
 local function openModal(title, width, height, ic)
 	closeModal()
@@ -720,13 +724,15 @@ local function openModal(title, width, height, ic)
 	-- El fondo exterior es totalmente transparente y pasivo: no dibuja velo ni captura toques.
 	modal = new("Frame", { Size = UDim2.fromScale(1, 1), BackgroundTransparency = 1,
 		BorderSizePixel = 0, Active = false, Selectable = false, ZIndex = 10 }, gui)
-	local panel = box(modal, UDim2.fromOffset(width, 0), UDim2.fromScale(0.5, 0.5), C.Panel, { Name = "Panel", AnchorPoint = Vector2.new(0.5, 0.5), ClipsDescendants = true, Active = true })
+	local panel = box(modal, UDim2.fromOffset(width, 0), UDim2.fromScale(0.5, 0.5), C.Panel, { Name = "Panel", AnchorPoint = Vector2.new(0.5, 0.5), ClipsDescendants = true, Active = true, BackgroundTransparency = 1 })
+	local panelScale = new("UIScale", { Scale = 0.97 }, panel)
 	round(panel, 12) line(panel, C.Accent)
 	if ic then icon(panel, ic, 16, UDim2.fromOffset(14, 12), C.Accent) end
 	label(panel, title, 13, UDim2.new(1, -60, 0, 40), UDim2.fromOffset(ic and 38 or 14, 0), nil, true)
 	iconButton(panel, "x", UDim2.fromOffset(30, 30), UDim2.new(1, -36, 0, 5), closeModal, nil, 14)
-	-- No animar ni oscurecer el fondo exterior; solo aparece el panel.
-	tween(panel, { Size = UDim2.fromOffset(width, height) })
+	-- Fondo exterior transparente; el panel hace fade + escala breve.
+	tween(panel, { Size = UDim2.fromOffset(width, height), BackgroundTransparency = 0 }, 0.18)
+	TweenService:Create(panelScale, TweenInfo.new(0.18, Enum.EasingStyle.Quad, Enum.EasingDirection.Out), { Scale = 1 }):Play()
 	return panel, width, height
 end
 
@@ -1578,16 +1584,14 @@ do
 			round(card, 10)
 			local stroke = line(card, it.Id == M.current() and C.Accent or C.Border)
 			stroke.Transparency = it.Id == M.current() and 0.12 or 0.65
-			local thumb = new("ImageLabel", { Size = UDim2.fromOffset(48, 48), Position = UDim2.fromOffset(8, 8), BackgroundColor3 = C.Second,
-				BackgroundTransparency = 0, ScaleType = Enum.ScaleType.Crop, Image = "" }, card)
+			icon(card, "games", 24, UDim2.fromOffset(20, 20), C.Accent)
+			local thumb = new("ImageLabel", { Size = UDim2.fromOffset(48, 48), Position = UDim2.fromOffset(8, 8), BackgroundTransparency = 1,
+				ScaleType = Enum.ScaleType.Crop, Image = "" }, card)
 			round(thumb, 8)
-			local gameId = it.GameIds[1] or it.PlaceIds[1]
-			if gameId then
-				local ok = pcall(function() thumb.Image = "rbxthumb://type=GameIcon&id=" .. tostring(gameId) .. "&w=150&h=150" end)
-				if not ok or thumb.Image == "" then icon(card, it.Icon or "games", 24, UDim2.fromOffset(20, 20), C.Accent) end
-			else
-				icon(card, it.Icon or "games", 24, UDim2.fromOffset(20, 20), C.Accent)
-			end
+			local gameId = it.GameIds[1] or (it.PlaceIds[1] == game.PlaceId and game.GameId) or nil
+			local thumbUri = gameId and ("rbxthumb://type=GameIcon&id=" .. tostring(gameId) .. "&w=150&h=150")
+				or (it.PlaceIds[1] and ("rbxthumb://type=Asset&id=" .. tostring(it.PlaceIds[1]) .. "&w=150&h=150"))
+			if thumbUri then pcall(function() thumb.Image = thumbUri end) end
 			local title = label(card, it.Name, 12, UDim2.new(1, -206, 0, 20), UDim2.fromOffset(66, 9), C.Text, true)
 			title.TextTruncate = Enum.TextTruncate.AtEnd
 			local sub = label(card, "v" .. tostring(it.Version) .. "  ·  " .. T("tier." .. it.Tier), 9,
@@ -1607,15 +1611,25 @@ do
 						closeModal()
 						if not M.open(it.Id) then notify(it.Name, T("detail.none"), "Warning") end
 					elseif it.Compat == "error" then
-						local ok = M.load(it.Id)
-						if ok then main.Visible = true closeModal() M.open(it.Id) end
+						act.Text = "LOADING..."
+						task.spawn(function()
+							task.wait(0.12)
+							local ok = M.load(it.Id)
+							if ok then main.Visible = true closeModal() M.open(it.Id) end
+						end)
 					else
-						local ok = M.select(it.Id)
-						if ok and M.compat(it.Id) == "active" then main.Visible = true closeModal() M.open(it.Id) end
+						act.Text = "LOADING..."
+						task.spawn(function()
+							task.wait(0.12)
+							local ok = M.select(it.Id)
+							if ok and M.compat(it.Id) == "active" then main.Visible = true closeModal() M.open(it.Id) end
+						end)
 					end
 				end, C.Accent)
 				act.TextSize = 10
 				if it.Compat == "active" then
+					icon(act, "play", 12, UDim2.fromOffset(9, 7), C.Text)
+					act.TextXAlignment = Enum.TextXAlignment.Right
 					act.BackgroundColor3 = C.Accent
 					line(act, C.Accent).Transparency = 0.2
 				end
@@ -1627,8 +1641,11 @@ do
 			local selectHit = new("TextButton", { Text = "", BackgroundTransparency = 1, AutoButtonColor = false,
 				Size = UDim2.new(1, -128, 1, 0), Position = UDim2.new(), ZIndex = card.ZIndex + 1 }, card)
 			selectHit.Activated:Connect(function()
+				local wasActive = M.compat(it.Id) == "active"
 				local ok, state = M.select(it.Id)
-				if ok then notify(it.Name, T("notify." .. state), state == "error" and "Error" or (state == "active" and "Success" or "Warning")) end
+				if ok and state ~= "active" and not wasActive then
+					notify(it.Name, T("notify." .. state), state == "error" and "Error" or "Warning")
+				end
 			end)
 		end
 	end
@@ -1670,10 +1687,15 @@ do
 	local homeSection = section(pages.Home.left, "sel.title", "games")
 	local summaryRow = box(homeSection, UDim2.new(1, 0, 0, 58), nil, C.Card, { BackgroundTransparency = 0.25 })
 	round(summaryRow, 9)
-	icon(summaryRow, "gamepad-2", 22, UDim2.fromOffset(10, 18), C.Accent)
-	summary = label(summaryRow, T("sel.empty"), 11, UDim2.new(1, -132, 0, 20), UDim2.fromOffset(42, 9), C.Text, true)
+	icon(summaryRow, "games", 30, UDim2.fromOffset(14, 14), C.Accent)
+	local homeThumb = new("ImageLabel", { Size = UDim2.fromOffset(40, 40), Position = UDim2.fromOffset(9, 9), BackgroundTransparency = 1, ScaleType = Enum.ScaleType.Crop, Image = "" }, summaryRow)
+	round(homeThumb, 8)
+	pcall(function()
+		homeThumb.Image = "rbxthumb://type=GameIcon&id=" .. tostring(game.GameId) .. "&w=150&h=150"
+	end)
+	summary = label(summaryRow, T("sel.empty"), 11, UDim2.new(1, -132, 0, 20), UDim2.fromOffset(56, 9), C.Text, true)
 	summary.TextTruncate = Enum.TextTruncate.AtEnd
-	summaryStatus = label(summaryRow, T("sel.empty.hint"), 9, UDim2.new(1, -132, 0, 16), UDim2.fromOffset(42, 31), C.Muted)
+	summaryStatus = label(summaryRow, T("sel.empty.hint"), 9, UDim2.new(1, -146, 0, 16), UDim2.fromOffset(56, 31), C.Muted)
 	summaryStatus.TextTruncate = Enum.TextTruncate.AtEnd
 	local openButton = button(summaryRow, "common.open", UDim2.fromOffset(78, 32), UDim2.new(1, -88, 0.5, -16), openSelector, C.Accent)
 	openButton.TextSize = 10
