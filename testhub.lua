@@ -1614,19 +1614,23 @@ do
 	local summary, summaryStatus, modalList, modalInfo
 	local renderModal
 	local selectorOpen = false
-	local presence = { sessionId = HttpService:GenerateGUID(false), counts = {}, games = {}, loaded = false, heartbeatBusy = false, countsBusy = false }
+	local presence = { sessionId = HttpService:GenerateGUID(false), counts = {}, games = {}, loaded = false, heartbeatBusy = false, countsBusy = false, heartbeatOk = false, countsOk = false }
 	function presence.send(path, body)
 		local send = request or http_request or (syn and syn.request)
-		if type(send) ~= "function" then return false end
+		if type(send) ~= "function" then return false, "executor_http_unavailable" end
 		local payload
 		if body then
 			local ok, encoded = pcall(HttpService.JSONEncode, HttpService, body)
-			if not ok then return false end
+			if not ok then return false, "json_encode_failed" end
 			payload = encoded
 		end
-		local ok = pcall(send, { Url = Config.KeySystem.Url:gsub("/+$", "") .. path, Method = body and "POST" or "GET",
+		local ok, response = pcall(send, { Url = Config.KeySystem.Url:gsub("/+$", "") .. path, Method = body and "POST" or "GET",
 			Headers = body and { ["Content-Type"] = "application/json" } or {}, Body = payload })
-		return ok
+		if not ok then return false, tostring(response) end
+		if type(response) ~= "table" then return false, "invalid_http_response" end
+		local code = tonumber(response.StatusCode or response.Status or response.status_code)
+		if not code then return false, "missing_http_status" end
+		return code >= 200 and code < 300, code, response
 	end
 	function presence.heartbeat()
 		if presence.heartbeatBusy then return end
@@ -1639,9 +1643,12 @@ do
 		presence.heartbeatBusy = true
 		task.delay(8, function() presence.heartbeatBusy = false end)
 		task.spawn(function()
-			pcall(function()
-				presence.send("/presence/heartbeat", { sessionId = presence.sessionId, moduleId = moduleId, gameId = gameId, placeId = placeId })
+			local ok, sent, code = pcall(function()
+				local success, status = presence.send("/presence/heartbeat", { sessionId = presence.sessionId, moduleId = moduleId, gameId = gameId, placeId = placeId })
+				return success, status
 			end)
+			presence.heartbeatOk = ok and sent == true
+			presence.heartbeatStatus = ok and tostring(code or sent) or tostring(sent)
 			presence.heartbeatBusy = false
 		end)
 	end
@@ -1655,15 +1662,20 @@ do
 		presence.countsBusy = true
 		task.delay(8, function() presence.countsBusy = false end)
 		task.spawn(function()
-			pcall(function()
-				local send = request or http_request or (syn and syn.request)
-				if type(send) ~= "function" then return end
-				local res = send({ Url = Config.KeySystem.Url:gsub("/+$", "") .. "/presence/counts", Method = "GET" })
-				if type(res) == "table" and res.StatusCode == 200 and type(res.Body) == "string" then
-					local ok, data = pcall(HttpService.JSONDecode, HttpService, res.Body)
-					if ok and type(data) == "table" and type(data.counts) == "table" then presence.counts = data.counts; presence.games = type(data.games) == "table" and data.games or {}; presence.loaded = true end
-				end
+			local ok, success, code, response = pcall(function()
+				local sent, status, res = presence.send("/presence/counts")
+				return sent, status, res
 			end)
+			presence.countsOk = ok and success == true
+			presence.countsStatus = ok and tostring(code or success) or tostring(success)
+			if presence.countsOk and type(response) == "table" and type(response.Body) == "string" then
+				local decoded, data = pcall(HttpService.JSONDecode, HttpService, response.Body)
+				if decoded and type(data) == "table" and type(data.counts) == "table" then
+					presence.counts, presence.games, presence.loaded = data.counts, type(data.games) == "table" and data.games or {}, true
+				else
+					presence.countsOk, presence.countsStatus = false, "invalid_counts_json"
+				end
+			end
 			presence.countsBusy = false
 			if selectorOpen and renderModal then pcall(renderModal) end
 		end)
@@ -1676,6 +1688,7 @@ do
 		end
 	end)
 	local selectorFromHome = false
+	local presenceStatusLabel
 	local function stateColor(st)
 		return st == "active" and C.Green or st == "compatible" and C.Accent or st == "locked" and C.Yellow or C.Red
 	end
@@ -1721,39 +1734,59 @@ do
 		end
 		for _, it in ipairs(items) do
 			local stColor = stateColor(it.Compat)
-			local card = box(modalList, UDim2.new(1, -8, 0, 64), nil, C.Card, { BackgroundTransparency = 0.18 })
-			round(card, 10)
-			local stroke = line(card, it.Id == M.current() and C.Accent or C.Border)
-			stroke.Transparency = it.Id == M.current() and 0.12 or 0.65
-			icon(card, "games", 24, UDim2.fromOffset(20, 20), C.Accent)
-			local thumb = new("ImageLabel", { Size = UDim2.fromOffset(48, 48), Position = UDim2.fromOffset(8, 8), BackgroundTransparency = 1,
-				ScaleType = Enum.ScaleType.Crop, Image = "" }, card)
-			round(thumb, 8)
+			local selected = it.Id == M.current()
+			local card = box(modalList, UDim2.new(1, -8, 0, 88), nil, C.Second, { BackgroundTransparency = 0.08 })
+			round(card, 13)
+			local stroke = line(card, selected and C.Accent or C.Border)
+			stroke.Transparency = selected and 0.04 or 0.48
+			stroke.Thickness = selected and 1.6 or 1
+			local gradient = Instance.new("UIGradient")
+			gradient.Color = ColorSequence.new({
+				ColorSequenceKeypoint.new(0, selected and C.Card or C.Second),
+				ColorSequenceKeypoint.new(1, selected and C.Accent or C.Card),
+			})
+			gradient.Rotation = 12
+			gradient.Parent = card
+			local accent = new("Frame", { Size = UDim2.new(0, 3, 1, -24), Position = UDim2.fromOffset(0, 12),
+				BackgroundColor3 = stColor, BorderSizePixel = 0 }, card)
+			round(accent, 3)
+			local thumb = new("ImageLabel", { Size = UDim2.fromOffset(58, 58), Position = UDim2.fromOffset(12, 15), BackgroundColor3 = C.Panel,
+				BackgroundTransparency = 0.05, ScaleType = Enum.ScaleType.Crop, Image = "" }, card)
+			round(thumb, 11)
+			local thumbStroke = line(thumb, selected and C.Accent or C.Border)
+			thumbStroke.Transparency = 0.35
 			local gameId = it.GameIds[1] or (it.PlaceIds[1] == game.PlaceId and game.GameId) or nil
 			local thumbUri = gameId and ("rbxthumb://type=GameIcon&id=" .. tostring(gameId) .. "&w=150&h=150")
 				or (it.PlaceIds[1] and ("rbxthumb://type=Asset&id=" .. tostring(it.PlaceIds[1]) .. "&w=150&h=150"))
 			if thumbUri then pcall(function() thumb.Image = thumbUri end) end
-			local title = label(card, it.Name, 12, UDim2.new(1, -206, 0, 20), UDim2.fromOffset(66, 9), C.Text, true)
+			local title = label(card, it.Name, 13, UDim2.new(1, -238, 0, 21), UDim2.fromOffset(82, 12), C.Text, true)
 			title.TextTruncate = Enum.TextTruncate.AtEnd
-			local sub = label(card, "v" .. tostring(it.Version) .. "  ·  " .. T("tier." .. it.Tier), 9,
-				UDim2.new(1, -206, 0, 16), UDim2.fromOffset(66, 33), C.Muted)
+			local sub = label(card, "VERSION " .. tostring(it.Version) .. "  ·  " .. T("tier." .. it.Tier), 8,
+				UDim2.new(1, -238, 0, 15), UDim2.fromOffset(83, 35), C.Muted)
 			sub.TextTruncate = Enum.TextTruncate.AtEnd
 			local gameCounts = gameId and presence.games[it.Id]
 			local rawOnline = gameCounts and gameCounts[tostring(gameId)] or (not gameId and presence.counts[it.Id])
 			local online = tonumber(rawOnline) or 0
-			icon(card, "users", 12, UDim2.fromOffset(66, 49), online > 0 and C.Green or C.Muted)
-			local onlineText = label(card, not presence.loaded and "--" or tostring(online), 8,
-				UDim2.fromOffset(42, 13), UDim2.fromOffset(82, 48), online > 0 and C.Green or C.Muted, true)
+			local onlinePill = box(card, UDim2.fromOffset(94, 20), UDim2.fromOffset(82, 57), C.Panel, { BackgroundTransparency = 0.12 })
+			round(onlinePill, 7)
+			local onlineDot = new("Frame", { Size = UDim2.fromOffset(6, 6), Position = UDim2.fromOffset(8, 7), BackgroundColor3 = online > 0 and C.Green or C.Muted, BorderSizePixel = 0 }, onlinePill)
+			round(onlineDot, 6)
+			icon(onlinePill, "users", 11, UDim2.fromOffset(20, 4), online > 0 and C.Green or C.Muted)
+			local onlineText = label(onlinePill, not presence.loaded and "SYNCING" or (tostring(online) .. " ONLINE"), 8,
+				UDim2.new(1, -37, 1, 0), UDim2.fromOffset(35, 0), online > 0 and C.Green or C.Muted, true)
+			onlineText.TextXAlignment = Enum.TextXAlignment.Left
 			onlineText.TextTruncate = Enum.TextTruncate.AtEnd
-			local stateIcon = it.Compat == "active" and "check" or it.Compat == "compatible" and "play" or it.Compat == "locked" and "lock"
+			local statusIcon = it.Compat == "active" and "check" or it.Compat == "compatible" and "play" or it.Compat == "locked" and "lock"
 				or it.Compat == "error" and "alert_triangle" or "circle_x"
-			icon(card, stateIcon, 12, UDim2.new(1, -126, 0, 8), stColor)
-			local status = label(card, T("status." .. it.Compat), 8, UDim2.fromOffset(102, 16), UDim2.new(1, -112, 0, 7), stColor, true)
-			status.TextXAlignment = Enum.TextXAlignment.Right
+			local statusPill = box(card, UDim2.fromOffset(116, 20), UDim2.new(1, -128, 0, 12), C.Panel, { BackgroundTransparency = 0.16 })
+			round(statusPill, 7)
+			icon(statusPill, statusIcon, 11, UDim2.fromOffset(8, 4), stColor)
+			local status = label(statusPill, T("status." .. it.Compat), 8, UDim2.new(1, -27, 1, 0), UDim2.fromOffset(24, 0), stColor, true)
+			status.TextXAlignment = Enum.TextXAlignment.Left
 			local actionText = it.Compat == "active" and T("act.open") or it.Compat == "compatible" and T("act.load")
 				or it.Compat == "error" and T("act.retry") or nil
 			if actionText then
-				local act = button(card, actionText, UDim2.fromOffset(104, 27), UDim2.new(1, -116, 1, -34), function()
+				local act = button(card, actionText, UDim2.fromOffset(104, 27), UDim2.new(1, -116, 1, -39), function()
 					if it.Compat == "active" then
 						main.Visible = true
 						closeModal()
@@ -1783,7 +1816,7 @@ do
 				end
 			else
 				local tag = label(card, it.Compat == "locked" and T("status.locked") or T("status.incompatible"), 9,
-					UDim2.fromOffset(112, 20), UDim2.new(1, -124, 1, -27), stColor, true)
+					UDim2.fromOffset(112, 20), UDim2.new(1, -124, 1, -39), stColor, true)
 				tag.TextXAlignment = Enum.TextXAlignment.Right
 			end
 			local selectHit = new("TextButton", { Text = "", BackgroundTransparency = 1, AutoButtonColor = false,
@@ -1795,6 +1828,8 @@ do
 					notify(it.Name, T("notify." .. state), state == "error" and "Error" or "Warning")
 				end
 			end)
+			card.BackgroundTransparency = 0.22
+			TweenService:Create(card, TweenInfo.new(0.18, Enum.EasingStyle.Quad, Enum.EasingDirection.Out), { BackgroundTransparency = 0.08 }):Play()
 		end
 	end
 	local function openSelector(fromHome)
@@ -1802,9 +1837,9 @@ do
 		selectorFromHome = fromHome == true
 		-- Altura ajustada al número de módulos: compacta con pocos juegos y scroll al superar el máximo.
 		local count = #M.info()
-		local rowHeight, rowGap = 64, 7
+		local rowHeight, rowGap = 88, 9
 		local contentHeight = count > 0 and (count * rowHeight + (count - 1) * rowGap) or 42
-		local desiredHeight = 64 + contentHeight + 12
+		local desiredHeight = 84 + contentHeight + 12
 		local panel = openModal(T("sel.title"), 560, desiredHeight, "games", function()
 			if selectorFromHome then closeModal() return end
 			local overlay = modal
@@ -1846,22 +1881,38 @@ do
 		line(testPill, C.Accent).Transparency = 0.45
 		label(testPill, "TEST", 8, UDim2.fromScale(1, 1), nil, C.Accent, true).TextXAlignment = Enum.TextXAlignment.Center
 		selectorOpen = true
+		presenceStatusLabel = label(panel, "LIVE PRESENCE  ·  CONNECTING", 8, UDim2.new(1, -24, 0, 14), UDim2.fromOffset(14, 45), C.Muted, true)
+		presenceStatusLabel.Name = "PresenceStatus"
+		local function refreshPresenceStatus()
+			if not presenceStatusLabel or not presenceStatusLabel.Parent then return end
+			if presence.loaded then
+				presenceStatusLabel.Text = presence.heartbeatOk and "LIVE PRESENCE  ·  SESSION + COUNTS OK" or "LIVE PRESENCE  ·  COUNTS OK"
+				presenceStatusLabel.TextColor3 = C.Green
+			elseif presence.countsOk == false and presence.countsStatus then
+				presenceStatusLabel.Text = "LIVE PRESENCE  ·  " .. tostring(presence.countsStatus)
+				presenceStatusLabel.TextColor3 = C.Yellow
+			else
+				presenceStatusLabel.Text = "LIVE PRESENCE  ·  SYNCING"
+				presenceStatusLabel.TextColor3 = C.Muted
+			end
+		end
 		pcall(presence.fetchCounts)
 		task.spawn(function()
 			while selectorOpen and modalList and modalList.Parent do
 				task.wait(5)
-				if selectorOpen and modalList and modalList.Parent then pcall(presence.fetchCounts) end
+				if selectorOpen and modalList and modalList.Parent then pcall(presence.fetchCounts); refreshPresenceStatus() end
 			end
 		end)
 		-- Sin tarjeta de experiencia/IDs de depuración: la lista de módulos es el contenido principal.
 		modalInfo = nil
-		modalList = scroller(panel, UDim2.new(1, -24, 1, -64), UDim2.fromOffset(12, 52))
+		modalList = scroller(panel, UDim2.new(1, -24, 1, -82), UDim2.fromOffset(12, 66))
 		list(modalList, rowGap)
 		renderModal()
 		for _, object in ipairs(panel:GetDescendants()) do
 			if object:IsA("GuiObject") and object ~= selectorArt and object ~= selectorShade then object.ZIndex = object.ZIndex + 3 end
-			if object:IsA("Frame") and object.Parent == modalList then object.BackgroundTransparency = 0.34 end
+			if object:IsA("Frame") and object.Parent == modalList then object.BackgroundTransparency = 0.12 end
 		end
+		refreshPresenceStatus()
 		local overlay = modal
 		overlay.Destroying:Connect(function()
 			selectorOpen, modalList, modalInfo = false, nil, nil
