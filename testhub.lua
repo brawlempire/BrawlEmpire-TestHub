@@ -1707,41 +1707,59 @@ do
 		return id and M.describe(id) or nil
 	end
 	local function runCardTransition(card, thumb, action, operation)
-		if card:GetAttribute("TransitionBusy") then return end
-		card:SetAttribute("TransitionBusy", true)
+		if loadBusy or not card or not thumb then return end
+		loadBusy = true
 		local started = os.clock()
-		local originalText = action and action.Text or ""
-		if action then action.Text = "LOADING..." end
-		local ring = new("Frame", { Name = "LoadRing", Size = UDim2.fromOffset(68, 68),
-			Position = thumb.Position - UDim2.fromOffset(5, 5), BackgroundTransparency = 1, BorderSizePixel = 0,
-			ZIndex = card.ZIndex + 8, Active = false }, card)
-		round(ring, 34)
-		local ringStroke = Instance.new("UIStroke")
-		ringStroke.Color, ringStroke.Thickness, ringStroke.Transparency = C.Accent, 2.2, 0.08
-		ringStroke.Parent = ring
-		local ringGradient = Instance.new("UIGradient")
-		ringGradient.Color = ColorSequence.new(C.Accent, C.Pink)
-		ringGradient.Parent = ringStroke
-		local spin = TweenService:Create(ring, TweenInfo.new(0.5, Enum.EasingStyle.Linear, Enum.EasingDirection.Out, -1), { Rotation = 360 })
-		spin:Play()
+		local panel = modal and modal:FindFirstChild("Panel")
+		if not panel then loadBusy = false return end
+		if modalList then modalList.Visible = false end
+		if loadButton then loadButton.Visible = false end
+		local center = new("Frame", { Name = "LoadAnimation", Size = UDim2.fromScale(1, 1), BackgroundColor3 = C.Panel,
+			BackgroundTransparency = 1, BorderSizePixel = 0, ZIndex = panel.ZIndex + 30, Active = false }, panel)
+		local image = new("ImageLabel", { Size = UDim2.fromOffset(56, 56), Position = UDim2.fromScale(0.5, 0.47),
+			AnchorPoint = Vector2.new(0.5, 0.5), BackgroundColor3 = C.Second, Image = thumb.Image,
+			ScaleType = Enum.ScaleType.Crop, ZIndex = center.ZIndex + 6, Active = false }, center)
+		round(image, 13)
+		line(image, C.Accent).Thickness = 2
+		local rings = {}
+		for i = 1, 3 do
+			local ring = new("Frame", { Size = UDim2.fromOffset(62, 62), Position = UDim2.fromScale(0.5, 0.47),
+				AnchorPoint = Vector2.new(0.5, 0.5), BackgroundTransparency = 1, BorderSizePixel = 0, ZIndex = center.ZIndex + i }, center)
+			round(ring, 40)
+			local stroke = line(ring, i == 2 and C.Pink or C.Accent)
+			stroke.Thickness, stroke.Transparency = 2, 0.12 + i * 0.08
+			table.insert(rings, ring)
+		end
+		local caption = label(center, "LOADING", 10, UDim2.new(1, -20, 0, 18), UDim2.new(0, 10, 0.47, 76), C.Text, true)
+		caption.TextXAlignment = Enum.TextXAlignment.Center
+		TweenService:Create(center, TweenInfo.new(0.14), { BackgroundTransparency = 0.12 }):Play()
+		local pulse = TweenInfo.new(0.52, Enum.EasingStyle.Quad, Enum.EasingDirection.Out)
+		for i, ring in ipairs(rings) do
+			task.delay((i - 1) * 0.12, function()
+				if ring.Parent then
+					local stroke = ring:FindFirstChildOfClass("UIStroke")
+					if stroke then TweenService:Create(stroke, pulse, { Transparency = 1 }):Play() end
+					TweenService:Create(ring, pulse, { Size = UDim2.fromOffset(112 + i * 8, 112 + i * 8) }):Play()
+				end
+			end)
+		end
 		task.spawn(function()
 			local ok, result = pcall(operation)
-			local remaining = 0.48 - (os.clock() - started)
+			local remaining = 0.58 - (os.clock() - started)
 			if remaining > 0 then task.wait(remaining) end
-			spin:Cancel()
-			if ring and ring.Parent then ring:Destroy() end
 			if ok and result then
-				if modal and modal.Parent then
-					TweenService:Create(modal, TweenInfo.new(0.16, Enum.EasingStyle.Quad, Enum.EasingDirection.Out), { BackgroundTransparency = 1 }):Play()
-					task.wait(0.16)
-				end
+				TweenService:Create(center, TweenInfo.new(0.16), { BackgroundTransparency = 1 }):Play()
+				task.wait(0.16)
+				if modal then closeModal() end
 				main.Visible = true
-				closeModal()
 				M.open(card:GetAttribute("ModuleId"))
 			else
-				card:SetAttribute("TransitionBusy", false)
-				if action and action.Parent then action.Text = originalText end
 				if not ok then warn("[Brawl Empire] Selector transition failed:", result) end
+				if center.Parent then center:Destroy() end
+				loadBusy = false
+				if modalList then modalList.Visible = true end
+				if loadButton then loadButton.Visible = true end
+				renderModal()
 			end
 		end)
 	end
