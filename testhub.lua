@@ -618,7 +618,7 @@ end
 UIAudio.bind = function(object)
 	if not object:IsA("GuiButton") or object:GetAttribute("BEAudioBound") then return end
 	object:SetAttribute("BEAudioBound", true)
-	object.Activated:Connect(function() UIAudio.play("click") end)
+	object.Activated:Connect(function() if not object:GetAttribute("BESilentToggle") then UIAudio.play("click") end end)
 end
 for _, object in ipairs(gui:GetDescendants()) do UIAudio.bind(object) end
 connect(gui.DescendantAdded, UIAudio.bind)
@@ -870,6 +870,7 @@ local function toggle(sec, name, desc, default, callback, ic)
 	local r = row(sec, name, desc, nil, ic)
 	local on = default
 	local sw = new("TextButton", { Text = "", AutoButtonColor = false, Size = UDim2.fromOffset(40, 22), Position = UDim2.new(1, -50, 0.5, -11), BackgroundColor3 = on and C.Accent or C.Border }, r)
+	if name == "settings.ui_sounds" then sw:SetAttribute("BESilentToggle", true) end
 	round(sw, 11)
 	local knob = box(sw, UDim2.fromOffset(16, 16), UDim2.fromOffset(on and 21 or 3, 3), C.Text)
 	round(knob, 8)
