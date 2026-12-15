@@ -321,7 +321,7 @@ Loc.add("es", {
 	["pill.active"] = "Activa", ["notify.loaded"] = "Interfaz cargada",
 	["day.0"] = "Domingo", ["day.1"] = "Lunes", ["day.2"] = "Martes", ["day.3"] = "Miércoles", ["day.4"] = "Jueves", ["day.5"] = "Viernes", ["day.6"] = "Sábado",
 	-- Core y Game Selector
-	["sel.title"] = "Selector de juegos", ["sel.empty"] = "Sin módulos registrados", ["sel.empty.hint"] = "Ejecuta un módulo después del hub",
+	["sel.title"] = "Selector de juegos", ["sel.close.title"] = "¿Cerrar BRAWL EMPIRE?", ["sel.close.body"] = "¿Seguro que quieres cerrar el hub?", ["sel.close.cancel"] = "Cancelar", ["sel.close.confirm"] = "Cerrar", ["sel.empty"] = "Sin módulos registrados", ["sel.empty.hint"] = "Ejecuta un módulo después del hub",
 	["sel.row"] = "v%s · GameId %s",
 	["status.active"] = "ACTIVO", ["status.compatible"] = "COMPATIBLE", ["status.incompatible"] = "INCOMPATIBLE",
 	["status.locked"] = "BLOQUEADO", ["status.error"] = "ERROR",
@@ -402,7 +402,7 @@ Loc.add("en", {
 	["pill.active"] = "Active", ["notify.loaded"] = "Interface loaded",
 	["day.0"] = "Sunday", ["day.1"] = "Monday", ["day.2"] = "Tuesday", ["day.3"] = "Wednesday", ["day.4"] = "Thursday", ["day.5"] = "Friday", ["day.6"] = "Saturday",
 	-- Core y Game Selector
-	["sel.title"] = "Game Selector", ["sel.empty"] = "No modules registered", ["sel.empty.hint"] = "Run a module after the hub",
+	["sel.title"] = "Game Selector", ["sel.close.title"] = "Close BRAWL EMPIRE?", ["sel.close.body"] = "Are you sure you want to close the hub?", ["sel.close.cancel"] = "Cancel", ["sel.close.confirm"] = "Close", ["sel.empty"] = "No modules registered", ["sel.empty.hint"] = "Run a module after the hub",
 	["sel.row"] = "v%s · GameId %s",
 	["status.active"] = "ACTIVE", ["status.compatible"] = "COMPATIBLE", ["status.incompatible"] = "INCOMPATIBLE",
 	["status.locked"] = "LOCKED", ["status.error"] = "ERROR",
@@ -715,7 +715,7 @@ local function closeModal()
 		m:Destroy()
 	end
 end
-local function openModal(title, width, height, ic)
+local function openModal(title, width, height, ic, onClose)
 	closeModal()
 	local s = gui.AbsoluteSize
 	-- El selector ocupa como máximo el 84% del ancho y el 72% del alto: deja visible el juego y sus controles.
@@ -729,7 +729,7 @@ local function openModal(title, width, height, ic)
 	round(panel, 12) line(panel, C.Accent)
 	if ic then icon(panel, ic, 16, UDim2.fromOffset(14, 12), C.Accent) end
 	label(panel, title, 13, UDim2.new(1, -60, 0, 40), UDim2.fromOffset(ic and 38 or 14, 0), nil, true)
-	iconButton(panel, "x", UDim2.fromOffset(30, 30), UDim2.new(1, -36, 0, 5), closeModal, nil, 14)
+	iconButton(panel, "x", UDim2.fromOffset(30, 30), UDim2.new(1, -36, 0, 5), onClose or closeModal, nil, 14)
 	-- Fondo exterior transparente; el panel hace fade + escala breve.
 	tween(panel, { Size = UDim2.fromOffset(width, height), BackgroundTransparency = 0 }, 0.18)
 	TweenService:Create(panelScale, TweenInfo.new(0.18, Enum.EasingStyle.Quad, Enum.EasingDirection.Out), { Scale = 1 }):Play()
@@ -1075,8 +1075,8 @@ end end
 -- se registran exclusivamente desde su módulo; no crear demos heredadas en el shell.
 do
 	local p = addTab("tab.player", "user", "Player")
-	toggle(section(p.left, "demo.player.settings", "user"), "demo.example", "demo.example.desc", false)
-	slider(section(p.right, "demo.custom", "palette"), "demo.value", 0, 100, 25)
+	toggle(section(p.left, "demo.player.settings", "user"), "demo.example", "demo.example.desc", false, nil, "sliders-horizontal")
+	slider(section(p.right, "demo.custom", "palette"), "demo.value", 0, 100, 25, nil, "user-cog")
 end
 do
 	local p = addTab("tab.misc", "settings", "Misc") -- visible como Settings en inglés
@@ -1535,6 +1535,7 @@ do
 	local M, T = Core.Modules, Core.T
 	local summary, summaryStatus, modalList, modalInfo
 	local selectorOpen = false
+	local selectorFromHome = false
 	local function stateColor(st)
 		return st == "active" and C.Green or st == "compatible" and C.Accent or st == "locked" and C.Yellow or C.Red
 	end
@@ -1649,13 +1650,24 @@ do
 			end)
 		end
 	end
-	local function openSelector()
+	local function openSelector(fromHome)
+		selectorFromHome = fromHome == true
 		-- Altura ajustada al número de módulos: compacta con pocos juegos y scroll al superar el máximo.
 		local count = #M.info()
 		local rowHeight, rowGap = 64, 7
 		local contentHeight = count > 0 and (count * rowHeight + (count - 1) * rowGap) or 42
 		local desiredHeight = 64 + contentHeight + 12
-		local panel = openModal(T("sel.title"), 560, desiredHeight, "games")
+		local panel = openModal(T("sel.title"), 560, desiredHeight, "games", function()
+			if selectorFromHome then closeModal() return end
+			local overlay = modal
+			if not overlay or overlay:FindFirstChild("CloseConfirm") then return end
+			local confirm = box(overlay, UDim2.fromOffset(250, 142), UDim2.fromScale(0.5, 0.5), C.Panel, { Name = "CloseConfirm", AnchorPoint = Vector2.new(0.5, 0.5), ZIndex = 40, Active = true })
+			round(confirm, 12) line(confirm, C.Accent)
+			label(confirm, T("sel.close.title"), 13, UDim2.new(1, -24, 0, 25), UDim2.fromOffset(12, 14), C.Text, true)
+			label(confirm, T("sel.close.body"), 10, UDim2.new(1, -24, 0, 34), UDim2.fromOffset(12, 45), C.Muted)
+			button(confirm, T("sel.close.cancel"), UDim2.fromOffset(104, 30), UDim2.new(0, 12, 1, -42), function() confirm:Destroy() end, C.Second)
+			button(confirm, T("sel.close.confirm"), UDim2.fromOffset(104, 30), UDim2.new(1, -116, 1, -42), destroy, C.Accent)
+		end)
 		-- Branding exclusivo del selector: reutiliza el logo y los recursos existentes.
 		for _, child in ipairs(panel:GetChildren()) do
 			if child:IsA("TextLabel") and child.Text == T("sel.title") then
@@ -1681,7 +1693,7 @@ do
 		local overlay = modal
 		overlay.Destroying:Connect(function()
 			selectorOpen, modalList, modalInfo = false, nil, nil
-			if not main.Visible then main.Visible = true end -- cerrar el selector permite continuar al Home
+			if selectorFromHome and not main.Visible then main.Visible = true end -- solo el selector abierto desde Home regresa al Dashboard
 		end)
 	end
 	local homeSection = section(pages.Home.left, "sel.title", "games")
@@ -1697,7 +1709,7 @@ do
 	summary.TextTruncate = Enum.TextTruncate.AtEnd
 	summaryStatus = label(summaryRow, T("sel.empty.hint"), 9, UDim2.new(1, -146, 0, 16), UDim2.fromOffset(56, 31), C.Muted)
 	summaryStatus.TextTruncate = Enum.TextTruncate.AtEnd
-	local openButton = button(summaryRow, "common.open", UDim2.fromOffset(78, 32), UDim2.new(1, -88, 0.5, -16), openSelector, C.Accent)
+	local openButton = button(summaryRow, "common.open", UDim2.fromOffset(78, 32), UDim2.new(1, -88, 0.5, -16), function() openSelector(true) end, C.Accent)
 	openButton.TextSize = 10
 	local function refresh()
 		updateSummary()
