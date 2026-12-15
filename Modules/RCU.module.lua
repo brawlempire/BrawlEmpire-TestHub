@@ -736,6 +736,63 @@ local function buildEggs(ctx, page)
         return ok and button or nil
     end
 
+    local function nativeAutoConnectionSummary()
+        local button = findNativeAutoButton()
+        if not button then return "Auto button unavailable" end
+        if type(getconnections) ~= "function" then return "getconnections unsupported" end
+        local out = {}
+        for _, signalName in ipairs({"Activated", "MouseButton1Click"}) do
+            local ok, signal = pcall(function() return button[signalName] end)
+            if ok and signal then
+                local listOk, connections = pcall(getconnections, signal)
+                if listOk and type(connections) == "table" then
+                    for index, connection in ipairs(connections) do
+                        local fn = connection and (connection.Function or connection.Functions)
+                        local detail = signalName .. "#" .. tostring(index)
+                            .. " enabled=" .. tostring(connection and connection.Enabled ~= false)
+                        if type(fn) == "function" then
+                            if debug and type(debug.info) == "function" then
+                                local infoOk, source, line = pcall(debug.info, fn, "sl")
+                                if infoOk then detail = detail .. " source=" .. tostring(source) .. ":" .. tostring(line) end
+                            end
+                            if debug and type(debug.getconstants) == "function" then
+                                local constOk, constants = pcall(debug.getconstants, fn)
+                                if constOk and type(constants) == "table" then
+                                    local names = {}
+                                    for _, value in ipairs(constants) do
+                                        if type(value) == "string" and #value < 64 then
+                                            names[#names + 1] = value
+                                        end
+                                        if #names >= 18 then break end
+                                    end
+                                    detail = detail .. " constants=[" .. table.concat(names, ",") .. "]"
+                                end
+                            end
+                            if debug and type(debug.getupvalue) == "function" then
+                                local ups = {}
+                                for n = 1, 8 do
+                                    local okUp, a, b = pcall(debug.getupvalue, fn, n)
+                                    if not okUp or (a == nil and b == nil) then break end
+                                    local value = type(a) == "string" and b or a
+                                    local name = type(a) == "string" and a or (type(b) == "string" and b or ("upvalue" .. n))
+                                    local kind = typeof(value)
+                                    ups[#ups + 1] = tostring(name) .. ":" .. tostring(kind)
+                                end
+                                detail = detail .. " upvalues=[" .. table.concat(ups, ",") .. "]"
+                            end
+                        else
+                            detail = detail .. " callback unavailable"
+                        end
+                        out[#out + 1] = detail
+                    end
+                else
+                    out[#out + 1] = signalName .. ": connection list unavailable"
+                end
+            end
+        end
+        return #out > 0 and table.concat(out, " || ") or "No callbacks found"
+    end
+
     ui.action(left, "Toggle native Auto Hatch", "Toggle", function()
         local E = currentController
         if not E then
@@ -845,6 +902,8 @@ local function buildEggs(ctx, page)
         addStatus(ui, right, "getEggModel dependency structure", functionUpvalueShapeSummary(E, "getEggModel"), "code")
         addStatus(ui, right, "Native EggDisplay controls", nativeEggControlsSummary(), "mouse-pointer-click")
         addStatus(ui, right, "Native Egg Buttons tree", nativeEggButtonsSummary(), "mouse-pointer-click")
+        addStatus(ui, right, "Auto button callback internals", nativeAutoConnectionSummary(), "code")
+        addStatus(ui, right, "Egg / hatch network objects", scanEggNetworkObjects(), "network")
         addStatus(ui, right, "EggController KnitStart constants", functionConstantSummary(E, "KnitStart"), "code")
         addStatus(ui, right, "EggController KnitStart dependencies", functionUpvalueShapeSummary(E, "KnitStart"), "code")
         addStatus(ui, right, "EggController inputs signature", methodSignature(E, "inputs"), "code")
@@ -855,6 +914,54 @@ local function buildEggs(ctx, page)
         ctx.notify("Egg Automation", "Read-only egg API scan complete", "Success")
     end, { icon = "scan", desc = "Refreshes egg definitions and safe controller state; does not hatch or spend currency.", width = 76 })
     ui.info(left, "Safety", "Auto uses the game's native button. Egg selection remains informational; travel and opening are not triggered.", "shield")
+end
+
+local function scanEggNetworkObjects()
+    local roots = { ReplicatedStorage }
+    local scripts = player:FindFirstChild("PlayerScripts")
+    if scripts then roots[#roots + 1] = scripts end
+    local patterns = {"egg", "hatch", "pet", "open", "luck", "auto"}
+    local remotes, modules, scanned, seen = {}, {}, 0, {}
+    for _, root in ipairs(roots) do
+        local ok, descendants = pcall(function() return root:GetDescendants() end)
+        if ok and type(descendants) == "table" then
+            for _, object in ipairs(descendants) do
+                scanned += 1
+                local readOk, name, className, fullName = pcall(function()
+                    return object.Name, object.ClassName, object:GetFullName()
+                end)
+                if readOk and type(name) == "string" then
+                    local low, relevant = name:lower(), false
+                    for _, pattern in ipairs(patterns) do
+                        if low:find(pattern, 1, true) then relevant = true break end
+                    end
+                    if relevant then
+                        local entry = tostring(className) .. " " .. tostring(fullName)
+                        local isRemote = className == "RemoteEvent" or className == "RemoteFunction"
+                            or className == "UnreliableRemoteEvent"
+                        local isModule = className == "ModuleScript"
+                        local key = (isRemote and "R" or "M") .. entry
+                        if (isRemote or isModule) and not seen[key] then
+                            seen[key] = true
+                            local target = isRemote and remotes or modules
+                            target[#target + 1] = entry
+                        end
+                    end
+                end
+            end
+        end
+    end
+    table.sort(remotes)
+    table.sort(modules)
+    local function compact(items, limit)
+        local out = {}
+        for i = 1, math.min(#items, limit) do out[#out + 1] = items[i] end
+        if #items > limit then out[#out + 1] = "... +" .. tostring(#items-limit) .. " more" end
+        return #items > 0 and table.concat(out, " || ") or "none found"
+    end
+    return "scanned=" .. tostring(scanned)
+        .. " | remotes(" .. tostring(#remotes) .. "): " .. compact(remotes, 45)
+        .. " | modules(" .. tostring(#modules) .. "): " .. compact(modules, 25)
 end
 
 local scanProgressionNetworkObjects
@@ -1343,7 +1450,7 @@ local RCUIconData = {
 local definition = {
     Id = "rebirth-champions-ultimate",
     Name = "Rebirth Champions: Ultimate",
-    Version = "0.2.14-test",
+    Version = "0.2.15-test",
     Api = 1,
     Tier = "premium",
     PlaceIds = { PLACE_ID },
