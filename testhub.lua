@@ -715,8 +715,8 @@ local function openModal(title, width, height, ic)
 	closeModal()
 	local s = gui.AbsoluteSize
 	-- El selector ocupa como máximo el 84% del ancho y el 72% del alto: deja visible el juego y sus controles.
-	width = math.max(260, math.min(width, s.X - 24, math.floor(s.X * 0.84)))
-	height = math.max(190, math.min(height, s.Y - 24, math.floor(s.Y * 0.72)))
+	width = math.max(180, math.min(width, s.X - 24, math.floor(s.X * 0.84)))
+	height = math.max(140, math.min(height, s.Y - 24, math.floor(s.Y * 0.72)))
 	-- El fondo exterior es un Frame pasivo: no debe capturar TouchTap/TouchPan ni bloquear TouchGui.
 	modal = new("Frame", { Size = UDim2.fromScale(1, 1), BackgroundColor3 = Color3.new(), BackgroundTransparency = 1,
 		BorderSizePixel = 0, Active = false, Selectable = false, ZIndex = 10 }, gui)
@@ -725,7 +725,7 @@ local function openModal(title, width, height, ic)
 	if ic then icon(panel, ic, 16, UDim2.fromOffset(14, 12), C.Accent) end
 	label(panel, title, 13, UDim2.new(1, -60, 0, 40), UDim2.fromOffset(ic and 38 or 14, 0), nil, true)
 	iconButton(panel, "x", UDim2.fromOffset(30, 30), UDim2.new(1, -36, 0, 5), closeModal, nil, 14)
-	tween(modal, { BackgroundTransparency = 0.45 })
+	tween(modal, { BackgroundTransparency = 0.84 })
 	tween(panel, { Size = UDim2.fromOffset(width, height) })
 	return panel, width, height
 end
