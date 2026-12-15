@@ -285,11 +285,16 @@ local function buildEggs(ctx, page)
     end
 
     renderEggs(currentController, eggs)
-    if #eggOptions > 0 then
-        ui.dropdown(left, "Select egg", eggOptions, function(choice)
-            showSelected(choice, eggs)
-        end)
-    end
+    -- Always render the selector row. If the game data is unavailable,
+    -- expose the reason instead of silently hiding the control.
+    local selectorOptions = #eggOptions > 0 and eggOptions or { "Egg data unavailable" }
+    ui.dropdown(left, "Select egg", selectorOptions, function(choice)
+        if choice == "Egg data unavailable" then
+            ctx.notify("Egg Automation", short(eggError or "Egg definitions are empty"), "Warning")
+            return
+        end
+        showSelected(choice, eggs)
+    end)
     ui.action(left, "Inspect egg APIs", "Inspect", function()
         local E, why = controller("EggController")
         local fresh, eggWhy = eggList()
