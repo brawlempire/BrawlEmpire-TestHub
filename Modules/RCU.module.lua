@@ -150,19 +150,22 @@ end
 
 local function keyPreview(value, limit)
     if type(value) ~= "table" then return valueSummary(value) end
-    local keys = sortedKeys(value)
+    local entries = {}
+    for key, entry in pairs(value) do
+        entries[#entries + 1] = { key = tostring(key), value = entry }
+    end
+    table.sort(entries, function(a, b) return a.key < b.key end)
     local out = {}
-    for i = 1, math.min(#keys, limit or 10) do
-        local key = keys[i]
-        local entry = value[key]
-        if type(entry) == "table" then
-            local fields = sortedKeys(entry)
-            out[#out + 1] = key .. "={" .. table.concat(fields, ",", 1, math.min(#fields, 8)) .. "}"
+    for i = 1, math.min(#entries, limit or 10) do
+        local item = entries[i]
+        if type(item.value) == "table" then
+            local fields = sortedKeys(item.value)
+            out[#out + 1] = item.key .. "={" .. table.concat(fields, ",", 1, math.min(#fields, 8)) .. "}"
         else
-            out[#out + 1] = key .. "=" .. valueSummary(entry)
+            out[#out + 1] = item.key .. "=" .. valueSummary(item.value)
         end
     end
-    return #keys .. " entries; " .. (#out > 0 and table.concat(out, " | ") or "empty")
+    return #entries .. " entries; " .. (#out > 0 and table.concat(out, " | ") or "empty")
 end
 
 local function methodReport(object, limit)
