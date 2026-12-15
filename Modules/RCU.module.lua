@@ -468,7 +468,7 @@ local function nativeAutoButtonSummary()
     if not ok or not playerGui then return "PlayerGui unavailable" end
     local found = {}
     for _, object in ipairs(playerGui:GetDescendants()) do
-        if object:IsA("GuiObject") then
+        if object:IsA("GuiButton") or object:IsA("TextLabel") or object:IsA("ImageLabel") then
             local name = tostring(object.Name or "")
             local text = ""
             if object:IsA("TextButton") or object:IsA("TextLabel") then
@@ -476,31 +476,66 @@ local function nativeAutoButtonSummary()
             end
             local searchable = (name .. " " .. text):lower()
             local relevant = searchable:find("auto", 1, true)
-                or searchable:find("autom", 1, true)
                 or searchable:find("hatch", 1, true)
-                or searchable:find("egg", 1, true)
-                or searchable:find("abrir", 1, true)
-                or searchable:find("open", 1, true)
+                or searchable:find("open1", 1, true)
+                or searchable:find("open13", 1, true)
+                or searchable:find("stopautohatch", 1, true)
+                or searchable:find("autom", 1, true)
+                or searchable:find("abrir 1", 1, true)
             if relevant then
-                local path, className, visible, position = "?", "?", false, "?"
+                local path, className, visible, active, position = "?", "?", false, false, "?"
                 pcall(function()
                     path, className = object:GetFullName(), object.ClassName
                     visible = object.Visible
+                    active = object:IsA("GuiButton") and object.Active or false
                     local p, z = object.AbsolutePosition, object.AbsoluteSize
                     position = string.format("%.0f,%.0f %.0fx%.0f", p.X, p.Y, z.X, z.Y)
                 end)
-                found[#found + 1] = (visible and "visible " or "hidden ") .. className .. " " .. path
-                    .. " text=" .. string.format("%q", text:sub(1, 32)) .. " [" .. position .. "]"
+                found[#found + 1] = {
+                    visible = visible,
+                    line = (visible and "VISIBLE " or "hidden ") .. (active and "ACTIVE " or "")
+                        .. className .. " " .. path .. " text=" .. string.format("%q", text:sub(1, 32))
+                        .. " [" .. position .. "]"
+                }
             end
         end
     end
-    table.sort(found)
-    if #found == 0 then return "No matching GuiObjects found in PlayerGui" end
+    table.sort(found, function(a, b)
+        if a.visible ~= b.visible then return a.visible end
+        return a.line < b.line
+    end)
     local shown = {}
-    for i = 1, math.min(#found, 18) do shown[#shown + 1] = found[i] end
-    return tostring(#found) .. " matching GuiObjects: " .. table.concat(shown, " || ")
+    for i = 1, math.min(#found, 24) do shown[#shown + 1] = found[i].line end
+    return tostring(#found) .. " focused UI candidates (visible first): "
+        .. (#shown > 0 and table.concat(shown, " || ") or "none")
 end
 
+local function functionUpvalueShapeSummary(object, name)
+    local fn = type(object) == "table" and object[name]
+    if type(fn) ~= "function" then return name .. ": unavailable" end
+    if not debug or type(debug.getupvalue) ~= "function" then return name .. ": upvalue shape inspection unsupported" end
+    local out = {}
+    for i = 1, 20 do
+        local ok, upName, value = pcall(debug.getupvalue, fn, i)
+        if not ok or upName == nil then break end
+        local detail = tostring(i) .. ":" .. tostring(upName) .. "=" .. typeof(value)
+        if type(value) == "table" then
+            local keys = {}
+            for key, item in pairs(value) do
+                keys[#keys + 1] = tostring(key) .. ":" .. typeof(item)
+            end
+            table.sort(keys)
+            local preview = {}
+            for j = 1, math.min(#keys, 16) do preview[#preview + 1] = keys[j] end
+            detail = detail .. "{" .. table.concat(preview, ",") .. ( #keys > 16 and ",..." or "") .. "}"
+        elseif typeof(value) == "Instance" then
+            pcall(function() detail = detail .. "[" .. value.ClassName .. ":" .. value:GetFullName() .. "]" end)
+        end
+        out[#out + 1] = detail
+    end
+    return name .. " upvalue shapes (" .. tostring(#out) .. "): "
+        .. (#out > 0 and table.concat(out, " | ") or "none")
+end
 local function methodSignature(object, name)
     local fn = type(object) == "table" and object[name]
     if type(fn) ~= "function" then return name .. ": unavailable" end
@@ -646,6 +681,9 @@ local function buildEggs(ctx, page)
         addStatus(ui, right, "getLuckyEggPosition signature", methodSignature(E, "getLuckyEggPosition"), "code")
         addStatus(ui, right, "getLuckyEggPosition internals", functionConstantSummary(E, "getLuckyEggPosition"), "code")
         addStatus(ui, right, "inputs dependencies", functionUpvalueSummary(E, "inputs"), "code")
+        addStatus(ui, right, "inputs dependency structure", functionUpvalueShapeSummary(E, "inputs"), "code")
+        addStatus(ui, right, "teleport dependency structure", functionUpvalueShapeSummary(E, "teleportToEgg"), "code")
+        addStatus(ui, right, "getEggModel dependency structure", functionUpvalueShapeSummary(E, "getEggModel"), "code")
         addStatus(ui, right, "inputs source", functionSourceSummary(E, "inputs"), "code")
         copyDiagnosticsNow(ctx, right, "Eggs")
         ctx.notify("Egg Automation", "Read-only egg API scan complete", "Success")
@@ -1139,7 +1177,7 @@ local RCUIconData = {
 local definition = {
     Id = "rebirth-champions-ultimate",
     Name = "Rebirth Champions: Ultimate",
-    Version = "0.2.9-test",
+    Version = "0.2.10-test",
     Api = 1,
     Tier = "premium",
     PlaceIds = { PLACE_ID },
