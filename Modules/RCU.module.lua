@@ -436,6 +436,149 @@ local function functionConstantSummary(object, name)
     return name .. " constants (" .. tostring(#constants) .. " total): " .. (#out > 0 and table.concat(out, " | ") or "no readable constants")
 end
 
+
+local function expandedFunctionInternals(object, name)
+    local fn = type(object) == "table" and object[name]
+    if type(fn) ~= "function" then return name .. ": unavailable" end
+    local out = {}
+    if debug and type(debug.getconstants) == "function" then
+        local ok, constants = pcall(debug.getconstants, fn)
+        if ok and type(constants) == "table" then
+            for i, value in ipairs(constants) do
+                local kind = typeof(value)
+                local shown = tostring(value):gsub("[\r\n\t]", " ")
+                if #shown > 180 then shown = shown:sub(1,177) .. "..." end
+                out[#out+1] = tostring(i) .. ":" .. kind .. "=" .. shown
+            end
+        else
+            out[#out+1] = "constants unavailable"
+        end
+    else
+        out[#out+1] = "getconstants unsupported"
+    end
+    local protoText = "protos unavailable"
+    if debug and type(debug.getprotos) == "function" then
+        local ok, protos = pcall(debug.getprotos, fn)
+        if ok and type(protos) == "table" then
+            protoText = "nested protos=" .. tostring(#protos)
+                .. " (count only; not invoked)"
+        end
+    end
+    return name .. " expanded constants [" .. tostring(#out) .. "]: "
+        .. (#out > 0 and table.concat(out, " | ") or "none") .. " || " .. protoText
+end
+
+local function eggDefinitionSample(definitions)
+    if type(definitions) ~= "table" then return "Egg definitions unavailable" end
+    local names = sortedKeys(definitions)
+    local out = {}
+    for i = 1, math.min(3, #names) do
+        local name, def = names[i], definitions[names[i]]
+        local fields = {}
+        if type(def) == "table" then
+            for key, value in pairs(def) do
+                local kind, shown = typeof(value), ""
+                if type(value) == "string" or type(value) == "number" or type(value) == "boolean" then
+                    shown = tostring(value)
+                elseif type(value) == "table" then
+                    local count = 0
+                    for _ in pairs(value) do count += 1 end
+                    shown = "table(" .. tostring(count) .. ")"
+                    if key == "pets" then
+                        local petNames = {}
+                        for petKey, petValue in pairs(value) do
+                            petNames[#petNames+1] = tostring(type(petKey) == "string" and petKey or petValue)
+                        end
+                        table.sort(petNames)
+                        local preview = {}
+                        for j = 1, math.min(5, #petNames) do preview[#preview+1] = petNames[j] end
+                        shown = shown .. "{" .. table.concat(preview, ",") .. "}"
+                    end
+                else
+                    shown = kind
+                end
+                fields[#fields+1] = tostring(key) .. "=" .. shown
+            end
+            table.sort(fields)
+        else
+            fields[1] = "definition=" .. typeof(def)
+        end
+        out[#out+1] = name .. "{" .. table.concat(fields, "; ") .. "}"
+    end
+    return "3 egg definitions sample: " .. (#out > 0 and table.concat(out, " || ") or "empty")
+end
+
+local function eggButtonConnectionSummary()
+    local names = {"Auto", "Open1", "Open3"}
+    local out = {}
+    local ok, root = pcall(function()
+        return player.PlayerGui.MainUI.Menus.EggDisplayFrame.Main.Buttons
+    end)
+    if not ok or not root then return "Egg Buttons unavailable" end
+    for _, name in ipairs(names) do
+        local frame = root:FindFirstChild(name)
+        local button = frame and frame:FindFirstChild("Click")
+        local row = name .. ": "
+        if not button or not button:IsA("GuiButton") then
+            row = row .. "Click GuiButton unavailable"
+        elseif type(getconnections) ~= "function" then
+            row = row .. "getconnections unsupported"
+        else
+            local details = {}
+            for _, signalName in ipairs({"Activated", "MouseButton1Click"}) do
+                local signalOk, signal = pcall(function() return button[signalName] end)
+                if signalOk and signal then
+                    local listOk, connections = pcall(getconnections, signal)
+                    if listOk and type(connections) == "table" then
+                        local enabled = 0
+                        for _, connection in ipairs(connections) do
+                            if connection and connection.Enabled ~= false then enabled += 1 end
+                        end
+                        details[#details+1] = signalName .. "=" .. tostring(#connections)
+                            .. " (enabled=" .. tostring(enabled) .. ")"
+                    else
+                        details[#details+1] = signalName .. "=unavailable"
+                    end
+                end
+            end
+            row = row .. (#details > 0 and table.concat(details, ", ") or "no exposed connections")
+        end
+        out[#out+1] = row
+    end
+    return table.concat(out, " || ")
+end
+
+local function eggOpenRemoteSummary()
+    local matches, seen = {}, {}
+    local roots = {ReplicatedStorage}
+    local packages = ReplicatedStorage:FindFirstChild("Packages")
+    if packages then
+        local knit = packages:FindFirstChild("Knit")
+        if knit then roots[#roots+1] = knit end
+    end
+    for _, root in ipairs(roots) do
+        local ok, descendants = pcall(function() return root:GetDescendants() end)
+        if ok then
+            for _, object in ipairs(descendants) do
+                if object:IsA("RemoteEvent") or object:IsA("RemoteFunction") or object:IsA("UnreliableRemoteEvent") then
+                    local name = tostring(object.Name)
+                    local low = name:lower()
+                    if low:find("openegg",1,true) or low:find("egg",1,true) or low:find("hatch",1,true) then
+                        local path = object.ClassName .. " " .. object:GetFullName()
+                        if not seen[path] then seen[path]=true; matches[#matches+1]=path end
+                    end
+                end
+            end
+        end
+    end
+    table.sort(matches)
+    local shown = {}
+    for i=1,math.min(30,#matches) do shown[#shown+1]=matches[i] end
+    return "matching network object names/classes only (not invoked): "
+        .. (#shown>0 and table.concat(shown," || ") or "none found")
+        .. (#matches>30 and (" || +" .. tostring(#matches-30) .. " more") or "")
+end
+
 local function indexEggMappingSummary(data, definitions)
     if type(data) ~= "table" or type(definitions) ~= "table" then
         return "Index or egg definitions unavailable"
@@ -874,6 +1017,15 @@ local function buildEggs(ctx, page)
         addStatus(ui, right, "Native Auto button candidates", nativeControl.Text, "mouse-pointer-click")
         if not fresh then addStatus(ui, right, "Egg definitions error", short(eggWhy), "alert-circle") end
         addStatus(ui, right, "openEgg internals", functionConstantSummary(E, "openEgg"), "code")
+
+        addStatus(ui, right, "openEgg source availability", functionSourceSummary(E, "openEgg"), "code")
+        addStatus(ui, right, "openEgg expanded constants / protos", expandedFunctionInternals(E, "openEgg"), "code")
+        addStatus(ui, right, "autoHatch expanded constants / protos", expandedFunctionInternals(E, "autoHatch"), "code")
+        addStatus(ui, right, "teleportToEgg expanded constants / protos", expandedFunctionInternals(E, "teleportToEgg"), "code")
+        addStatus(ui, right, "getEggModel expanded constants / protos", expandedFunctionInternals(E, "getEggModel"), "code")
+        addStatus(ui, right, "Egg definition schema sample", eggDefinitionSample(eggs), "database")
+        addStatus(ui, right, "Native button connection counts", eggButtonConnectionSummary(), "mouse-pointer-click")
+        addStatus(ui, right, "Egg network object names", eggOpenRemoteSummary(), "network")
         addStatus(ui, right, "autoHatch internals", functionConstantSummary(E, "autoHatch"), "code")
         addStatus(ui, right, "autoHatch dependencies", functionUpvalueSummary(E, "autoHatch"), "code")
         addStatus(ui, right, "autoHatch source", functionSourceSummary(E, "autoHatch"), "code")
@@ -1455,7 +1607,7 @@ local RCUIconData = {
 local definition = {
     Id = "rebirth-champions-ultimate",
     Name = "Rebirth Champions: Ultimate",
-    Version = "0.2.16-test",
+    Version = "0.2.17-test",
     Api = 1,
     Tier = "premium",
     PlaceIds = { PLACE_ID },
