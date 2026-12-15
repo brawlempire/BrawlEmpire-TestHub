@@ -499,6 +499,8 @@ local function buildEggs(ctx, page)
             status.Text = ok and (value ~= "" and tostring(value) or "Not near an egg") or "Read failed"
             local ok2, active = pcall(function() return E:isAutoHatching() end)
             hatchState.Text = ok2 and (active and "Active" or "Inactive") or "Read failed"
+            addStatus(ui, right, "isAutoHatching()", ok2 and tostring(active) or ("Read failed: " .. short(active)), "activity")
+            addStatus(ui, right, "_isAutoHatching raw", valueSummary(E._isAutoHatching), "database")
             local ok3, canStart = pcall(function() return E:canStartHatching() end)
             addStatus(ui, right, "canStartHatching()", ok3 and tostring(canStart) or "Read failed", "shield")
             addStatus(ui, right, "getCurrentEgg() raw", ok and valueSummary(value) .. " / " .. tostring(value) or "Read failed", "egg")
