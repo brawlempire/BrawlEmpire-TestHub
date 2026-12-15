@@ -1675,11 +1675,13 @@ do
 			if loading then
 				act.Text = ""
 				local spinner = icon(act, "loader_circle", 15, UDim2.fromOffset(8, 6), C.Accent)
-				local txt = label(act, "act.loading", 9, UDim2.new(1, -27, 1, 0), UDim2.fromOffset(24, 0), C.Text, true)
-				while spinner.Parent and busyId == it.Id do
-					spinner.Rotation = (os.clock() * 300) % 360
-					task.wait(0.03)
-				end
+				label(act, "act.loading", 9, UDim2.new(1, -27, 1, 0), UDim2.fromOffset(24, 0), C.Text, true)
+				task.spawn(function()
+					while spinner.Parent and busyId == it.Id do
+						spinner.Rotation = (os.clock() * 300) % 360
+						task.wait(0.03)
+					end
+				end)
 			end
 			local selectHit = new("TextButton", { Text = "", BackgroundTransparency = 1, AutoButtonColor = false,
 				Size = UDim2.new(1, -128, 1, 0), Position = UDim2.new(), ZIndex = card.ZIndex + 1 }, card)
