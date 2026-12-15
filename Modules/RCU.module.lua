@@ -375,6 +375,32 @@ end
 local function functionUpvalueSummary(object, name)
     local fn = type(object) == "table" and object[name]
     if type(fn) ~= "function" then return name .. ": unavailable" end
+    if not debug or type(debug.getupvalue) ~= "function" then
+        return name .. " upvalues: inspection unsupported"
+    end
+    local out = {}
+    for i = 1, 20 do
+        local ok, upName, value = pcall(debug.getupvalue, fn, i)
+        if not ok or upName == nil then break end
+        out[#out + 1] = tostring(i) .. ":" .. tostring(upName) .. "=" .. valueSummary(value)
+    end
+    return name .. " upvalues (" .. tostring(#out) .. "): " .. (#out > 0 and table.concat(out, " | ") or "none")
+end
+
+local function functionSourceSummary(object, name)
+    local fn = type(object) == "table" and object[name]
+    if type(fn) ~= "function" then return name .. ": unavailable" end
+    local dec = decompile
+    if type(dec) ~= "function" then return name .. " source: decompiler unavailable" end
+    local ok, source = pcall(dec, fn)
+    if not ok or type(source) ~= "string" then return name .. " source: decompile failed" end
+    source = source:gsub("%s+", " ")
+    if #source > 1800 then source = source:sub(1, 1800) .. "..." end
+    return name .. " source: " .. source
+end
+
+    local fn = type(object) == "table" and object[name]
+    if type(fn) ~= "function" then return name .. ": unavailable" end
     if not debug or type(debug.getupvalues) ~= "function" then
         return name .. " upvalues: inspection unsupported"
     end
@@ -553,6 +579,9 @@ local function buildEggs(ctx, page)
         addStatus(ui, right, "openEgg internals", functionConstantSummary(E, "openEgg"), "code")
         addStatus(ui, right, "autoHatch internals", functionConstantSummary(E, "autoHatch"), "code")
         addStatus(ui, right, "autoHatch dependencies", functionUpvalueSummary(E, "autoHatch"), "code")
+        addStatus(ui, right, "autoHatch source", functionSourceSummary(E, "autoHatch"), "code")
+        addStatus(ui, right, "getOpenParams source", functionSourceSummary(E, "getOpenParams"), "code")
+        addStatus(ui, right, "getClosestEgg source", functionSourceSummary(E, "getClosestEgg"), "code")
         addStatus(ui, right, "canStartHatching internals", functionConstantSummary(E, "canStartHatching"), "code")
         addStatus(ui, right, "canStartHatching dependencies", functionUpvalueSummary(E, "canStartHatching"), "code")
         addStatus(ui, right, "getOpenParams internals", functionConstantSummary(E, "getOpenParams"), "code")
@@ -1053,7 +1082,7 @@ local RCUIconData = {
 local definition = {
     Id = "rebirth-champions-ultimate",
     Name = "Rebirth Champions: Ultimate",
-    Version = "0.2.6-test",
+    Version = "0.2.7-test",
     Api = 1,
     Tier = "premium",
     PlaceIds = { PLACE_ID },
