@@ -89,7 +89,7 @@ local function formatEggCost(value)
     if not suffix then return string.format("%.3e", n) end
     local scaled = n / (1000 ^ tier)
     local rounded = math.floor(scaled * 100 + 0.5) / 100
-    local shown = tostring(rounded):gsub("%.?0+$", "")
+    local shown = string.format("%.2f", rounded):gsub("0+$", ""):gsub("%.$", "")
     return shown .. suffix
 end
 
