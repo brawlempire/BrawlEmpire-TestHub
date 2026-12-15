@@ -1719,6 +1719,18 @@ do
 	end
 	renderModal = function()
 		if not modalList or not modalList.Parent then return end
+		if presenceStatusLabel and presenceStatusLabel.Parent then
+			if presence.loaded then
+				presenceStatusLabel.Text = presence.heartbeatOk and "LIVE PRESENCE  ·  SESSION + COUNTS OK" or "LIVE PRESENCE  ·  COUNTS OK"
+				presenceStatusLabel.TextColor3 = C.Green
+			elseif presence.countsStatus then
+				presenceStatusLabel.Text = "LIVE PRESENCE  ·  " .. tostring(presence.countsStatus)
+				presenceStatusLabel.TextColor3 = C.Yellow
+			else
+				presenceStatusLabel.Text = "LIVE PRESENCE  ·  SYNCING"
+				presenceStatusLabel.TextColor3 = C.Muted
+			end
+		end
 		clear(modalList)
 		local items = M.info()
 		local priority = { active = 1, compatible = 2, error = 3, locked = 4, incompatible = 5 }
