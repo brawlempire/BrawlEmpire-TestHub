@@ -79,6 +79,41 @@ local function makeTab(ctx, page, name, iconName)
     local ui = ctx.ui
     local left = ui.section(page.left, name, iconName)
     local right = ui.section(page.right, "Live diagnostics", "activity")
+    ui.action(right, "Copy Diagnostics", "Copy", function()
+        local lines = {
+            "BRAWL EMPIRE | RCU diagnostics",
+            "Module: " .. tostring(ctx.name) .. " (" .. tostring(ctx.version) .. ")",
+            "PlaceId: " .. tostring(game.PlaceId),
+            "UniverseId: " .. tostring(game.GameId),
+            "Timestamp UTC: " .. os.date("!%Y-%m-%dT%H:%M:%SZ"),
+        }
+        local executor = "Unknown"
+        if type(identifyexecutor) == "function" then
+            local ok, name, version = pcall(identifyexecutor)
+            if ok then executor = tostring(name) .. (version and (" " .. tostring(version)) or "") end
+        end
+        lines[#lines + 1] = "Executor: " .. executor
+        lines[#lines + 1] = "Tab: " .. tostring(name)
+        lines[#lines + 1] = "--- Visible diagnostic values ---"
+        for _, object in ipairs(right:GetDescendants()) do
+            if object:IsA("TextLabel") and object.Text ~= "" and object.Text ~= "Copy" then
+                lines[#lines + 1] = object.Text
+            end
+        end
+        local payload = table.concat(lines, "\\n")
+        local clipboard = (type(setclipboard) == "function" and setclipboard)
+            or (type(toclipboard) == "function" and toclipboard)
+        if not clipboard then
+            ctx.notify("Diagnostics", "Clipboard is not supported by this executor.", "Warning")
+            return
+        end
+        local ok, err = pcall(clipboard, payload)
+        if ok then
+            ctx.notify("Diagnostics", "Diagnostics copied to clipboard.", "Success")
+        else
+            ctx.notify("Diagnostics", "Clipboard copy failed: " .. short(err), "Error")
+        end
+    end, { icon = "clipboard-copy", desc = "Copies this tab's visible diagnostics. No player identifiers or secrets.", width = 76 })
     return left, right
 end
 
