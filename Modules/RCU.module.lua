@@ -463,11 +463,43 @@ local function indexEggMappingSummary(data, definitions)
 end
 
 
+local function nativeAutoButtonSummary()
+    local ok, playerGui = pcall(function() return player:FindFirstChildOfClass("PlayerGui") end)
+    if not ok or not playerGui then return "PlayerGui unavailable" end
+    local found = {}
+    for _, object in ipairs(playerGui:GetDescendants()) do
+        if object:IsA("GuiButton") then
+            local name = tostring(object.Name or "")
+            local text = ""
+            if object:IsA("TextButton") then text = tostring(object.Text or "") end
+            local searchable = (name .. " " .. text):lower()
+            if searchable:find("auto", 1, true) then
+                local path = "?"
+                pcall(function() path = object:GetFullName() end)
+                local visible = false
+                pcall(function() visible = object.Visible and object.Active end)
+                local position = "?"
+                pcall(function()
+                    local p, z = object.AbsolutePosition, object.AbsoluteSize
+                    position = string.format("%.0f,%.0f %.0fx%.0f", p.X, p.Y, z.X, z.Y)
+                end)
+                found[#found + 1] = (visible and "visible " or "hidden/inactive ") .. path .. " [" .. position .. "]"
+            end
+        end
+    end
+    table.sort(found)
+    if #found == 0 then return "No GuiButton named/text-matched Auto found" end
+    local shown = {}
+    for i = 1, math.min(#found, 8) do shown[#shown + 1] = found[i] end
+    return tostring(#found) .. " candidates: " .. table.concat(shown, " || ")
+end
+
 local function buildEggs(ctx, page)
     local ui = ctx.ui
     local left, right = makeTab(ctx, page, "Egg Automation", "egg")
     local status = ui.info(left, "Current egg", "Checking...", "egg")
     local hatchState = ui.info(left, "Auto hatch", "Unknown", "activity")
+    local nativeControl = ui.info(left, "Native Auto control", "Not inspected", "mouse-pointer-click")
     local selectedName = ui.info(left, "Selected egg", "Choose an egg", "list")
     local selectedMap = ui.info(left, "Required map", "—", "map")
     local selectedPets = ui.info(left, "Pets in egg", "—", "paw-print")
@@ -542,6 +574,16 @@ local function buildEggs(ctx, page)
     end
 
     renderEggs(currentController, eggs)
+    local RunService = game:GetService("RunService")
+    local lastRefresh = 0
+    ctx.connect(RunService.Heartbeat, function()
+        if os.clock() - lastRefresh < 0.5 then return end
+        lastRefresh = os.clock()
+        local E = currentController
+        if not E then return end
+        local ok, active = pcall(function() return E:isAutoHatching() end)
+        hatchState.Text = ok and (active and "Active" or "Inactive") or "Read failed"
+    end)
     -- Always render the selector row. If the game data is unavailable,
     -- expose the reason instead of silently hiding the control.
     local selectorOptions = #eggOptions > 0 and eggOptions or { "Egg data unavailable" }
@@ -560,6 +602,8 @@ local function buildEggs(ctx, page)
         eggs = fresh or eggs
         eggOptions, eggOptionLookup = eggOptionsWithCosts(eggs)
         renderEggs(E, eggs)
+        nativeControl.Text = nativeAutoButtonSummary()
+        addStatus(ui, right, "Native Auto button candidates", nativeControl.Text, "mouse-pointer-click")
         if not fresh then addStatus(ui, right, "Egg definitions error", short(eggWhy), "alert-circle") end
         addStatus(ui, right, "openEgg internals", functionConstantSummary(E, "openEgg"), "code")
         addStatus(ui, right, "autoHatch internals", functionConstantSummary(E, "autoHatch"), "code")
@@ -1067,7 +1111,7 @@ local RCUIconData = {
 local definition = {
     Id = "rebirth-champions-ultimate",
     Name = "Rebirth Champions: Ultimate",
-    Version = "0.2.7-test",
+    Version = "0.2.8-test",
     Api = 1,
     Tier = "premium",
     PlaceIds = { PLACE_ID },
