@@ -372,6 +372,19 @@ local function safeGetterSummary(object, name)
     return name .. ": " .. keyPreview(value, 8)
 end
 
+local function readFunctionUpvalue(fn, index)
+    local ok, first, second = pcall(debug.getupvalue, fn, index)
+    if not ok or (first == nil and second == nil) then return nil, nil end
+    -- Executors differ: standard Lua returns (name, value), while some
+    -- Luau executors expose (value, name) or only the value.
+    if type(first) == "string" then
+        return first, second
+    elseif type(second) == "string" then
+        return second, first
+    end
+    return "upvalue#" .. tostring(index), first
+end
+
 local function functionUpvalueSummary(object, name)
     local fn = type(object) == "table" and object[name]
     if type(fn) ~= "function" then return name .. ": unavailable" end
@@ -380,8 +393,8 @@ local function functionUpvalueSummary(object, name)
     end
     local out = {}
     for i = 1, 20 do
-        local ok, upName, value = pcall(debug.getupvalue, fn, i)
-        if not ok or upName == nil then break end
+        local upName, value = readFunctionUpvalue(fn, i)
+        if upName == nil then break end
         out[#out + 1] = tostring(i) .. ":" .. tostring(upName) .. "=" .. valueSummary(value)
     end
     return name .. " upvalues (" .. tostring(#out) .. "): " .. (#out > 0 and table.concat(out, " | ") or "none")
@@ -516,8 +529,8 @@ local function functionUpvalueShapeSummary(object, name)
     if not debug or type(debug.getupvalue) ~= "function" then return name .. ": upvalue shape inspection unsupported" end
     local out = {}
     for i = 1, 20 do
-        local ok, upName, value = pcall(debug.getupvalue, fn, i)
-        if not ok or upName == nil then break end
+        local upName, value = readFunctionUpvalue(fn, i)
+        if upName == nil then break end
         local detail = tostring(i) .. ":" .. tostring(upName) .. "=" .. typeof(value)
         if type(value) == "table" then
             local keys = {}
@@ -527,7 +540,7 @@ local function functionUpvalueShapeSummary(object, name)
             table.sort(keys)
             local preview = {}
             for j = 1, math.min(#keys, 16) do preview[#preview + 1] = keys[j] end
-            detail = detail .. "{" .. table.concat(preview, ",") .. ( #keys > 16 and ",..." or "") .. "}"
+            detail = detail .. "{" .. table.concat(preview, ",") .. (#keys > 16 and ",..." or "") .. "}"
         elseif typeof(value) == "Instance" then
             pcall(function() detail = detail .. "[" .. value.ClassName .. ":" .. value:GetFullName() .. "]" end)
         end
