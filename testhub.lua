@@ -2079,6 +2079,7 @@ do
 			if ok and result then
 				TweenService:Create(center, TweenInfo.new(0.16), { BackgroundTransparency = 1 }):Play()
 				task.wait(0.16)
+				loadBusy = false
 				if modal then closeModal() end
 				main.Visible = true
 				M.open(card:GetAttribute("ModuleId"))
@@ -2146,7 +2147,7 @@ do
 			local accent = new("Frame", { Size = UDim2.new(0, 3, 1, -24), Position = UDim2.fromOffset(0, 12),
 				BackgroundColor3 = stColor, BorderSizePixel = 0 }, card)
 			round(accent, 3)
-			local thumb = new("ImageLabel", { Size = UDim2.fromOffset(48, 48), Position = UDim2.fromOffset(12, 12), BackgroundColor3 = C.Panel,
+			local thumb = new("ImageLabel", { Size = UDim2.fromOffset(48, 48), Position = UDim2.fromOffset(12, 6), BackgroundColor3 = C.Panel,
 				BackgroundTransparency = 0.05, ScaleType = Enum.ScaleType.Crop, Image = "" }, card)
 			round(thumb, 10)
 			if selected then selectedCard, selectedThumb = card, thumb end
@@ -2164,9 +2165,9 @@ do
 			local gameCounts = gameId and presence.games[it.Id]
 			local rawOnline = gameCounts and gameCounts[tostring(gameId)] or (not gameId and presence.counts[it.Id])
 			local online = tonumber(rawOnline) or 0
-			icon(card, "users", 10, UDim2.fromOffset(68, 50), online > 0 and C.Green or C.Muted)
+			icon(card, "users", 10, UDim2.fromOffset(12, 58), online > 0 and C.Green or C.Muted)
 			local onlineText = label(card, not presence.loaded and "..." or (tostring(online) .. " ONLINE"), 8,
-				UDim2.fromOffset(74, 12), UDim2.fromOffset(82, 49), online > 0 and C.Green or C.Muted, true)
+				UDim2.fromOffset(84, 12), UDim2.fromOffset(26, 57), online > 0 and C.Green or C.Muted, true)
 			onlineText.TextXAlignment, onlineText.TextTruncate = Enum.TextXAlignment.Left, Enum.TextTruncate.AtEnd
 			local statusIcon = it.Compat == "active" and "check" or it.Compat == "compatible" and "play" or it.Compat == "locked" and "lock"
 				or it.Compat == "error" and "alert_triangle" or "circle_x"
