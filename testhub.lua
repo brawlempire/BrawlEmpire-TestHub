@@ -91,7 +91,7 @@ local IconData = {
 	eye = "iVBORw0KGgoAAAANSUhEUgAAAEAAAABACAYAAACqaXHeAAAACXBIWXMAAA7EAAAOxAGVKw4bAAAEvElEQVR4nO2a24uVVRTAPx1LncgcnbdqxkrtpcJArMay0iGhhzJNew6pTBCTes28VCC91FuBjmlSFEFWHqeIzEtodIGiiCx6a5z+gXJUZn6xOEs4Tfu2vvOdM6PtHxw4nO+stfZ1rbXX/ooik8lkMplMJpNpOcA04HpgKdAPrNFPv/4mz6YVlwvAAuBp4ADwI3CBOBf0vwdUdn5xKQEsBLYDp6mOX4BtMqDFZAV4ABgExmgdovswsKKYLFDfuydoP4eAmyey43OBgRbPeIzzwKvAnIlY7sOGhv4MvA48BdwL3Ah0AR36ke836bMNwBsqk8oZiSTt6PgU4KXEWf8GeEZCWxP2JCxuAb5LsDeqzndKtb1WgJnA+5FGyMAcBO4qKgboA2oJA/EeMKNq41cBRyKGvwKWVGrY3ZaVwE+RtnwGdFZlcAZwLGDsb2ATMLUSg+kZ5WbgbKBdR5peCcDUyLKXZOcWo85rgMeAncBe/ezU32YZdd0K/BbZDuUnBngxMsJdBl03aHp7LqBTnr0FzDOG49AK3V628w+qZ3VRsywvzelDHR/PiIRMo4P+xKNL+rDS2vm5wJ8ehV8A0w26XqE8u4y+6nggT0herQWwL3AomW3Qs57m2WCw1xU4hA2kKrnDk+iIt19k3POhZT+kW6mmM+RDPH2v0TH+5dAjfepLUfClpyGbUhuhesThufgDeLgxY9MMc5UOiov9RtuSgbo4FhNc4RE8aQknGurOeTp/XUCux7MaRiwhUsO3JGYu7g8JDpZeOv/WIzHdxUMJso94ZNca2+DbyrWQAxlzCHxgMRzIH4ZSDio6e65VsKNEOz70TOh/IwL1o6gL0+yrLqkTjOewQd61EveULNa4WOb68zLPn5eWMLzHoWfQIP+pQ353iXbcbRmAbs8WOFjRFjhj2ALDFW2Bj5K3gKAFR5eA6XwPrPOM/KoEWbkncPFoRcu/FhJa7hE6ZQyDszxhUBxhT0Cu1zP7EgavNtiXMtvXnr7cFxM+4RHcnNoA1SOnOjxbYXXjgOqyXxOoM+4z2n7Wo+doivASjy+QlPR2QyPm6cz5GFZvPxg4eF2022NMhSVtH4/0aXGqkr2expw21gAep3meNNibEyiQpEcR6kmR74By3FgL2NVE51821gR855ghyym2sfjoK4hI8WFmkYjMYqR+Nx7573qD/k4thLoYLX1nQL3O7uOoFE4MusTD74/4hRGtRVj2fHfkam5rqc43eOd3A8plv91WGNAQKXnCDk2ZB3Sg11pCnepaBPweaN/bTVergemRO4Gzev7uaMqQrU0demMUWk2yJa6symBnYI81XoVVfiPkyfC+jbTF5KMsRcfQdrjIx8A9RcXoaTXlauwdS9HWhJautgWiQyPfa0bW24Q9cZzPAT8k2JM2bW3Z5aijdOar3/kSqN3ARilJ6btDXXrFdYV+X6DPNup/fzXol7YsL9oJMBt4LXE1tIoxDa3dbe18I8CdelnSbj6Xul8xWaB+lD7U4hUxqkUOf2V3ogHmAy8YX3GJIbqel1driksJ6u8CyTngTfXk8lJTjPMaQUTmCblhKi4XqGdw1+rrLv1aGFmt3/v0Wdsyykwmk8lkMplM8T/mHwNtcXlSurugAAAAAElFTkSuQmCC",
 	eye_off = "iVBORw0KGgoAAAANSUhEUgAAAEAAAABACAYAAACqaXHeAAAACXBIWXMAAA7EAAAOxAGVKw4bAAAEq0lEQVR4nO2bW6iVRRTHx67aRTS7PHShq4FiUFoZ5rEiKzxaKZQPvRhE+VIpQVAkVj5UvvUQPVinTkEvFcnpcoIiuxdRRNDdiiDTl+hBDNPc/mK116HtObPmm/nOfN/ZZ+/9hw2bj2/WWvOfmTVr1qzPuR56OATAHGAFMMt1G4DN/I/dQL/rFgBzGYt9wHLXDQCWewjoHhKAE3XadzUJ/drZribhOmBvgIQbXKeDHgmuEhKAKcBpwCXAMuAm/V0PXAacDRzlOpEEmtvsdxRjP/A18AKwFji/2l7WRALwOeXxA/AQMNtNRhKAI4CDjB8i4w1gaX29jyPhH+AWF4BO65x4T/yGayMSBBsCbS8GdpAXMiMGgJl1k7AvYJC5HMTDA/OAc4HjW54fA5wJLAbuAJ4EvkkgYhdwbR2dP0ydUWg9ZwuWgFOBdZEOtAE8LDbm0D0GwNHAS5Ejkj1iBBYBWyN0vyi2uszKjwPeiex8ZSSoLQuBTwp0bwOOzTnybweU/a3BS50kyFK8E/grYJfYPDWHopcLApR5E3WAUt3fB+wT26eMR8GDBfvwjJZ3J4qEGWqLhY1lBS9Tz+rDa77pVUCCLJOVOTrt0TsVGDb0NpK3SJqs/mYI/CjkYApIkO1zbY5Oe/ROC8yEHUnBEjBoCPqxddqXJKFR4XI4AfjJ0DsQK+RSI9ARjzs3wZg12KjaMe41iF8QI+BDw+i7Eg15JkBA1SSsN3S+X9TwKqPhxykhpvoQOSEWoco44VND55JQw2FPA1kOixINuDmi83VEjL6l/LrVYKbRYGsJ5Y965PxRd5wADBkDOnZHAJYYxiWNvsoa8DFfd7AEXG7o6vO93Bf9crlt9L+pVycJAZ/Wl7IE3iyh+BGPnN9H4vK6SADe9cg/aMYywKuGUQsTFa825NzY8k6lJGj+wIdXioIgH76SzG7iNug7Iu8EzogkoVE2bAaOBL4wRv+iosbbDIPWJxrxnCFHSFgVuRzE4FUlCNhoyBuKabwAOOBpLEbOTzDiLE2WhBKZw/r7M/De/sQbqAuM2RcXCguAJwxjfpU6AhcJ4HbyIOUGyjoRPu4S1/AuQ9AHKfk24LG6SNDLV9/ob0/OEQJXGkthJN82LUHWbQXLIScJX3qm/uKkzo8AuC9gjCRGTnGR0IuPwcClCjp6T+tRutQWqT5sZ4u8dbE2WlNK8uwWfhGn4xIATNeagE3As9rhTbozTM8RJ2gm+8IUf+UKrrOsAGmEZUmeHu46tVKFZtLxLcL4rMy5IUJ3UZxwb26doWn1PMUYLu10yl3IClbn1FfkE+6PLHb4FrgHOMeVhLRVGSKLXMHSuAFcrUFRLH4GngLuBq4BzgNO1lS2/E7SZ0sl9whs0TYpqLeEj6Y335Kp9CUX6q9jBOZLzmACOttoq2JOmim1oUD0mAMHdEvua5st0qjq2JC5KErKZR4Q2aN0tScJo8i4VUNgKXPZE9HZPfruoLY9pNOj0fYkGKWy4jeu0E9zVuh/eXZ6mfv8SUVCVeiR4HoktH76E/roo7/bSdid5Zg8yUno/E9/CkiILvTolA/BWr+G2+y6DcAsjTfmTLQtPbg2w7+IObS0aAGRNAAAAABJRU5ErkJggg==",
 }
-local IconAlias = { farm = "tractor", sub_farm = "sprout", sea_esp = "compass", player = "user", trials = "swords", shop = "cart", misc = "settings", status = "shield", credits = "users", minimize = "minus", close = "x", shield_check = "shield", alert_triangle = "warning", circle_x = "error", refresh_cw = "refresh", dungeon = "castle", key = "key_round", games = "globe" }
+local IconAlias = { farm = "tractor", sub_farm = "sprout", sea_esp = "compass", player = "user", trials = "swords", shop = "cart", misc = "settings", status = "shield", credits = "users", minimize = "minus", close = "x", shield_check = "shield", alert_triangle = "warning", circle_x = "error", refresh_cw = "refresh", dungeon = "castle", key = "key_round", games = "globe", egg = "gem", book_open = "search", trending_up = "activity", pickaxe = "zap", calendar_days = "clock", store = "cart", hand = "user" }
 -- <ICONLIB:END>
 local B64 = "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/"
 local B64Map = {}
@@ -1043,33 +1043,23 @@ action(quick, "quick.themes", "common.open", openThemes, { rowIcon = "palette" }
 local function changed(title) return function(v) -- titulo y valor pueden ser claves (se traducen en la notificacion)
 	notify(title, type(v) == "boolean" and (v and "common.on" or "common.off") or tostring(v))
 end end
-local icons = { Farm = "tractor", ["Sub Farm"] = "sprout", ["Sea / ESP"] = "compass", Player = "user", Dungeon = "castle", Trials = "swords", Shop = "cart", Misc = "settings" }
-local tabNames = { Farm = "tab.farm", ["Sub Farm"] = "tab.subfarm", ["Sea / ESP"] = "tab.sea", Player = "tab.player", Dungeon = "tab.dungeon", Trials = "tab.trials", Shop = "tab.shop", Misc = "tab.misc" }
-for _, name in ipairs({ "Farm", "Sub Farm", "Sea / ESP", "Player", "Dungeon", "Trials", "Shop", "Misc" }) do
-	local p = addTab(tabNames[name], icons[name], name) -- texto visible = clave de idioma; la clave interna sigue siendo el nombre original
-	if name == "Farm" then
-		local s = section(p.left, "demo.general", "sliders")
-		toggle(s, "demo.enable", "demo.enable.desc", false, changed("tab.farm"))
-		dropdown(s, "demo.mode", { "demo.mode.a", "demo.mode.b", "demo.mode.c" }, changed("demo.selected"))
-		slider(section(p.right, "demo.config", "settings"), "demo.intensity", 1, 100, 50)
-	elseif name == "Player" then
-		toggle(section(p.left, "demo.player.settings", "user"), "demo.example", "demo.example.desc", false)
-		slider(section(p.right, "demo.custom", "palette"), "demo.value", 0, 100, 25)
-	elseif name == "Dungeon" then
-		dropdown(section(p.left, "demo.dungeon.settings", "castle"), "demo.difficulty", { "demo.diff.easy", "demo.diff.normal", "demo.diff.hard" })
-		action(section(p.right, "demo.actions", "zap"), "demo.demo", "demo.run", function() notify("tab.dungeon", "demo.executed", "Success") end)
-	elseif name == "Misc" then
-		local s = section(p.left, "settings.misc", "settings")
-		local _, themeName = action(s, "quick.themes", findTheme(Settings.Theme).Name, openThemes, { rowIcon = "palette", width = 132 })
-		table.insert(themeHooks, function(t) themeName.Text = t.Name end) -- el boton muestra el tema actual
-		input(s, "settings.text", "settings.text.ph", changed("settings.text.received"))
-		local n = section(p.right, "settings.notify", "bell")
-		for _, kind in ipairs({ "Success", "Warning", "Error", "Info" }) do
-			local text = "notify.kind." .. kind:lower()
-			action(n, text, "common.test", function() notify(text, "settings.notify.test", kind) end, { rowIcon = kinds[kind][1] })
-		end
-	else
-		info(section(p.left, tabNames[name], icons[name]), "tab.features", "tab.features.none")
+-- Solo Player y Settings son pestañas globales además de Home. Las funciones de cada juego
+-- se registran exclusivamente desde su módulo; no crear demos heredadas en el shell.
+do
+	local p = addTab("tab.player", "user", "Player")
+	toggle(section(p.left, "demo.player.settings", "user"), "demo.example", "demo.example.desc", false)
+	slider(section(p.right, "demo.custom", "palette"), "demo.value", 0, 100, 25)
+end
+do
+	local p = addTab("tab.misc", "settings", "Misc") -- visible como Settings en inglés
+	local s = section(p.left, "settings.misc", "settings")
+	local _, themeName = action(s, "quick.themes", findTheme(Settings.Theme).Name, openThemes, { rowIcon = "palette", width = 132 })
+	table.insert(themeHooks, function(t) themeName.Text = t.Name end)
+	input(s, "settings.text", "settings.text.ph", changed("settings.text.received"))
+	local n = section(p.right, "settings.notify", "bell")
+	for _, kind in ipairs({ "Success", "Warning", "Error", "Info" }) do
+		local text = "notify.kind." .. kind:lower()
+		action(n, text, "common.test", function() notify(text, "settings.notify.test", kind) end, { rowIcon = kinds[kind][1] })
 	end
 end
 
@@ -1400,9 +1390,22 @@ do -- helpers privados: los locales de este bloque se liberan al terminar
 		return true
 	end
 
-	function M.resolve() -- (re)evalua todos los modulos: Fase 3 lo llamara cuando cambie Core.Auth.tier
-		for _, id in ipairs(M.order) do
-			if not M.active[id] and M.state[id] ~= "error" then M.load(id) end
+	function M.resolve() -- una sola experiencia activa: solo un modulo compatible mantiene pestañas a la vez
+		local target = M.selected
+		if not target or not M.registry[target] or not matches(M.registry[target]) then
+			target = nil
+			for _, id in ipairs(M.order) do
+				if matches(M.registry[id]) then target = id break end
+			end
+		end
+		for _, id in ipairs(table.clone(M.order)) do
+			if id ~= target and M.active[id] then M.unload(id) end
+		end
+		if target then
+			M.selected = target
+			if M.state[target] ~= "error" then M.load(target) end
+		else
+			M.selected = nil
 		end
 	end
 	function M.boot()
@@ -1447,6 +1450,9 @@ do -- helpers privados: los locales de este bloque se liberan al terminar
 		if not M.registry[id] then return false, "modulo no registrado" end
 		Core.Experience.refresh()
 		M.selected = id
+		for _, other in ipairs(table.clone(M.order)) do
+			if other ~= id and M.active[other] then M.unload(other) end
+		end
 		if not M.active[id] then M.load(id) end -- incompatible/bloqueado: no carga nada y deja el estado indicado
 		emit()
 		return true, M.compat(id)
@@ -1489,8 +1495,8 @@ end
 -- <SELECTOR:BEGIN>
 do
 	local M, T = Core.Modules, Core.T
-	local page = addTab("tab.games", "games", "Games")
-	tabButtons.Games.LayoutOrder = tabButtons.Home.LayoutOrder + 1 -- justo despues de Home
+	-- El selector vive dentro de Home: Games ya no ocupa una cuarta pestaña global.
+	local page = pages.Home
 	local grow = { AutomaticSize = Enum.AutomaticSize.Y }
 	local function holder(sec) -- contenedor que se vacia y se vuelve a llenar sin tocar la cabecera de la seccion
 		local h = box(sec, UDim2.new(1, 0, 0, 0), nil, nil, grow)
