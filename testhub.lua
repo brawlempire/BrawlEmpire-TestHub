@@ -836,9 +836,9 @@ local function toggle(sec, name, desc, default, callback, ic)
 		if callback then callback(on) end
 	end)
 end
-local function slider(sec, name, min, max, default, callback)
-	local r = row(sec, name, nil, 56)
-	r:FindFirstChildOfClass("TextLabel").Position = UDim2.fromOffset(10, 6)
+local function slider(sec, name, min, max, default, callback, ic)
+	local r = row(sec, name, nil, 56, ic)
+	r:FindFirstChildOfClass("TextLabel").Position = UDim2.fromOffset(ic and 34 or 10, 6)
 	local value = label(r, tostring(default), 11, UDim2.fromOffset(50, 18), UDim2.new(1, -60, 0, 6), C.Accent, true)
 	value.TextXAlignment = Enum.TextXAlignment.Right
 	local hit = box(r, UDim2.new(1, -28, 0, 24), UDim2.fromOffset(14, 28), nil, { Active = true })
