@@ -1614,13 +1614,10 @@ do
 		modalList = scroller(panel, UDim2.new(1, -24, 1, -96), UDim2.fromOffset(12, 90))
 		list(modalList, 7)
 		renderModal()
-		local oldClose = closeModal
-		-- El gestor central sigue controlando el modal; al cerrar, solo limpiamos las referencias visuales.
-		local close = iconButton(panel, "x", UDim2.fromOffset(30, 30), UDim2.new(1, -36, 0, 5), function()
+		local overlay = modal
+		overlay.Destroying:Connect(function()
 			selectorOpen, modalList, modalInfo = false, nil, nil
-			oldClose()
-		end, nil, 14)
-		-- El botón de cierre estándar del encabezado permanece como respaldo.
+		end)
 	end
 	local homeSection = section(pages.Home.left, "sel.title", "games")
 	local summaryRow = box(homeSection, UDim2.new(1, 0, 0, 58), nil, C.Card, { BackgroundTransparency = 0.25 })
