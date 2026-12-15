@@ -256,22 +256,196 @@ end
 local function buildMarket(ctx, page)
     local ui = ctx.ui
     local left, right = makeTab(ctx, page, "Market & Minions", "store")
-    ui.action(left, "Inspect market and minions", "Inspect", function()
-        local data, why = readData()
-        if not data then ctx.notify("Market & Minions", tostring(why), "Error") return end
-        local placed = data.minionVillagePlaced
-        local n = 0
-        if type(placed) == "table" then for _ in pairs(placed) do n = n + 1 end end
-        addStatus(ui, right, "Placed minions", tostring(n), "users")
-        local market, marketWhy = shared("List.Village.VillageMarket")
-        addStatus(ui, right, "Market list", type(market) == "table" and (tostring(#sortedKeys(market)) .. " entries") or short(marketWhy), "store")
-        addStatus(ui, left, "Pickup", "Manual confirmation required; no automatic pickup.", "hand")
-        ctx.notify("Market & Minions", "Live data inspected", "Success")
-    end, { icon = "scan", desc = "Refreshes live market and placed-minion data.", width = 76 })
+    local selectedLabel, selectedIndex = nil, nil
+    local confirmAction, confirmUntil = nil, 0
+    local minPricePercent = tonumber(ctx.settings.MarketMinPrice) or 50
+    local minPrice = 0.5
+    local status = ui.info(left, "Market status", "Not inspected", "store")
+    local selection = ui.info(left, "Selected item", "None", "package")
+    local safety = ui.info(right, "Sale protection", "Material reservation enabled", "shield")
 
-    local confirmId = nil
-    local confirmAt = 0
-    ui.action(left, "Confirm pickup (selected first eligible)", "Pick Up", function()
+    local function getMarketSnapshot()
+        local data, why = readData()
+        if not data then return nil, why end
+        local market, marketWhy = shared("List.Village.VillageMarket")
+        if type(market) ~= "table" then return nil, marketWhy or "Market list unavailable" end
+        local util, utilWhy = shared("Util")
+        if type(util) ~= "table" or not util.minionVillageUtils or not util.itemUtils then
+            return nil, utilWhy or "Market utilities unavailable"
+        end
+        -- Knit is stored under ReplicatedStorage.Packages, not Shared.
+        local okK, knitModule = pcall(function() return require(ReplicatedStorage.Packages.Knit) end)
+        if not okK then return nil, tostring(knitModule) end
+        local reserved = {}
+        local function itemKey(item)
+            return tostring(item:getClass()) .. ":" .. tostring(item:getName())
+        end
+        local buildings = shared("List.Buildings")
+        if type(buildings) ~= "table" then return nil, "Cannot verify reserved building materials; selling disabled" end
+        local countBuildings = 0
+        for id, building in pairs(buildings) do
+            if building.minionVillage then
+                countBuildings = countBuildings + 1
+                if not ((data.buildings or {})[id]) then
+                    for _, item in pairs(building.required or {}) do reserved[itemKey(item)] = true end
+                end
+            end
+        end
+        if countBuildings == 0 then return nil, "Building requirements unavailable; selling disabled" end
+        pcall(function()
+            local upgrades = shared("List.Village.VillageUpgrades")
+            for name, upgrade in pairs(upgrades) do
+                local current = data.villageUpgrades and data.villageUpgrades[name] or 0
+                local nextUpgrade = upgrade.upgrades[current + 1]
+                if nextUpgrade and nextUpgrade.cost and nextUpgrade.cost:getName() ~= "villageCoins" then
+                    reserved[itemKey(nextUpgrade.cost)] = true
+                end
+            end
+        end)
+        local now = knitModule.serverTimeNow
+        local rows = {}
+        for id, entry in pairs(market) do
+            local item = entry.item
+            if item then
+                local amountItem = util.itemUtils.getItemFromNameAndClass(data, item:getName(), item:getClass())
+                local amount = amountItem and amountItem:getAmount() or 0
+                local okPrice, _, position = pcall(util.minionVillageUtils.getMarketPrice, id, now)
+                rows[#rows + 1] = {
+                    id = id, item = item, name = tostring(item:getName()),
+                    class = tostring(item:getClass()), amount = tonumber(amount) or 0,
+                    reserved = reserved[itemKey(item)] == true,
+                    pricePosition = okPrice and tonumber(position) or nil,
+                }
+            end
+        end
+        table.sort(rows, function(a,b) return tostring(a.id) < tostring(b.id) end)
+        return { data = data, rows = rows, market = market }
+    end
+
+    local snapshot, snapshotError = getMarketSnapshot()
+    local optionMap, options = {}, {}
+    if snapshot then
+        for _, row in ipairs(snapshot.rows) do
+            local label = tostring(row.id) .. " — " .. row.name
+            optionMap[label] = row
+            options[#options + 1] = label
+        end
+    end
+    if #options == 0 then options = { "No market items available" } end
+
+    ui.dropdown(left, "Market item", options, function(value)
+        local row = optionMap[value]
+        selectedLabel, selectedIndex = value, row and row.id or nil
+        selection.Text = value
+        confirmAction, confirmUntil = nil, 0
+    end)
+
+    local function renderMarket(snap)
+        if not snap then return end
+        local available, reservedCount = 0, 0
+        for _, row in ipairs(snap.rows) do
+            if row.amount > 0 and not row.reserved and row.pricePosition and row.pricePosition >= minPrice then
+                available = available + 1
+            end
+            if row.reserved then reservedCount = reservedCount + 1 end
+        end
+        status.Text = tostring(#snap.rows) .. " listings | " .. tostring(available) .. " sellable above threshold"
+        safety.Text = tostring(reservedCount) .. " listings protected as building/upgrade materials"
+        if selectedIndex ~= nil then
+            for _, row in ipairs(snap.rows) do
+                if row.id == selectedIndex then
+                    selection.Text = row.name .. " | qty " .. row.amount
+                        .. " | price tier " .. tostring(row.pricePosition or "?")
+                        .. (row.reserved and " | RESERVED" or "")
+                    break
+                end
+            end
+        end
+    end
+
+    if snapshot then renderMarket(snapshot) else status.Text = short(snapshotError) end
+    ui.slider(left, "Minimum market price (%)", 0, 100, minPricePercent, function(value)
+        minPricePercent = value
+        minPrice = value / 100
+        ctx.settings.MarketMinPrice = value
+        ctx.save()
+        if snapshot then renderMarket(snapshot) end
+    end)
+
+    ui.action(left, "Refresh market snapshot", "Refresh", function()
+        local fresh, why = getMarketSnapshot()
+        if not fresh then status.Text = short(why) ctx.notify("Market", tostring(why), "Error") return end
+        snapshot = fresh
+        renderMarket(snapshot)
+        ctx.notify("Market", "Market and inventory refreshed", "Success")
+    end, { icon = "refresh-cw", desc = "Rechecks inventory, market prices, and protected materials.", width = 76 })
+
+    ui.action(left, "Sell selected item", "Sell", function()
+        if selectedIndex == nil then ctx.notify("Market", "Select a market item first", "Warning") return end
+        local fresh, why = getMarketSnapshot()
+        if not fresh then ctx.notify("Market", tostring(why), "Error") return end
+        snapshot = fresh
+        local chosen
+        for _, row in ipairs(fresh.rows) do if row.id == selectedIndex then chosen = row break end end
+        if not chosen then ctx.notify("Market", "Selected listing no longer exists; refresh selection", "Warning") return end
+        if chosen.reserved then ctx.notify("Market", "Sale blocked: item is reserved for a building or upgrade", "Warning") return end
+        if chosen.amount <= 0 then ctx.notify("Market", "No inventory quantity available", "Warning") return end
+        if not chosen.pricePosition or chosen.pricePosition < minPrice then
+            ctx.notify("Market", "Sale blocked by minimum price threshold", "Warning") return
+        end
+        local key = tostring(chosen.id)
+        if confirmAction ~= key or os.clock() > confirmUntil then
+            confirmAction, confirmUntil = key, os.clock() + 8
+            ctx.notify("Market", "Tap Sell again within 8 seconds to sell one listing", "Warning")
+            return
+        end
+        confirmAction, confirmUntil = nil, 0
+        local svc, err = service("MinionVillageService")
+        if not svc or type(svc.sellMarketItem) ~= "function" then
+            ctx.notify("Market", tostring(err or "sellMarketItem unavailable"), "Error")
+            return
+        end
+        task.spawn(function()
+            local ok, response, extra = pcall(function()
+                local result = svc:sellMarketItem(chosen.id)
+                if type(result) == "table" and result.await then
+                    local values = table.pack(result:await())
+                    if not values[1] then error(tostring(values[2])) end
+                    return values[2], values[3]
+                end
+                return result
+            end)
+            if not ok then ctx.notify("Market", tostring(response), "Error") return end
+            if response ~= true then
+                ctx.notify("Market", "Server did not confirm sale: " .. tostring(response) .. " " .. tostring(extra), "Warning")
+                return
+            end
+            task.wait(1)
+            local after, afterError = getMarketSnapshot()
+            if after then snapshot = after renderMarket(after) end
+            ctx.notify("Market", after and "Server confirmed sale; inventory refreshed" or ("Sale returned true; refresh failed: " .. tostring(afterError)), after and "Success" or "Warning")
+        end)
+    end, { icon = "coins", desc = "Two taps within 8 seconds. Sells only the selected listing, never protected materials.", width = 76 })
+
+    ui.info(left, "Minion pickup", "Manual two-tap confirmation; lowest tier first.", "hand")
+    ui.action(left, "Inspect placed minions", "Inspect", function()
+        local data, why = readData()
+        if not data then ctx.notify("Pickup", tostring(why), "Error") return end
+        local placed = data.minionVillagePlaced
+        local ids = {}
+        if type(placed) == "table" then
+            for id, m in pairs(placed) do
+                if type(m) == "table" then ids[#ids + 1] = { id = id, name = tostring(m.nm), tier = tonumber(tostring(m.nm):match("(%d+)$")) or 0, since = tonumber(m.since) or 0 } end
+            end
+        end
+        table.sort(ids, function(a,b) if a.tier ~= b.tier then return a.tier < b.tier end if a.since ~= b.since then return a.since > b.since end return tostring(a.id) < tostring(b.id) end)
+        addStatus(ui, right, "Placed minions", tostring(#ids), "users")
+        addStatus(ui, right, "Next pickup", ids[1] and (ids[1].name .. " (tier " .. ids[1].tier .. ")") or "None", "hand")
+        ctx.notify("Pickup", "Placed-minion data refreshed", "Success")
+    end, { icon = "scan", desc = "Read-only inventory inspection.", width = 76 })
+
+    local confirmId, confirmAt = nil, 0
+    ui.action(left, "Pick up one minion", "Pick Up", function()
         local data, why = readData()
         if not data then ctx.notify("Pickup", tostring(why), "Error") return end
         local placed = data.minionVillagePlaced
@@ -280,11 +454,7 @@ local function buildMarket(ctx, page)
         for id, m in pairs(placed) do
             if type(m) == "table" then ids[#ids + 1] = { id = id, tier = tonumber(tostring(m.nm):match("(%d+)$")) or 0, since = tonumber(m.since) or 0, name = tostring(m.nm) } end
         end
-        table.sort(ids, function(a,b)
-            if a.tier ~= b.tier then return a.tier < b.tier end
-            if a.since ~= b.since then return a.since > b.since end
-            return tostring(a.id) < tostring(b.id)
-        end)
+        table.sort(ids, function(a,b) if a.tier ~= b.tier then return a.tier < b.tier end if a.since ~= b.since then return a.since > b.since end return tostring(a.id) < tostring(b.id) end)
         local chosen = ids[1]
         if not chosen then ctx.notify("Pickup", "No placed minions found", "Info") return end
         if confirmId ~= chosen.id or os.clock() > confirmAt then
@@ -313,7 +483,6 @@ local function buildMarket(ctx, page)
             ctx.notify("Pickup", stillThere and "Server returned true but minion still appears placed; verify in-game." or "Pickup confirmed by server and refreshed data.", stillThere and "Warning" or "Success")
         end)
     end, { icon = "hand", desc = "Two taps within 8 seconds. Picks up one lowest-tier placed minion only.", width = 76 })
-    addStatus(ui, right, "Market sales", "Disabled until market price, reservation, and server-result checks are fully verified.", "shield")
 end
 
 local definition = {
