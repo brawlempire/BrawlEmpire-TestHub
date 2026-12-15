@@ -1801,8 +1801,8 @@ do
 		end
 		for _, it in ipairs(items) do
 			local stColor = stateColor(it.Compat)
-			local selected = it.Id == M.current()
-			local card = box(modalList, UDim2.new(1, -8, 0, 88), nil, C.Second, { BackgroundTransparency = 0.24 })
+			local selected = it.Id == selectedId
+			local card = box(modalList, UDim2.new(1, -8, 0, 72), nil, C.Second, { BackgroundTransparency = 0.24 })
 			round(card, 13)
 			local stroke = line(card, selected and C.Accent or C.Border)
 			stroke.Transparency = selected and 0.04 or 0.48
@@ -1817,7 +1817,7 @@ do
 			local accent = new("Frame", { Size = UDim2.new(0, 3, 1, -24), Position = UDim2.fromOffset(0, 12),
 				BackgroundColor3 = stColor, BorderSizePixel = 0 }, card)
 			round(accent, 3)
-			local thumb = new("ImageLabel", { Size = UDim2.fromOffset(58, 58), Position = UDim2.fromOffset(12, 15), BackgroundColor3 = C.Panel,
+			local thumb = new("ImageLabel", { Size = UDim2.fromOffset(48, 48), Position = UDim2.fromOffset(12, 12), BackgroundColor3 = C.Panel,
 				BackgroundTransparency = 0.05, ScaleType = Enum.ScaleType.Crop, Image = "" }, card)
 			round(thumb, 11)
 			local thumbStroke = line(thumb, selected and C.Accent or C.Border)
@@ -1867,7 +1867,7 @@ do
 		local count = #M.info()
 		local rowHeight, rowGap = 72, 8
 		local contentHeight = count > 0 and (count * rowHeight + (count - 1) * rowGap) or 42
-		local desiredHeight = 132 + contentHeight + 10
+		local desiredHeight = 142 + contentHeight + 10
 		local panel = openModal(T("sel.title"), 560, desiredHeight, "games", function()
 			if selectorFromHome then closeModal() return end
 			local overlay = modal
@@ -1891,19 +1891,19 @@ do
 				if selectorArt.Parent then selectorArt.Image = image end
 			end
 		end)
-		-- Branding exclusivo del selector: reutiliza el logo y los recursos existentes.
+		-- Branding centrado: logotipo y wordmark BRAWL EMPIRE.
 		for _, child in ipairs(panel:GetChildren()) do
-			if child:IsA("TextLabel") and child.Text == T("sel.title") then
-				child.Position, child.Size = UDim2.fromOffset(54, 1), UDim2.new(1, -150, 0, 25)
-				child.TextSize, child.FontFace = 15, F.Black
-				child.TextYAlignment = Enum.TextYAlignment.Bottom
-			elseif child:IsA("ImageLabel") and child.Position.X.Offset == 14 then
-				child.Visible = false
-			end
+			if child:IsA("TextLabel") and child.Text == T("sel.title") then child.Visible = false end
+			if child:IsA("ImageLabel") and child.Position.X.Offset == 14 then child.Visible = false end
 		end
-		logo(panel, UDim2.fromOffset(12, 2))
-		local subtitle = label(panel, "Select an experience", 10, UDim2.new(1, -150, 0, 14), UDim2.fromOffset(54, 24), C.Muted)
+		local brandLogo = new("ImageLabel", { Name = "SelectorBrandLogo", Size = UDim2.fromOffset(28, 28),
+			Position = UDim2.new(0.5, -118, 0, 8), BackgroundTransparency = 1, Image = asset(Config.Logo), ScaleType = Enum.ScaleType.Fit }, panel)
+		local brandTitle = label(panel, "BRAWL EMPIRE", 21, UDim2.new(0, 212, 0, 34), UDim2.new(0.5, -84, 0, 4), C.Text, true)
+		brandTitle.Name, brandTitle.FontFace = "SelectorBrandTitle", F.BlackItalic
+		brandTitle.TextXAlignment = Enum.TextXAlignment.Center
+		local subtitle = label(panel, "Select a game:", 11, UDim2.new(1, -32, 0, 18), UDim2.fromOffset(16, 46), C.Muted, true)
 		subtitle.Name = "SelectorSubtitle"
+		subtitle.TextXAlignment = Enum.TextXAlignment.Left
 		local testPill = box(panel, UDim2.fromOffset(38, 18), UDim2.new(1, -82, 0, 10), C.Accent, { BackgroundTransparency = 0.86 })
 		round(testPill, 6)
 		line(testPill, C.Accent).Transparency = 0.45
@@ -1930,7 +1930,7 @@ do
 		end)
 		-- Sin tarjeta de experiencia/IDs de depuración: la lista de módulos es el contenido principal.
 		modalInfo = nil
-		modalList = scroller(panel, UDim2.new(1, -24, 1, -126), UDim2.fromOffset(12, 66))
+		modalList = scroller(panel, UDim2.new(1, -24, 1, -138), UDim2.fromOffset(12, 68))
 		list(modalList, rowGap)
 		loadButton = button(panel, "LOAD", UDim2.fromOffset(148, 34), UDim2.new(0.5, -74, 1, -43), function()
 			if loadBusy or not selectedCard or not selectedThumb then return end
