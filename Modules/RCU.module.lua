@@ -595,6 +595,62 @@ local function eggButtonConnectionSummary()
     return table.concat(out, " || ")
 end
 
+local function mapCatalogueSummary(mapController, data, definitions)
+    if type(mapController) ~= "table" or type(mapController.getCurrentMap) ~= "function"
+        or not debug or type(debug.getupvalue) ~= "function" then
+        return "Map catalogue unavailable"
+    end
+    local catalogue
+    for index = 1, 12 do
+        local upName, value = readFunctionUpvalue(mapController.getCurrentMap, index)
+        if upName == nil then break end
+        if type(value) == "table" and next(value) ~= nil then
+            local first
+            for _, candidate in pairs(value) do
+                if type(candidate) == "table" and type(candidate.name) == "string" then
+                    first = candidate
+                    break
+                end
+            end
+            if first then catalogue = value break end
+        end
+    end
+    if not catalogue then return "Map catalogue table not identified" end
+    local ids = {}
+    for id, entry in pairs(catalogue) do
+        if type(entry) == "table" and type(entry.name) == "string" then
+            ids[#ids + 1] = { id = tonumber(id) or tostring(id), entry = entry }
+        end
+    end
+    table.sort(ids, function(a, b)
+        if type(a.id) == "number" and type(b.id) == "number" then return a.id < b.id end
+        return tostring(a.id) < tostring(b.id)
+    end)
+    local unlocked = type(data) == "table" and type(data.maps) == "table" and data.maps or {}
+    local lines = {}
+    for _, item in ipairs(ids) do
+        local e = item.entry
+        local world = e.world and tostring(e.world) or "1"
+        local flags = {}
+        if e.alwaysUnlocked then flags[#flags + 1] = "always" end
+        if e.unlocksAt then flags[#flags + 1] = "unlocksAt=" .. tostring(e.unlocksAt) end
+        flags[#flags + 1] = unlocked[tonumber(item.id) or item.id] ~= nil and "owned" or "not-in-player-map-list"
+        lines[#lines + 1] = tostring(item.id) .. ":" .. e.name .. " [world=" .. world .. "," .. table.concat(flags, ",") .. "]"
+    end
+    local eggMaps = {}
+    if type(definitions) == "table" then
+        for eggName, def in pairs(definitions) do
+            local mapId = type(def) == "table" and tonumber(def.requiredMap) or nil
+            if mapId then eggMaps[mapId] = (eggMaps[mapId] or 0) + 1 end
+        end
+    end
+    local mapCounts = {}
+    for mapId, count in pairs(eggMaps) do mapCounts[#mapCounts + 1] = tostring(mapId) .. "=" .. tostring(count) .. " eggs" end
+    table.sort(mapCounts, function(a,b) return tonumber(a:match("^(%d+)")) < tonumber(b:match("^(%d+)")) end)
+    return "Map catalogue (" .. tostring(#ids) .. "): " .. table.concat(lines, " | ")
+        .. " || Egg requiredMap counts: " .. table.concat(mapCounts, ", ")
+end
+
 local function travelApiDiscoverySummary()
     local rows, seen = {}, {}
     local function inspectModule(moduleScript, category)
@@ -634,7 +690,7 @@ local function travelApiDiscoverySummary()
                 end
             end
         if moduleScript.Name == "MapController" and type(object.getCurrentMap) == "function" then
-            rows[#rows+1] = "MapController getCurrentMap catalogue details: " .. functionUpvalueTableDetails(object, "getCurrentMap", 61)
+            local mapData = readData()\n            local definitions = eggList()\n            rows[#rows+1] = mapCatalogueSummary(object, mapData, definitions)
         end
         if moduleScript.Name == "MapController" and type(object.setCurrentMap) == "function" then
             rows[#rows+1] = "MapController setCurrentMap dependency details: " .. functionUpvalueTableDetails(object, "setCurrentMap", 8)
