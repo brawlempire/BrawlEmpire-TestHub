@@ -468,30 +468,46 @@ local function nativeAutoButtonSummary()
     if not ok or not playerGui then return "PlayerGui unavailable" end
     local found = {}
     for _, object in ipairs(playerGui:GetDescendants()) do
-        if object:IsA("GuiButton") then
+        if object:IsA("GuiObject") then
             local name = tostring(object.Name or "")
             local text = ""
-            if object:IsA("TextButton") then text = tostring(object.Text or "") end
+            if object:IsA("TextButton") or object:IsA("TextLabel") then
+                pcall(function() text = tostring(object.Text or "") end)
+            end
             local searchable = (name .. " " .. text):lower()
-            if searchable:find("auto", 1, true) then
-                local path = "?"
-                pcall(function() path = object:GetFullName() end)
-                local visible = false
-                pcall(function() visible = object.Visible and object.Active end)
-                local position = "?"
+            local relevant = searchable:find("auto", 1, true)
+                or searchable:find("autom", 1, true)
+                or searchable:find("hatch", 1, true)
+                or searchable:find("egg", 1, true)
+                or searchable:find("abrir", 1, true)
+                or searchable:find("open", 1, true)
+            if relevant then
+                local path, className, visible, position = "?", "?", false, "?"
                 pcall(function()
+                    path, className = object:GetFullName(), object.ClassName
+                    visible = object.Visible
                     local p, z = object.AbsolutePosition, object.AbsoluteSize
                     position = string.format("%.0f,%.0f %.0fx%.0f", p.X, p.Y, z.X, z.Y)
                 end)
-                found[#found + 1] = (visible and "visible " or "hidden/inactive ") .. path .. " [" .. position .. "]"
+                found[#found + 1] = (visible and "visible " or "hidden ") .. className .. " " .. path
+                    .. " text=" .. string.format("%q", text:sub(1, 32)) .. " [" .. position .. "]"
             end
         end
     end
     table.sort(found)
-    if #found == 0 then return "No GuiButton named/text-matched Auto found" end
+    if #found == 0 then return "No matching GuiObjects found in PlayerGui" end
     local shown = {}
-    for i = 1, math.min(#found, 8) do shown[#shown + 1] = found[i] end
-    return tostring(#found) .. " candidates: " .. table.concat(shown, " || ")
+    for i = 1, math.min(#found, 18) do shown[#shown + 1] = found[i] end
+    return tostring(#found) .. " matching GuiObjects: " .. table.concat(shown, " || ")
+end
+
+local function methodSignature(object, name)
+    local fn = type(object) == "table" and object[name]
+    if type(fn) ~= "function" then return name .. ": unavailable" end
+    if not debug or type(debug.info) ~= "function" then return name .. ": signature inspection unsupported" end
+    local ok, count, variadic = pcall(debug.info, fn, "a")
+    if not ok then return name .. ": signature unavailable" end
+    return name .. "(args=" .. tostring(count) .. (variadic and ", vararg" or "") .. ")"
 end
 
 local function buildEggs(ctx, page)
@@ -618,7 +634,19 @@ local function buildEggs(ctx, page)
         addStatus(ui, right, "inputs internals", functionConstantSummary(E, "inputs"), "code")
         addStatus(ui, right, "isAutoHatching internals", functionConstantSummary(E, "isAutoHatching"), "code")
         addStatus(ui, right, "getCurrentEgg internals", functionConstantSummary(E, "getCurrentEgg"), "code")
+        addStatus(ui, right, "Native egg UI candidates", nativeControl.Text, "mouse-pointer-click")
+        addStatus(ui, right, "teleportToEgg signature", methodSignature(E, "teleportToEgg"), "code")
         addStatus(ui, right, "teleportToEgg internals", functionConstantSummary(E, "teleportToEgg"), "code")
+        addStatus(ui, right, "teleportToEgg dependencies", functionUpvalueSummary(E, "teleportToEgg"), "code")
+        addStatus(ui, right, "teleportToEgg source", functionSourceSummary(E, "teleportToEgg"), "code")
+        addStatus(ui, right, "getEggModel signature", methodSignature(E, "getEggModel"), "code")
+        addStatus(ui, right, "getEggModel internals", functionConstantSummary(E, "getEggModel"), "code")
+        addStatus(ui, right, "getEggModel dependencies", functionUpvalueSummary(E, "getEggModel"), "code")
+        addStatus(ui, right, "getEggModel source", functionSourceSummary(E, "getEggModel"), "code")
+        addStatus(ui, right, "getLuckyEggPosition signature", methodSignature(E, "getLuckyEggPosition"), "code")
+        addStatus(ui, right, "getLuckyEggPosition internals", functionConstantSummary(E, "getLuckyEggPosition"), "code")
+        addStatus(ui, right, "inputs dependencies", functionUpvalueSummary(E, "inputs"), "code")
+        addStatus(ui, right, "inputs source", functionSourceSummary(E, "inputs"), "code")
         copyDiagnosticsNow(ctx, right, "Eggs")
         ctx.notify("Egg Automation", "Read-only egg API scan complete", "Success")
     end, { icon = "scan", desc = "Refreshes egg definitions and safe controller state; does not hatch or spend currency.", width = 76 })
@@ -1111,7 +1139,7 @@ local RCUIconData = {
 local definition = {
     Id = "rebirth-champions-ultimate",
     Name = "Rebirth Champions: Ultimate",
-    Version = "0.2.8-test",
+    Version = "0.2.9-test",
     Api = 1,
     Tier = "premium",
     PlaceIds = { PLACE_ID },
