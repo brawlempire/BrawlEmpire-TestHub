@@ -565,6 +565,7 @@ local function buildIndex(ctx, page)
         end
         addStatus(ui, right, "Index-related fields", table.concat(matched, ", "), "book_open")
         addStatus(ui, right, "Index controller APIs", scanControllerMethods({ "index", "pet", "collection", "reward" }), "code")
+        addStatus(ui, right, "Index reward remotes / modules", scanProgressionNetworkObjects(), "network")
     end
 
     local data, why = readData()
@@ -748,6 +749,8 @@ local function buildEvents(ctx, page)
         end
         table.sort(matches)
         addStatus(ui, right, "Event-related variables", #matches > 0 and table.concat(matches, " | ") or "No event variables found", "list")
+        addStatus(ui, right, "Event / season controller APIs", scanControllerMethods({ "event", "season", "reward", "quest" }), "code")
+        addStatus(ui, right, "Event remotes / modules", scanProgressionNetworkObjects(), "network")
         copyDiagnosticsNow(ctx, right, "Events")
         ctx.notify("Events", "Read-only event scan complete", "Success")
     end, { icon = "scan", desc = "Reads game variables only; does not claim or spend event rewards.", width = 76 })
@@ -1006,7 +1009,7 @@ local RCUIconData = {
 local definition = {
     Id = "rebirth-champions-ultimate",
     Name = "Rebirth Champions: Ultimate",
-    Version = "0.2.2-test",
+    Version = "0.2.3-test",
     Api = 1,
     Tier = "premium",
     PlaceIds = { PLACE_ID },
