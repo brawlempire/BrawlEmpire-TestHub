@@ -496,11 +496,11 @@ local definition = {
     Defaults = { },
     Tabs = {
         { Name = "RCU Eggs", Icon = "egg", Build = buildEggs },
-        { Name = "RCU Index", Icon = "book-open", Build = buildIndex },
-        { Name = "RCU Progression", Icon = "trending-up", Build = buildProgression },
+        { Name = "RCU Index", Icon = "book_open", Build = buildIndex },
+        { Name = "RCU Progression", Icon = "trending_up", Build = buildProgression },
         { Name = "RCU Mining", Icon = "pickaxe", Build = buildMining },
         { Name = "RCU Dungeons", Icon = "castle", Build = buildDungeon },
-        { Name = "RCU Events", Icon = "calendar-days", Build = buildEvents },
+        { Name = "RCU Events", Icon = "calendar_days", Build = buildEvents },
         { Name = "RCU Market", Icon = "store", Build = buildMarket },
     },
 }
