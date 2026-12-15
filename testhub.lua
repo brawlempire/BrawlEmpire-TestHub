@@ -1819,17 +1819,18 @@ do
 			round(accent, 3)
 			local thumb = new("ImageLabel", { Size = UDim2.fromOffset(48, 48), Position = UDim2.fromOffset(12, 12), BackgroundColor3 = C.Panel,
 				BackgroundTransparency = 0.05, ScaleType = Enum.ScaleType.Crop, Image = "" }, card)
-			round(thumb, 11)
+			round(thumb, 10)
+			if selected then selectedCard, selectedThumb = card, thumb end
 			local thumbStroke = line(thumb, selected and C.Accent or C.Border)
 			thumbStroke.Transparency = 0.35
 			local gameId = it.GameIds[1] or (it.PlaceIds[1] == game.PlaceId and game.GameId) or nil
 			local thumbUri = gameId and ("rbxthumb://type=GameIcon&id=" .. tostring(gameId) .. "&w=150&h=150")
 				or (it.PlaceIds[1] and ("rbxthumb://type=Asset&id=" .. tostring(it.PlaceIds[1]) .. "&w=150&h=150"))
 			if thumbUri then pcall(function() thumb.Image = thumbUri end) end
-			local title = label(card, it.Name, 13, UDim2.new(1, -238, 0, 21), UDim2.fromOffset(82, 12), C.Text, true)
+			local title = label(card, it.Name, 13, UDim2.new(1, -246, 0, 21), UDim2.new(0, 112, 0.5, -13), C.Text, true)
 			title.TextTruncate = Enum.TextTruncate.AtEnd
 			local sub = label(card, "VERSION " .. tostring(it.Version) .. "  ·  " .. T("tier." .. it.Tier), 8,
-				UDim2.new(1, -238, 0, 15), UDim2.fromOffset(83, 35), C.Muted)
+				UDim2.new(1, -246, 0, 15), UDim2.new(0, 112, 0.5, 10), C.Muted)
 			sub.TextTruncate = Enum.TextTruncate.AtEnd
 			local gameCounts = gameId and presence.games[it.Id]
 			local rawOnline = gameCounts and gameCounts[tostring(gameId)] or (not gameId and presence.counts[it.Id])
@@ -1843,7 +1844,7 @@ do
 			onlineText.TextTruncate = Enum.TextTruncate.AtEnd
 			local statusIcon = it.Compat == "active" and "check" or it.Compat == "compatible" and "play" or it.Compat == "locked" and "lock"
 				or it.Compat == "error" and "alert_triangle" or "circle_x"
-			local statusPill = box(card, UDim2.fromOffset(116, 20), UDim2.new(1, -128, 0, 12), C.Panel, { BackgroundTransparency = 0.16 })
+			local statusPill = box(card, UDim2.fromOffset(102, 22), UDim2.new(1, -112, 0.5, -11), C.Panel, { BackgroundTransparency = 0.16 })
 			round(statusPill, 7)
 			icon(statusPill, statusIcon, 11, UDim2.fromOffset(8, 4), stColor)
 			local status = label(statusPill, T("status." .. it.Compat), 8, UDim2.new(1, -27, 1, 0), UDim2.fromOffset(24, 0), stColor, true)
