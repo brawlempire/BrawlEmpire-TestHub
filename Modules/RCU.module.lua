@@ -765,6 +765,8 @@ local function methodSignature(object, name)
     return name .. "(args=" .. tostring(count) .. (variadic and ", vararg" or "") .. ")"
 end
 
+local scanEggNetworkObjects
+
 local function buildEggs(ctx, page)
     local ui = ctx.ui
     local left, right = makeTab(ctx, page, "Egg Automation", "egg")
@@ -1073,7 +1075,7 @@ local function buildEggs(ctx, page)
     ui.info(left, "Safety", "Auto uses the game's native button. Egg selection remains informational; travel and opening are not triggered.", "shield")
 end
 
-local function scanEggNetworkObjects()
+scanEggNetworkObjects = function()
     local roots = { ReplicatedStorage }
     local scripts = player:FindFirstChild("PlayerScripts")
     if scripts then roots[#roots + 1] = scripts end
