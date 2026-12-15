@@ -75,6 +75,32 @@ local function short(v)
     return s
 end
 
+local function valueSummary(value)
+    local kind = typeof(value)
+    if type(value) == "table" then
+        local count = 0
+        for _ in pairs(value) do count += 1 end
+        return "table (" .. tostring(count) .. " entries)"
+    end
+    if type(value) == "number" or type(value) == "boolean" then
+        return tostring(value)
+    end
+    if type(value) == "string" then
+        return "string (" .. tostring(#value) .. " chars)"
+    end
+    return kind
+end
+
+local function methodNames(object)
+    local found = {}
+    if type(object) ~= "table" then return found end
+    for key, value in pairs(object) do
+        if type(value) == "function" then found[#found + 1] = tostring(key) end
+    end
+    table.sort(found)
+    return found
+end
+
 local function makeTab(ctx, page, name, iconName)
     local ui = ctx.ui
     local left = ui.section(page.left, name, iconName)
@@ -146,9 +172,19 @@ local function buildEggs(ctx, page)
         local preview = {}
         for i = 1, math.min(#keys, 12) do preview[#preview + 1] = keys[i] end
         addStatus(ui, right, "Egg IDs (first 12)", table.concat(preview, ", "), "list")
+        local sample = eggs[keys[1]]
+        addStatus(ui, right, "Egg definition shape", valueSummary(sample), "database")
+        if type(sample) == "table" then
+            local shape = sortedKeys(sample)
+            local shown = {}
+            for i = 1, math.min(#shape, 10) do shown[#shown + 1] = shape[i] end
+            addStatus(ui, right, "Definition properties", table.concat(shown, ", "), "list")
+        end
     else
         listStatus.Text = short(eggError)
     end
+    local eggMethods = methodNames(currentController)
+    addStatus(ui, right, "EggController methods", #eggMethods > 0 and table.concat(eggMethods, ", ") or "Unavailable", "code")
 
     ui.action(left, "Open current egg", "Open", function()
         local E = controller("EggController")
@@ -193,41 +229,78 @@ local function buildIndex(ctx, page)
     local ui = ctx.ui
     local left, right = makeTab(ctx, page, "Index Assistant", "book-open")
     local data, why = readData()
-    addStatus(ui, left, "Player data", data and "Connected" or short(why), "database")
-    addStatus(ui, right, "Index data", "Needs live schema verification", "book-open")
+    local playerStatus = ui.info(left, "Player data", data and "Connected" or short(why), "database")
+    local important = {
+        "index", "archivedPets", "equippedPets", "equippedPetTeams",
+        "visualPetsEquipped", "mineEquippedPets", "christmas2026PetsEquipped",
+        "fishingPetsEquipped", "christmaxIndex", "claimedIndexRewards",
+    }
+    local function renderIndex(fresh)
+        if not fresh then return end
+        local matched, total = {}, 0
+        for _, key in ipairs(sortedKeys(fresh)) do
+            local low = key:lower()
+            if low:find("pet", 1, true) or low:find("index", 1, true) or low:find("discover", 1, true) then
+                total += 1
+            end
+        end
+        addStatus(ui, right, "Collection fields detected", tostring(total), "database")
+        for _, key in ipairs(important) do
+            if fresh[key] ~= nil then
+                addStatus(ui, right, key, valueSummary(fresh[key]), "list")
+                matched[#matched + 1] = key
+            end
+        end
+        addStatus(ui, right, "Index snapshot", tostring(#matched) .. " key fields summarized", "book-open")
+    end
+    renderIndex(data)
     ui.action(left, "Inspect collection fields", "Inspect", function()
         local fresh, err = readData()
         if not fresh then ctx.notify("Index Assistant", tostring(err), "Error") return end
-        local keys = sortedKeys(fresh)
-        local found = {}
-        for _, k in ipairs(keys) do
-            if k:lower():find("pet", 1, true) or k:lower():find("index", 1, true) or k:lower():find("discover", 1, true) then
-                found[#found + 1] = k
-            end
-        end
-        addStatus(ui, right, "Collection-related fields", #found > 0 and table.concat(found, ", ") or "No obvious fields found", "search")
-        ctx.notify("Index Assistant", "Read-only collection scan complete", "Success")
-    end, { icon = "scan-search", desc = "Read-only scan; does not equip, sell, hatch, or modify pets.", width = 76 })
-    ui.info(left, "Next step", "Connect the verified Index Machine schema before calculating missing pets or rewards.", "info")
+        playerStatus.Text = "Connected"
+        renderIndex(fresh)
+        ctx.notify("Index Assistant", "Collection snapshot refreshed (read-only)", "Success")
+    end, { icon = "scan-search", desc = "Summarizes collection data without changing, equipping, selling, or hatching pets.", width = 76 })
+    ui.info(left, "Next step", "Index Machine requirements and reward claims remain locked until their live game schema is verified.", "info")
 end
 
 local function buildProgression(ctx, page)
     local ui = ctx.ui
     local left, right = makeTab(ctx, page, "Progression Assistant", "trending-up")
+    local important = {
+        "rebirths", "selectedAutoRebirth", "isAutoRebirthing", "currentFishingWorld",
+        "angelQuestTier", "minerQuestTier", "questMachineXp", "season10Rebirths",
+        "christmasRebirths", "easterRebirths", "halloweenRebirths",
+        "eventRebirths250M", "libraryRebirths", "snowmanRebirths2026",
+    }
+    local function renderProgress(data)
+        local total, shown = 0, 0
+        for _, key in ipairs(sortedKeys(data)) do
+            local low = key:lower()
+            if low:find("upgrade", 1, true) or low:find("rebirth", 1, true)
+                or low:find("world", 1, true) or low:find("quest", 1, true) then
+                total += 1
+            end
+        end
+        addStatus(ui, right, "Progress fields detected", tostring(total), "list")
+        for _, key in ipairs(important) do
+            if data[key] ~= nil then
+                addStatus(ui, right, key, valueSummary(data[key]), "activity")
+                shown += 1
+            end
+        end
+        addStatus(ui, right, "Key progress values", tostring(shown) .. " summarized", "trending-up")
+    end
+    local initial, initialError = readData()
+    if initial then renderProgress(initial)
+    else addStatus(ui, right, "Progress data", short(initialError), "alert-circle") end
     ui.action(left, "Refresh progression data", "Refresh", function()
         local data, why = readData()
         if not data then ctx.notify("Progression", tostring(why), "Error") return end
-        local fields = {}
-        for _, k in ipairs(sortedKeys(data)) do
-            local low = k:lower()
-            if low:find("upgrade", 1, true) or low:find("rebirth", 1, true) or low:find("world", 1, true) or low:find("quest", 1, true) then
-                fields[#fields + 1] = k
-            end
-        end
-        addStatus(ui, right, "Progress fields", #fields > 0 and table.concat(fields, ", ") or "No matching fields", "list")
-        ctx.notify("Progression", "Read-only data refreshed", "Success")
-    end, { icon = "refresh-cw", desc = "Detects real progression fields before making recommendations.", width = 76 })
-    addStatus(ui, left, "Automation", "Recommendations only until upgrade costs and server responses are mapped.", "shield")
+        renderProgress(data)
+        ctx.notify("Progression", "Progression snapshot refreshed (read-only)", "Success")
+    end, { icon = "refresh-cw", desc = "Refreshes live counters and quest/upgrade field summaries.", width = 76 })
+    addStatus(ui, left, "Automation", "Recommendations only until upgrade costs, unlock rules, and server responses are mapped.", "shield")
 end
 
 local function buildMining(ctx, page)
