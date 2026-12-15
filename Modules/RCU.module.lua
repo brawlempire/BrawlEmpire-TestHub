@@ -931,9 +931,30 @@ local function buildEggs(ctx, page)
         travelApiStatus.Text = "Scanning controllers..."
         task.spawn(function()
             local ok, result = pcall(travelApiDiscoverySummary)
-            travelApiStatus.Text = ok and short(result, 1800) or ("Discovery failed: " .. short(result))
+            local report = ok and tostring(result) or ("Discovery failed: " .. tostring(result))
+            travelApiStatus.Text = short(report, 1800)
+            local clipboard = clipboardFunction()
+            if not clipboard then
+                ctx.notify("World/map travel", "Scan finished, but this executor has no clipboard function.", "Warning")
+                return
+            end
+            local payload = table.concat({
+                "BRAWL EMPIRE | World/map travel API discovery",
+                "Version: " .. tostring(ctx.version or "unknown"),
+                "PlaceId: " .. tostring(game.PlaceId),
+                "UniverseId: " .. tostring(game.GameId),
+                "Timestamp UTC: " .. os.date("!%Y-%m-%dT%H:%M:%SZ"),
+                "--- Discovery results ---",
+                report,
+            }, "\\n")
+            local copied, copyResult = pcall(clipboard, payload)
+            if copied and copyResult ~= false then
+                ctx.notify("World/map travel", "Scan complete; full report copied. Paste it here.", "Success")
+            else
+                ctx.notify("World/map travel", "Scan complete, but clipboard copy failed: " .. short(copyResult), "Error")
+            end
         end)
-    end, { icon = "map", desc = "Lists exposed map, world, zone and teleport controller methods. Does not invoke them.", width = 76 })
+    end, { icon = "map", desc = "Scans exposed map/world/zone controllers, shows the result and copies the full report. Does not invoke them.", width = 76 })
 
     local travelStatus = ui.info(left, "Egg travel", "Ready", "navigation")
     local travelRun = 0
