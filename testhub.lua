@@ -1450,10 +1450,15 @@ do -- helpers privados: los locales de este bloque se liberan al terminar
 		if not M.registry[id] then return false, "modulo no registrado" end
 		Core.Experience.refresh()
 		M.selected = id
+		if not matches(M.registry[id]) then -- seleccionar un juego incompatible no debe descargar el modulo de la experiencia actual
+			M.state[id] = "incompatible"
+			emit()
+			return true, "incompatible"
+		end
 		for _, other in ipairs(table.clone(M.order)) do
 			if other ~= id and M.active[other] then M.unload(other) end
 		end
-		if not M.active[id] then M.load(id) end -- incompatible/bloqueado: no carga nada y deja el estado indicado
+		if not M.active[id] then M.load(id) end
 		emit()
 		return true, M.compat(id)
 	end
