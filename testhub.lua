@@ -2464,6 +2464,7 @@ do
 		-- Sin fondo oscuro ni captura de entrada: solo la ventana (Active) intercepta toques; el resto de la pantalla sigue siendo del juego
 		u.layer = new("Frame", { Name = "KeySystem", Size = UDim2.fromScale(1, 1), BackgroundTransparency = 1, Active = false, ZIndex = 15, Visible = false }, gui)
 		u.root = box(u.layer, UDim2.fromOffset(487, 268), UDim2.fromScale(0.5, 0.5), Color3.new(), { AnchorPoint = Vector2.new(0.5, 0.5), BackgroundTransparency = 1 }) -- contenedor que se arrastra
+		u.rootScale = new("UIScale", { Scale = Settings.UIScale }, u.root)
 		u.shadow = box(u.root, UDim2.fromOffset(501, 282), UDim2.fromScale(0.5, 0.5), Color3.new(), { AnchorPoint = Vector2.new(0.5, 0.5), BackgroundTransparency = 0.65 })
 		round(u.shadow, 22)
 		u.shadowScale = new("UIScale", {}, u.shadow)
