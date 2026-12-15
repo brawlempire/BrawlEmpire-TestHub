@@ -75,6 +75,46 @@ local function short(v)
     return s
 end
 
+local function formatEggCost(value)
+    local n = tonumber(value)
+    if not n then return tostring(value or "Unknown") end
+    if n < 1000 then return tostring(math.floor(n)) end
+    local suffixes = {
+        "K", "M", "B", "T", "Qa", "Qi", "Sx", "Sp", "Oc", "N",
+        "Dc", "Ud", "Dd", "Td", "Qad", "Qid", "Sxd", "Spd", "Ocd", "Nod",
+        "Vg", "Uvg", "Dvg", "Tvg", "Qavg", "Qivg"
+    }
+    local tier = math.floor(math.log10(n) / 3)
+    local suffix = suffixes[tier]
+    if not suffix then return string.format("%.3e", n) end
+    local scaled = n / (1000 ^ tier)
+    local rounded = math.floor(scaled * 100 + 0.5) / 100
+    local shown = tostring(rounded):gsub("%.?0+$", "")
+    return shown .. suffix
+end
+
+local function eggOptionsWithCosts(definitions)
+    local entries = {}
+    if type(definitions) ~= "table" then return {}, {} end
+    for name, definition in pairs(definitions) do
+        local cost = type(definition) == "table" and tonumber(definition.cost) or nil
+        entries[#entries + 1] = { name = tostring(name), cost = cost }
+    end
+    table.sort(entries, function(a, b)
+        if a.cost and b.cost and a.cost ~= b.cost then return a.cost < b.cost end
+        if a.cost ~= b.cost then return a.cost ~= nil end
+        return a.name < b.name
+    end)
+    local labels, lookup = {}, {}
+    for _, entry in ipairs(entries) do
+        local costText = entry.cost and formatEggCost(entry.cost) or "Unknown cost"
+        local label = entry.name .. "  —  " .. costText
+        labels[#labels + 1] = label
+        lookup[label] = entry.name
+    end
+    return labels, lookup
+end
+
 local function valueSummary(value)
     local kind = typeof(value)
     if type(value) == "table" then
@@ -234,7 +274,7 @@ local function buildEggs(ctx, page)
     local currentController, controllerError = controller("EggController")
     local eggs, eggError = eggList()
     local selectedEgg = nil
-    local eggOptions = eggs and sortedKeys(eggs) or {}
+    local eggOptions, eggOptionLookup = eggOptionsWithCosts(eggs)
 
     local function showSelected(name, definitions)
         local definition = definitions and definitions[name]
@@ -244,7 +284,7 @@ local function buildEggs(ctx, page)
             selectedCost.Text, selectedMap.Text, selectedPets.Text = "—", "—", "—"
             return
         end
-        selectedCost.Text = tostring(definition.cost or "Unknown")
+        selectedCost.Text = formatEggCost(definition.cost or "Unknown")
         selectedMap.Text = tostring(definition.requiredMap or "Unknown")
         local petCount = 0
         if type(definition.pets) == "table" then
@@ -288,19 +328,20 @@ local function buildEggs(ctx, page)
     -- Always render the selector row. If the game data is unavailable,
     -- expose the reason instead of silently hiding the control.
     local selectorOptions = #eggOptions > 0 and eggOptions or { "Egg data unavailable" }
-    ui.dropdown(left, "Select egg", selectorOptions, function(choice)
+    ui.dropdown(left, "Select egg (lowest → highest cost)", selectorOptions, function(choice)
         if choice == "Egg data unavailable" then
             ctx.notify("Egg Automation", short(eggError or "Egg definitions are empty"), "Warning")
             return
         end
-        showSelected(choice, eggs)
+        local eggName = eggOptionLookup[choice]
+        if eggName then showSelected(eggName, eggs) end
     end)
     ui.action(left, "Inspect egg APIs", "Inspect", function()
         local E, why = controller("EggController")
         local fresh, eggWhy = eggList()
         if not E then ctx.notify("Egg Automation", short(why), "Error") return end
         eggs = fresh or eggs
-        eggOptions = eggs and sortedKeys(eggs) or {}
+        eggOptions, eggOptionLookup = eggOptionsWithCosts(eggs)
         renderEggs(E, eggs)
         if not fresh then addStatus(ui, right, "Egg definitions error", short(eggWhy), "alert-circle") end
         ctx.notify("Egg Automation", "Read-only egg API scan complete", "Success")
