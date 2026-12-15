@@ -204,7 +204,7 @@ local function makeTab(ctx, page, name, iconName)
         else
             ctx.notify("Diagnostics", "Clipboard copy failed: " .. short(err), "Error")
         end
-    end, { icon = "clipboard-copy", desc = "Copies this tab's visible diagnostics. No player identifiers or secrets.", width = 76 })
+    end, { icon = "copy", desc = "Copies this tab's visible diagnostics. No player identifiers or secrets.", width = 76 })
     return left, right
 end
 
@@ -521,13 +521,13 @@ local function buildEggs(ctx, page)
         addStatus(ui, right, "autoHatch internals", functionConstantSummary(E, "autoHatch"), "code")
         copyDiagnosticsNow(ctx, right, "Eggs")
         ctx.notify("Egg Automation", "Read-only egg API scan complete", "Success")
-    end, { icon = "scan-search", desc = "Refreshes egg definitions and safe controller state; does not hatch or spend currency.", width = 76 })
+    end, { icon = "scan", desc = "Refreshes egg definitions and safe controller state; does not hatch or spend currency.", width = 76 })
     ui.info(left, "Safety", "Selector is informational in this build. No hatch, purchase, or automatic spending is triggered.", "shield")
 end
 
 local function buildIndex(ctx, page)
     local ui = ctx.ui
-    local left, right = makeTab(ctx, page, "Index Assistant", "book-open")
+    local left, right = makeTab(ctx, page, "Index Assistant", "book_open")
     local playerStatus = ui.info(left, "Player data", "Checking...", "database")
 
     local function renderIndex(fresh)
@@ -563,7 +563,7 @@ local function buildIndex(ctx, page)
                 end
             end
         end
-        addStatus(ui, right, "Index-related fields", table.concat(matched, ", "), "book-open")
+        addStatus(ui, right, "Index-related fields", table.concat(matched, ", "), "book_open")
         addStatus(ui, right, "Index controller APIs", scanControllerMethods({ "index", "pet", "collection", "reward" }), "code")
     end
 
@@ -584,7 +584,7 @@ local function buildIndex(ctx, page)
         addStatus(ui, right, "PetController requestPets", functionConstantSummary(petController, "requestPets"), "code")
         copyDiagnosticsNow(ctx, right, "Index")
         ctx.notify("Index Assistant", "Read-only Index schema scan complete", "Success")
-    end, { icon = "scan-search", desc = "Samples Index and claimed-reward shapes and lists matching controller APIs.", width = 76 })
+    end, { icon = "scan", desc = "Samples Index and claimed-reward shapes and lists matching controller APIs.", width = 76 })
     ui.info(left, "Safety", "Read-only scan. No pets are equipped, deleted, traded, or rewards claimed.", "shield")
 end
 
@@ -646,7 +646,7 @@ end
 
 local function buildProgression(ctx, page)
     local ui = ctx.ui
-    local left, right = makeTab(ctx, page, "Progression Assistant", "trending-up")
+    local left, right = makeTab(ctx, page, "Progression Assistant", "trending_up")
     local important = {
         "rebirths", "selectedAutoRebirth", "isAutoRebirthing", "currentFishingWorld",
         "angelQuestTier", "minerQuestTier", "questMachineXp", "season10Rebirths",
@@ -670,11 +670,11 @@ local function buildProgression(ctx, page)
                 shown += 1
             end
         end
-        addStatus(ui, right, "Key progress values", tostring(shown) .. " summarized", "trending-up")
+        addStatus(ui, right, "Key progress values", tostring(shown) .. " summarized", "trending_up")
         addStatus(ui, right, "Quest / rebirth controller APIs",
             scanControllerMethods({ "quest", "rebirth", "upgrade", "angel", "miner", "progress" }), "code")
         addStatus(ui, right, "Progression methods across all controllers",
-            scanProgressionMethodsAcrossControllers(), "scan-search")
+            scanProgressionMethodsAcrossControllers(), "scan")
         addStatus(ui, right, "Progression remotes and modules",
             scanProgressionNetworkObjects(), "network")
     end
@@ -689,7 +689,7 @@ local function buildProgression(ctx, page)
         renderProgress(data)
         copyDiagnosticsNow(ctx, right, "Progression")
         ctx.notify("Progression", "Read-only API and network scan complete. No remotes invoked.", "Success")
-    end, { icon = "scan-search", desc = "Refreshes progress fields, controller methods, RemoteEvents, RemoteFunctions and ModuleScripts. Read-only; never invokes remotes.", width = 76 })
+    end, { icon = "scan", desc = "Refreshes progress fields, controller methods, RemoteEvents, RemoteFunctions and ModuleScripts. Read-only; never invokes remotes.", width = 76 })
     ui.info(left, "Safety", "Read-only scan. No rebirth, upgrade, quest completion, or reward claim is triggered.", "shield")
 end
 
@@ -731,7 +731,7 @@ end
 
 local function buildEvents(ctx, page)
     local ui = ctx.ui
-    local left, right = makeTab(ctx, page, "Event Manager", "calendar-days")
+    local left, right = makeTab(ctx, page, "Event Manager", "calendar_days")
     ui.action(left, "Check event data", "Scan", function()
         local vars, why = shared("Variables")
         if type(vars) ~= "table" then
@@ -880,7 +880,7 @@ local function buildMarket(ctx, page)
         renderMarket(snapshot)
         copyDiagnosticsNow(ctx, right, "Market")
         ctx.notify("Market", "Market and inventory refreshed; report copied if clipboard is available.", "Success")
-    end, { icon = "refresh-cw", desc = "Rechecks inventory, market prices, and protected materials.", width = 76 })
+    end, { icon = "refresh_cw", desc = "Rechecks inventory, market prices, and protected materials.", width = 76 })
 
     ui.action(left, "Sell selected item", "Sell", function()
         if selectedIndex == nil then ctx.notify("Market", "Select a market item first", "Warning") return end
@@ -1006,13 +1006,14 @@ local RCUIconData = {
 local definition = {
     Id = "rebirth-champions-ultimate",
     Name = "Rebirth Champions: Ultimate",
-    Version = "0.2.1-test",
+    Version = "0.2.2-test",
     Api = 1,
     Tier = "premium",
     PlaceIds = { PLACE_ID },
     Icon = "egg",
     Defaults = { },
     IconData = RCUIconData,
+    Icons = { "activity", "book_open", "calendar_days", "castle", "coins", "copy", "database", "egg", "hand", "list", "map", "package", "paw-print", "pickaxe", "refresh_cw", "scan", "shield", "store", "trending_up" },
     Tabs = {
         { Name = "RCU Eggs", Icon = "egg", Build = buildEggs },
         { Name = "RCU Index", Icon = "book_open", Build = buildIndex },
