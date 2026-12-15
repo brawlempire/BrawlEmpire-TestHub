@@ -592,7 +592,7 @@ end
 -- 6. GUI ROOT
 local old = playerGui:FindFirstChild("BrawlEmpire")
 if old then old:Destroy() end
-local gui = new("ScreenGui", { Name = "BrawlEmpire", ResetOnSpawn = false, ZIndexBehavior = Enum.ZIndexBehavior.Sibling, DisplayOrder = 50, AutoLocalize = false }, playerGui)
+local gui = new("ScreenGui", { Name = "BrawlEmpire", ResetOnSpawn = false, IgnoreGuiInset = true, ZIndexBehavior = Enum.ZIndexBehavior.Sibling, DisplayOrder = 50, AutoLocalize = false }, playerGui)
 local connections = {}
 local function connect(signal, fn) table.insert(connections, signal:Connect(fn)) end
 
@@ -670,6 +670,20 @@ list(actions, 4, true)
 local tabBar = scroller(main, UDim2.new(), UDim2.new(), true)
 list(tabBar, 4, true)
 tabBar.ZIndex = 4
+-- Indicador discreto cuando quedan pestañas ocultas hacia la derecha (especialmente en móvil).
+local tabMore = label(main, "›", 22, UDim2.fromOffset(18, 28), UDim2.new(1, -26, 0, 52), C.Muted, true)
+tabMore.Font = Enum.Font.GothamBold
+tabMore.TextXAlignment, tabMore.TextYAlignment = Enum.TextXAlignment.Center, Enum.TextYAlignment.Center
+tabMore.BackgroundColor3, tabMore.BackgroundTransparency = C.Panel, 0.18
+tabMore.ZIndex, tabMore.Active, tabMore.Visible = 7, false, false
+round(tabMore, 7)
+local function updateTabMore()
+	local overflow = tabBar.AbsoluteCanvasSize.X - tabBar.AbsoluteSize.X
+	tabMore.Visible = overflow > 2 and tabBar.CanvasPosition.X < overflow - 2
+end
+tabBar:GetPropertyChangedSignal("AbsoluteCanvasSize"):Connect(updateTabMore)
+tabBar:GetPropertyChangedSignal("AbsoluteSize"):Connect(updateTabMore)
+tabBar:GetPropertyChangedSignal("CanvasPosition"):Connect(updateTabMore)
 local searchBox = new("TextBox", { Visible = false, PlaceholderText = Loc.T("ui.search"), Text = "", ClearTextOnFocus = false,
 	BackgroundColor3 = C.Second, TextColor3 = C.Text, PlaceholderColor3 = C.Muted, TextSize = 12, FontFace = F.Medium, ZIndex = 5 }, main)
 round(searchBox) line(searchBox, C.Accent)
@@ -1160,6 +1174,8 @@ local function relayout()
 	main.Position = UDim2.fromScale(0.5, 0.5)
 	tabBar.Position = UDim2.fromOffset(8, 50)
 	tabBar.Size = UDim2.fromOffset(w - 16, 32)
+	tabMore.Position = UDim2.new(1, -26, 0, 52)
+	task.defer(updateTabMore)
 	searchBox.Size = UDim2.fromOffset(math.min(220, w - 16), 30)
 	searchBox.Position = UDim2.fromOffset(w - math.min(220, w - 16) - 8, top - 4)
 	body.Position = UDim2.fromOffset(8, top)
@@ -1661,9 +1677,10 @@ do
 			if selectorFromHome then closeModal() return end
 			local overlay = modal
 			if not overlay or overlay:FindFirstChild("CloseConfirm") then return end
-			local confirm = box(overlay, UDim2.fromOffset(250, 142), UDim2.fromScale(0.5, 0.5), C.Panel, { Name = "CloseConfirm", AnchorPoint = Vector2.new(0.5, 0.5), ZIndex = 40, Active = true })
+			local confirm = box(overlay, UDim2.fromOffset(270, 142), UDim2.fromScale(0.5, 0.5), C.Panel, { Name = "CloseConfirm", AnchorPoint = Vector2.new(0.5, 0.5), ZIndex = 40, Active = true })
 			round(confirm, 12) line(confirm, C.Accent)
-			label(confirm, T("sel.close.title"), 13, UDim2.new(1, -24, 0, 25), UDim2.fromOffset(12, 14), C.Text, true)
+			local confirmTitle = label(confirm, T("sel.close.title"), 13, UDim2.new(1, -24, 0, 30), UDim2.fromOffset(12, 11), C.Text, true)
+			confirmTitle.TextWrapped, confirmTitle.TextTruncate = true, Enum.TextTruncate.None
 			label(confirm, T("sel.close.body"), 10, UDim2.new(1, -24, 0, 34), UDim2.fromOffset(12, 45), C.Muted)
 			button(confirm, T("sel.close.cancel"), UDim2.fromOffset(104, 30), UDim2.new(0, 12, 1, -42), function() confirm:Destroy() end, C.Second)
 			button(confirm, T("sel.close.confirm"), UDim2.fromOffset(104, 30), UDim2.new(1, -116, 1, -42), destroy, C.Accent)
