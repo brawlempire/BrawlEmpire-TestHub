@@ -101,6 +101,10 @@ local function eggOptionsWithCosts(definitions)
         entries[#entries + 1] = { name = tostring(name), cost = cost }
     end
     table.sort(entries, function(a, b)
+        local aHoliday = a.name:lower():find("christmas", 1, true) and a.name:find("2026", 1, true)
+        local bHoliday = b.name:lower():find("christmas", 1, true) and b.name:find("2026", 1, true)
+        -- Keep the active Christmas 2026 event egg as the only final entry.
+        if aHoliday ~= bHoliday then return not aHoliday end
         if a.cost and b.cost and a.cost ~= b.cost then return a.cost < b.cost end
         if a.cost ~= b.cost then return a.cost ~= nil end
         return a.name < b.name
@@ -267,7 +271,6 @@ local function buildEggs(ctx, page)
     local status = ui.info(left, "Current egg", "Checking...", "egg")
     local hatchState = ui.info(left, "Auto hatch", "Unknown", "activity")
     local selectedName = ui.info(left, "Selected egg", "Choose an egg", "list")
-    local selectedCost = ui.info(left, "Egg cost", "—", "coins")
     local selectedMap = ui.info(left, "Required map", "—", "map")
     local selectedPets = ui.info(left, "Pets in egg", "—", "paw-print")
     local listStatus = ui.info(right, "Egg definitions", "Checking...", "list")
@@ -281,10 +284,9 @@ local function buildEggs(ctx, page)
         selectedEgg = name
         selectedName.Text = name or "Choose an egg"
         if type(definition) ~= "table" then
-            selectedCost.Text, selectedMap.Text, selectedPets.Text = "—", "—", "—"
+            selectedMap.Text, selectedPets.Text = "—", "—"
             return
         end
-        selectedCost.Text = formatEggCost(definition.cost or "Unknown")
         selectedMap.Text = tostring(definition.requiredMap or "Unknown")
         local petCount = 0
         if type(definition.pets) == "table" then
@@ -757,7 +759,7 @@ local RCUIconData = {
 local definition = {
     Id = "rebirth-champions-ultimate",
     Name = "Rebirth Champions: Ultimate",
-    Version = "0.1.3-test",
+    Version = "0.1.4-test",
     Api = 1,
     Tier = "premium",
     PlaceIds = { PLACE_ID },
