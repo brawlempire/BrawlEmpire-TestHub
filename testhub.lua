@@ -1615,6 +1615,7 @@ do
 	local summary, summaryStatus, modalList, modalInfo
 	local renderModal
 	local selectorOpen = false
+	local selectedId, selectedCard, selectedThumb, loadButton, loadBusy = nil, nil, nil, nil, false
 	local presence = { sessionId = HttpService:GenerateGUID(false), counts = {}, games = {}, loaded = false, heartbeatBusy = false, countsBusy = false, heartbeatOk = false, countsOk = false }
 	function presence.send(path, body)
 		local send = request or http_request or (syn and syn.request)
@@ -1834,7 +1835,7 @@ do
 				Size = UDim2.new(1, -128, 1, 0), Position = UDim2.new(), ZIndex = card.ZIndex + 1 }, card)
 			selectHit.Activated:Connect(function()
 				if loadBusy then return end
-				selectedId = it.Id
+				selectedId, selectedCard, selectedThumb = it.Id, card, thumb
 				M.selected = it.Id
 				renderModal()
 			end)			card.BackgroundTransparency = 0.34
@@ -1846,9 +1847,9 @@ do
 		selectorFromHome = fromHome == true
 		-- Altura ajustada al número de módulos: compacta con pocos juegos y scroll al superar el máximo.
 		local count = #M.info()
-		local rowHeight, rowGap = 88, 9
+		local rowHeight, rowGap = 72, 8
 		local contentHeight = count > 0 and (count * rowHeight + (count - 1) * rowGap) or 42
-		local desiredHeight = 84 + contentHeight + 12
+		local desiredHeight = 132 + contentHeight + 10
 		local panel = openModal(T("sel.title"), 560, desiredHeight, "games", function()
 			if selectorFromHome then closeModal() return end
 			local overlay = modal
@@ -1911,8 +1912,22 @@ do
 		end)
 		-- Sin tarjeta de experiencia/IDs de depuración: la lista de módulos es el contenido principal.
 		modalInfo = nil
-		modalList = scroller(panel, UDim2.new(1, -24, 1, -82), UDim2.fromOffset(12, 66))
+		modalList = scroller(panel, UDim2.new(1, -24, 1, -126), UDim2.fromOffset(12, 66))
 		list(modalList, rowGap)
+		loadButton = button(panel, "LOAD", UDim2.fromOffset(148, 34), UDim2.new(0.5, -74, 1, -43), function()
+			if loadBusy or not selectedCard or not selectedThumb then return end
+			local id, card, thumb = selectedId, selectedCard, selectedThumb
+			if not id then return end
+			runCardTransition(card, thumb, nil, function()
+				local state = M.compat(id)
+				if state == "active" then return true end
+				if state == "error" then return M.load(id) end
+				local ok = M.select(id)
+				return ok and M.compat(id) == "active"
+			end)
+		end, C.Accent)
+		loadButton.TextSize = 11
+		line(loadButton, C.Accent).Transparency = 0.3
 		renderModal()
 		for _, object in ipairs(panel:GetDescendants()) do
 			if object:IsA("GuiObject") and object ~= selectorArt and object ~= selectorShade then object.ZIndex = object.ZIndex + 3 end
