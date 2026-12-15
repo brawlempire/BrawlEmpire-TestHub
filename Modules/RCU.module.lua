@@ -1004,8 +1004,9 @@ local function buildEggs(ctx, page)
         travelRun += 1
         local character = player.Character
         local humanoid = character and character:FindFirstChildOfClass("Humanoid")
-        if humanoid then
-            pcall(function() humanoid:MoveTo(humanoid.RootPart.Position) end)
+        local rootPart = character and character:FindFirstChild("HumanoidRootPart")
+        if humanoid and rootPart then
+            pcall(function() humanoid:MoveTo(rootPart.Position) end)
         end
         travelStatus.Text = "Travel stopped"
         ctx.notify("Egg Automation", "Egg travel stopped.", "Info")
@@ -1751,7 +1752,7 @@ local RCUIconData = {
 local definition = {
     Id = "rebirth-champions-ultimate",
     Name = "Rebirth Champions: Ultimate",
-    Version = "0.2.18-test",
+    Version = "0.2.19-test",
     Api = 1,
     Tier = "premium",
     PlaceIds = { PLACE_ID },
