@@ -191,6 +191,37 @@ local function addStatus(ui, parent, title, value, iconName)
     ui.info(parent, title, value or "Unavailable", iconName)
 end
 
+local function copyDiagnosticsNow(ctx, parent, tabName)
+    local lines = {
+        "BRAWL EMPIRE | RCU diagnostics",
+        "Module: Rebirth Champions: Ultimate",
+        "Version: 0.1.6-test",
+        "PlaceId: " .. tostring(game.PlaceId),
+        "UniverseId: " .. tostring(game.GameId),
+        "Timestamp UTC: " .. os.date("!%Y-%m-%dT%H:%M:%SZ"),
+        "Tab: " .. tostring(tabName),
+        "--- Diagnostic values ---",
+    }
+    for _, object in ipairs(parent:GetDescendants()) do
+        if object:IsA("TextLabel") and object.Text ~= "" and object.Text ~= "Copy" then
+            lines[#lines + 1] = object.Text
+        end
+    end
+    local clipboard = (type(setclipboard) == "function" and setclipboard)
+        or (type(toclipboard) == "function" and toclipboard)
+    if not clipboard then
+        ctx.notify("Diagnostics", "Clipboard unsupported. Use the tab's Copy diagnostics button.", "Warning")
+        return false
+    end
+    local ok, err = pcall(clipboard, table.concat(lines, "\n"))
+    if ok then
+        ctx.notify("Diagnostics", tabName .. " report copied to clipboard. Paste it here.", "Success")
+        return true
+    end
+    ctx.notify("Diagnostics", "Clipboard copy failed: " .. short(err), "Error")
+    return false
+end
+
 
 local function keyPreview(value, limit)
     if type(value) ~= "table" then return valueSummary(value) end
@@ -411,6 +442,7 @@ local function buildEggs(ctx, page)
         addStatus(ui, right, "openEgg internals", functionConstantSummary(E, "openEgg"), "code")
         addStatus(ui, right, "teleportToEgg internals", functionConstantSummary(E, "teleportToEgg"), "code")
         addStatus(ui, right, "autoHatch internals", functionConstantSummary(E, "autoHatch"), "code")
+        copyDiagnosticsNow(ctx, right, "Eggs")
         ctx.notify("Egg Automation", "Read-only egg API scan complete", "Success")
     end, { icon = "scan-search", desc = "Refreshes egg definitions and safe controller state; does not hatch or spend currency.", width = 76 })
     ui.info(left, "Safety", "Selector is informational in this build. No hatch, purchase, or automatic spending is triggered.", "shield")
@@ -471,6 +503,7 @@ local function buildIndex(ctx, page)
         addStatus(ui, right, "Egg-to-Index mapping", indexEggMappingSummary(fresh, definitions), "search")
         local petController = controller("PetController")
         addStatus(ui, right, "PetController requestPets", functionConstantSummary(petController, "requestPets"), "code")
+        copyDiagnosticsNow(ctx, right, "Index")
         ctx.notify("Index Assistant", "Read-only Index schema scan complete", "Success")
     end, { icon = "scan-search", desc = "Samples Index and claimed-reward shapes and lists matching controller APIs.", width = 76 })
     ui.info(left, "Safety", "Read-only scan. No pets are equipped, deleted, traded, or rewards claimed.", "shield")
@@ -828,7 +861,7 @@ local RCUIconData = {
 local definition = {
     Id = "rebirth-champions-ultimate",
     Name = "Rebirth Champions: Ultimate",
-    Version = "0.1.5-test",
+    Version = "0.1.6-test",
     Api = 1,
     Tier = "premium",
     PlaceIds = { PLACE_ID },
