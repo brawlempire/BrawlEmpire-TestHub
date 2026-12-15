@@ -386,6 +386,35 @@ local function readFunctionUpvalue(fn, index)
     return "upvalue#" .. tostring(index), first
 end
 
+local function functionUpvalueTableDetails(object, name, limit)
+    local fn = type(object) == "table" and object[name]
+    if type(fn) ~= "function" or not debug or type(debug.getupvalue) ~= "function" then
+        return name .. " upvalue table details: unavailable"
+    end
+    local out = {}
+    for i = 1, 20 do
+        local upName, value = readFunctionUpvalue(fn, i)
+        if upName == nil then break end
+        if type(value) == "table" then
+            local entries = {}
+            for key, item in pairs(value) do
+                local keyText = tostring(key):gsub("[\\r\\n\\t]", " ")
+                local itemText = valueSummary(item):gsub("[\\r\\n\\t]", " ")
+                if #keyText > 70 then keyText = keyText:sub(1,67) .. "..." end
+                if #itemText > 100 then itemText = itemText:sub(1,97) .. "..." end
+                entries[#entries+1] = keyText .. "=" .. itemText
+            end
+            table.sort(entries)
+            local maxItems = limit or 12
+            local shown = {}
+            for j = 1, math.min(#entries, maxItems) do shown[#shown+1] = entries[j] end
+            out[#out+1] = tostring(upName) .. " entries(" .. tostring(#entries) .. "): "
+                .. (#shown > 0 and table.concat(shown, " || ") or "empty")
+        end
+    end
+    return name .. " upvalue tables: " .. (#out > 0 and table.concat(out, " | ") or "none")
+end
+
 local function functionUpvalueSummary(object, name)
     local fn = type(object) == "table" and object[name]
     if type(fn) ~= "function" then return name .. ": unavailable" end
@@ -581,6 +610,9 @@ local function travelApiDiscoverySummary()
                     rows[#rows+1] = "MapController " .. functionConstantSummary(object, methodName)
                     rows[#rows+1] = "MapController " .. functionUpvalueSummary(object, methodName)
                     rows[#rows+1] = "MapController " .. functionSourceSummary(object, methodName)
+                    if methodName == "setCurrentMap" or methodName == "getCurrentMap" or methodName == "hasVisitedMap" then
+                        rows[#rows+1] = "MapController " .. functionUpvalueTableDetails(object, methodName, 16)
+                    end
                 end
             end
         elseif moduleScript.Name == "EggController" and type(object.teleportToEgg) == "function" then
@@ -620,7 +652,7 @@ local function travelApiDiscoverySummary()
                     for entryKey in pairs(value) do entryKeys[#entryKeys+1] = tostring(entryKey) end
                     table.sort(entryKeys)
                 end
-                samples[#samples+1] = tostring(key) .. "{" .. table.concat(entryKeys, ",") .. "}"
+                samples[#samples+1] = tostring(key) .. "=" .. valueSummary(value) .. "{" .. table.concat(entryKeys, ",") .. "}"
                 if #samples >= 8 then break end
             end
             rows[#rows+1] = "maps schema sample (max 8): " .. table.concat(samples, " || ")
