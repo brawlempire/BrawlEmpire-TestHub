@@ -714,8 +714,12 @@ end
 local function openModal(title, width, height, ic)
 	closeModal()
 	local s = gui.AbsoluteSize
-	width, height = math.min(width, s.X - 20), math.min(height, s.Y - 20)
-	modal = new("TextButton", { Text = "", AutoButtonColor = false, Size = UDim2.fromScale(1, 1), BackgroundColor3 = Color3.new(), BackgroundTransparency = 1, ZIndex = 10 }, gui)
+	-- El selector ocupa como máximo el 84% del ancho y el 72% del alto: deja visible el juego y sus controles.
+	width = math.max(260, math.min(width, s.X - 24, math.floor(s.X * 0.84)))
+	height = math.max(190, math.min(height, s.Y - 24, math.floor(s.Y * 0.72)))
+	-- El fondo exterior es un Frame pasivo: no debe capturar TouchTap/TouchPan ni bloquear TouchGui.
+	modal = new("Frame", { Size = UDim2.fromScale(1, 1), BackgroundColor3 = Color3.new(), BackgroundTransparency = 1,
+		BorderSizePixel = 0, Active = false, Selectable = false, ZIndex = 10 }, gui)
 	local panel = box(modal, UDim2.fromOffset(width, 0), UDim2.fromScale(0.5, 0.5), C.Panel, { Name = "Panel", AnchorPoint = Vector2.new(0.5, 0.5), ClipsDescendants = true, Active = true })
 	round(panel, 12) line(panel, C.Accent)
 	if ic then icon(panel, ic, 16, UDim2.fromOffset(14, 12), C.Accent) end
@@ -1557,6 +1561,12 @@ do
 		if not modalList or not modalList.Parent then return end
 		clear(modalList)
 		local items = M.info()
+		local priority = { active = 1, compatible = 2, error = 3, locked = 4, incompatible = 5 }
+		table.sort(items, function(a, b)
+			local pa, pb = priority[a.Compat] or 9, priority[b.Compat] or 9
+			if pa == pb then return tostring(a.Name) < tostring(b.Name) end
+			return pa < pb
+		end)
 		if #items == 0 then
 			local empty = label(modalList, T("sel.empty") .. " — " .. T("sel.empty.hint"), 11, UDim2.new(1, -12, 0, 42), UDim2.fromOffset(6, 8), C.Muted)
 			empty.TextWrapped = true
@@ -1571,7 +1581,7 @@ do
 			icon(card, it.Icon, 30, UDim2.fromOffset(12, 17), C.Accent)
 			local title = label(card, it.Name, 12, UDim2.new(1, -190, 0, 20), UDim2.fromOffset(52, 9), C.Text, true)
 			title.TextTruncate = Enum.TextTruncate.AtEnd
-			local sub = label(card, "v" .. it.Version .. "  ·  GameId " .. ids(it.GameIds) .. "  ·  " .. T("tier." .. it.Tier), 9,
+			local sub = label(card, "v" .. tostring(it.Version) .. "  ·  " .. T("tier." .. it.Tier), 9,
 				UDim2.new(1, -190, 0, 16), UDim2.fromOffset(52, 33), C.Muted)
 			sub.TextTruncate = Enum.TextTruncate.AtEnd
 			local status = label(card, T("status." .. it.Compat), 9, UDim2.fromOffset(112, 16), UDim2.new(1, -124, 0, 7), stColor, true)
@@ -1607,18 +1617,11 @@ do
 		end
 	end
 	local function openSelector()
-		local panel = openModal(T("sel.title"), 620, 360, "games")
+		local panel, _, panelHeight = openModal(T("sel.title"), 560, 320, "games")
 		selectorOpen = true
-		local experience = Core.Experience
-		local top = box(panel, UDim2.new(1, -24, 0, 42), UDim2.fromOffset(12, 42), C.Card, { BackgroundTransparency = 0.28 })
-		round(top, 8)
-		icon(top, "globe", 16, UDim2.fromOffset(10, 13), C.Accent)
-		local expName = label(top, experience.Name or T("exp.unknown"), 11, UDim2.new(1, -42, 0, 18), UDim2.fromOffset(34, 5), C.Text, true)
-		expName.TextTruncate = Enum.TextTruncate.AtEnd
-		label(top, "GameId " .. tostring(experience.GameId) .. "  ·  PlaceId " .. tostring(experience.PlaceId), 9,
-			UDim2.new(1, -42, 0, 14), UDim2.fromOffset(34, 23), C.Muted)
-		modalInfo = top
-		modalList = scroller(panel, UDim2.new(1, -24, 1, -96), UDim2.fromOffset(12, 90))
+		-- Sin tarjeta de experiencia/IDs de depuración: la lista de módulos es el contenido principal.
+		modalInfo = nil
+		modalList = scroller(panel, UDim2.new(1, -24, 1, -64), UDim2.fromOffset(12, 52))
 		list(modalList, 7)
 		renderModal()
 		local overlay = modal
