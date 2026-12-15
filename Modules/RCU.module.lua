@@ -587,6 +587,7 @@ local function buildDungeon(ctx, page)
             if service(name) then found[#found + 1] = name .. " service" end
         end
         addStatus(ui, right, "Detected interfaces", #found > 0 and table.concat(found, ", ") or "No known dungeon interface", "search")
+        copyDiagnosticsNow(ctx, right, "Dungeons")
         ctx.notify("Dungeon Assistant", "Interface scan complete", "Success")
     end, { icon = "scan", desc = "Read-only interface discovery; no dungeon actions are sent.", width = 76 })
     addStatus(ui, left, "Status", "Waiting for verified dungeon activities, cooldowns, and rewards.", "info")
@@ -611,6 +612,7 @@ local function buildEvents(ctx, page)
         end
         table.sort(matches)
         addStatus(ui, right, "Event-related variables", #matches > 0 and table.concat(matches, " | ") or "No event variables found", "list")
+        copyDiagnosticsNow(ctx, right, "Events")
         ctx.notify("Events", "Read-only event scan complete", "Success")
     end, { icon = "scan", desc = "Reads game variables only; does not claim or spend event rewards.", width = 76 })
     addStatus(ui, left, "Status", "Event eggs and rewards will be enabled after live event schema verification.", "info")
@@ -866,7 +868,7 @@ local RCUIconData = {
 local definition = {
     Id = "rebirth-champions-ultimate",
     Name = "Rebirth Champions: Ultimate",
-    Version = "0.1.7-test",
+    Version = "0.1.8-test",
     Api = 1,
     Tier = "premium",
     PlaceIds = { PLACE_ID },
