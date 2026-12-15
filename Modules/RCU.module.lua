@@ -147,6 +147,77 @@ local function addStatus(ui, parent, title, value, iconName)
     ui.info(parent, title, value or "Unavailable", iconName)
 end
 
+
+local function keyPreview(value, limit)
+    if type(value) ~= "table" then return valueSummary(value) end
+    local keys = sortedKeys(value)
+    local out = {}
+    for i = 1, math.min(#keys, limit or 10) do
+        local key = keys[i]
+        local entry = value[key]
+        if type(entry) == "table" then
+            local fields = sortedKeys(entry)
+            out[#out + 1] = key .. "={" .. table.concat(fields, ",", 1, math.min(#fields, 8)) .. "}"
+        else
+            out[#out + 1] = key .. "=" .. valueSummary(entry)
+        end
+    end
+    return #keys .. " entries; " .. (#out > 0 and table.concat(out, " | ") or "empty")
+end
+
+local function methodReport(object, limit)
+    local found = {}
+    if type(object) ~= "table" then return "Unavailable" end
+    for _, name in ipairs(methodNames(object)) do
+        local fn = object[name]
+        local detail = name
+        if debug and type(debug.info) == "function" then
+            local ok, count, variadic = pcall(debug.info, fn, "a")
+            if ok and type(count) == "number" then
+                detail = detail .. "(args=" .. tostring(count) .. (variadic and ",vararg" or "") .. ")"
+            end
+        end
+        found[#found + 1] = detail
+    end
+    table.sort(found)
+    local shown = {}
+    for i = 1, math.min(#found, limit or 18) do shown[#shown + 1] = found[i] end
+    return #found .. " methods: " .. (#shown > 0 and table.concat(shown, ", ") or "none")
+end
+
+local function scanControllerMethods(patterns)
+    local folder
+    local ok = pcall(function()
+        folder = player.PlayerScripts.Client.Controllers
+    end)
+    if not ok or not folder then return "Controller folder unavailable" end
+    local out = {}
+    for _, child in ipairs(folder:GetChildren()) do
+        local name = child.Name
+        local low = name:lower()
+        local matched = false
+        for _, pattern in ipairs(patterns) do
+            if low:find(pattern, 1, true) then matched = true break end
+        end
+        if matched then
+            local object, why = controller(name)
+            out[#out + 1] = name .. ": " .. (object and methodReport(object, 14) or short(why))
+        end
+    end
+    table.sort(out)
+    return #out > 0 and table.concat(out, " || ") or "No matching controllers found"
+end
+
+local function safeGetterSummary(object, name)
+    if type(object) ~= "table" or type(object[name]) ~= "function" then
+        return name .. ": unavailable"
+    end
+    local ok, value = pcall(function() return object[name](object) end)
+    if not ok then return name .. ": call failed (" .. short(value) .. ")" end
+    return name .. ": " .. keyPreview(value, 8)
+end
+
+
 local function buildEggs(ctx, page)
     local ui = ctx.ui
     local left, right = makeTab(ctx, page, "Egg Automation", "egg")
@@ -156,112 +227,90 @@ local function buildEggs(ctx, page)
     local currentController, controllerError = controller("EggController")
     local eggs, eggError = eggList()
 
-    if currentController then
-        local ok, value = pcall(function() return currentController:getCurrentEgg() end)
-        status.Text = ok and (value ~= "" and tostring(value) or "Not near an egg") or "Read failed"
-        local ok2, active = pcall(function() return currentController:isAutoHatching() end)
-        hatchState.Text = ok2 and (active and "Active" or "Inactive") or "Read failed"
-    else
-        status.Text = "Controller unavailable"
-        hatchState.Text = short(controllerError)
-    end
-
-    if eggs then
-        local keys = sortedKeys(eggs)
-        listStatus.Text = tostring(#keys) .. " definitions found"
-        local preview = {}
-        for i = 1, math.min(#keys, 12) do preview[#preview + 1] = keys[i] end
-        addStatus(ui, right, "Egg IDs (first 12)", table.concat(preview, ", "), "list")
-        local sample = eggs[keys[1]]
-        addStatus(ui, right, "Egg definition shape", valueSummary(sample), "database")
-        if type(sample) == "table" then
-            local shape = sortedKeys(sample)
-            local shown = {}
-            for i = 1, math.min(#shape, 10) do shown[#shown + 1] = shape[i] end
-            addStatus(ui, right, "Definition properties", table.concat(shown, ", "), "list")
-        end
-    else
-        listStatus.Text = short(eggError)
-    end
-    local eggMethods = methodNames(currentController)
-    addStatus(ui, right, "EggController methods", #eggMethods > 0 and table.concat(eggMethods, ", ") or "Unavailable", "code")
-
-    ui.action(left, "Open current egg", "Open", function()
-        local E = controller("EggController")
-        if not E then ctx.notify("Egg Automation", "EggController unavailable", "Error") return end
-        local ok, current = pcall(function() return E:getCurrentEgg() end)
-        if not ok or current == "" then
-            ctx.notify("Egg Automation", "Move next to an egg first", "Warning")
-            return
-        end
-        local okState, active = pcall(function() return E:isAutoHatching() end)
-        if okState and active then
-            ctx.notify("Egg Automation", "Auto hatch is already active", "Info")
-            return
-        end
-        task.spawn(function()
-            local opened, err = pcall(function() E:openEgg(2, true) end)
-            if opened then
-                ctx.notify("Egg Automation", "Requested auto hatch for " .. tostring(current), "Success")
-            else
-                ctx.notify("Egg Automation", "Open failed: " .. tostring(err), "Error")
-            end
-        end)
-    end, { icon = "play", desc = "Uses the game's existing Auto button for the egg beside your character.", width = 76 })
-
-    ui.action(right, "Refresh egg data", "Refresh", function()
-        local fresh, why = eggList()
-        local E = controller("EggController")
-        local current = "Unavailable"
+    local function renderEggs(E, definitions)
         if E then
-            local ok, v = pcall(function() return E:getCurrentEgg() end)
-            if ok then current = v ~= "" and tostring(v) or "Not near an egg" end
+            local ok, value = pcall(function() return E:getCurrentEgg() end)
+            status.Text = ok and (value ~= "" and tostring(value) or "Not near an egg") or "Read failed"
+            local ok2, active = pcall(function() return E:isAutoHatching() end)
+            hatchState.Text = ok2 and (active and "Active" or "Inactive") or "Read failed"
+            addStatus(ui, right, "EggController API", methodReport(E, 24), "code")
+            addStatus(ui, right, "getOpenParams()", safeGetterSummary(E, "getOpenParams"), "code")
+            addStatus(ui, right, "getClosestEgg()", safeGetterSummary(E, "getClosestEgg"), "code")
+            addStatus(ui, right, "getEggModel()", safeGetterSummary(E, "getEggModel"), "code")
+            addStatus(ui, right, "canStartHatching()", safeGetterSummary(E, "canStartHatching"), "code")
+        else
+            status.Text = "Controller unavailable"
+            hatchState.Text = short(controllerError)
         end
-        status.Text = current
-        listStatus.Text = fresh and (tostring(#sortedKeys(fresh)) .. " definitions found") or short(why)
-        ctx.notify("Egg Automation", "Live data refreshed", "Success")
-    end, { icon = "refresh-cw", desc = "Re-reads game-provided egg definitions and current egg.", width = 76 })
 
-    ui.info(left, "Safety", "No automatic spending loop. The game controls hatch cost and eligibility.", "shield")
+        if definitions then
+            local keys = sortedKeys(definitions)
+            listStatus.Text = tostring(#keys) .. " definitions found"
+            local preview = {}
+            for i = 1, math.min(#keys, 12) do preview[#preview + 1] = keys[i] end
+            addStatus(ui, right, "Egg IDs (first 12)", table.concat(preview, ", "), "list")
+            local sample = definitions[keys[1]]
+            addStatus(ui, right, "Sample definition", keyPreview(sample, 10), "database")
+        else
+            listStatus.Text = short(eggError)
+        end
+    end
+
+    renderEggs(currentController, eggs)
+    ui.action(left, "Inspect egg APIs", "Inspect", function()
+        local E, why = controller("EggController")
+        local fresh, eggWhy = eggList()
+        if not E then ctx.notify("Egg Automation", short(why), "Error") return end
+        renderEggs(E, fresh)
+        if not fresh then addStatus(ui, right, "Egg definitions error", short(eggWhy), "alert-circle") end
+        ctx.notify("Egg Automation", "Read-only egg API scan complete", "Success")
+    end, { icon = "scan-search", desc = "Inspects getter outputs and method signatures; does not hatch or spend currency.", width = 76 })
+    ui.info(left, "Safety", "Diagnostic mode only. No hatch, purchase, or automatic spending is triggered.", "shield")
 end
 
 local function buildIndex(ctx, page)
     local ui = ctx.ui
     local left, right = makeTab(ctx, page, "Index Assistant", "book-open")
-    local data, why = readData()
-    local playerStatus = ui.info(left, "Player data", data and "Connected" or short(why), "database")
-    local important = {
-        "index", "archivedPets", "equippedPets", "equippedPetTeams",
-        "visualPetsEquipped", "mineEquippedPets", "christmas2026PetsEquipped",
-        "fishingPetsEquipped", "christmaxIndex", "claimedIndexRewards",
-    }
+    local playerStatus = ui.info(left, "Player data", "Checking...", "database")
+
     local function renderIndex(fresh)
         if not fresh then return end
-        local matched, total = {}, 0
-        for _, key in ipairs(sortedKeys(fresh)) do
+        playerStatus.Text = "Connected"
+        local fields = sortedKeys(fresh)
+        local matched = {}
+        for _, key in ipairs(fields) do
             local low = key:lower()
             if low:find("pet", 1, true) or low:find("index", 1, true) or low:find("discover", 1, true) then
-                total += 1
-            end
-        end
-        addStatus(ui, right, "Collection fields detected", tostring(total), "database")
-        for _, key in ipairs(important) do
-            if fresh[key] ~= nil then
-                addStatus(ui, right, key, valueSummary(fresh[key]), "list")
                 matched[#matched + 1] = key
             end
         end
-        addStatus(ui, right, "Index snapshot", tostring(#matched) .. " key fields summarized", "book-open")
+        addStatus(ui, right, "Collection fields detected", tostring(#matched), "database")
+        for _, key in ipairs({
+            "index", "claimedIndexRewards", "archivedPets", "equippedPets",
+            "equippedPetTeams", "christmaxIndex", "christmas2026PetsEquipped",
+        }) do
+            if fresh[key] ~= nil then
+                addStatus(ui, right, key .. " sample", keyPreview(fresh[key], 5), "list")
+            end
+        end
+        addStatus(ui, right, "Index-related fields", table.concat(matched, ", "), "book-open")
+        addStatus(ui, right, "Index controller APIs", scanControllerMethods({ "index", "pet", "collection", "reward" }), "code")
     end
-    renderIndex(data)
-    ui.action(left, "Inspect collection fields", "Inspect", function()
+
+    local data, why = readData()
+    if data then renderIndex(data)
+    else
+        playerStatus.Text = short(why)
+        addStatus(ui, right, "Index data", "Unavailable", "alert-circle")
+    end
+
+    ui.action(left, "Inspect Index APIs", "Inspect", function()
         local fresh, err = readData()
-        if not fresh then ctx.notify("Index Assistant", tostring(err), "Error") return end
-        playerStatus.Text = "Connected"
+        if not fresh then ctx.notify("Index Assistant", short(err), "Error") return end
         renderIndex(fresh)
-        ctx.notify("Index Assistant", "Collection snapshot refreshed (read-only)", "Success")
-    end, { icon = "scan-search", desc = "Summarizes collection data without changing, equipping, selling, or hatching pets.", width = 76 })
-    ui.info(left, "Next step", "Index Machine requirements and reward claims remain locked until their live game schema is verified.", "info")
+        ctx.notify("Index Assistant", "Read-only Index schema scan complete", "Success")
+    end, { icon = "scan-search", desc = "Samples Index and claimed-reward shapes and lists matching controller APIs.", width = 76 })
+    ui.info(left, "Safety", "Read-only scan. No pets are equipped, deleted, traded, or rewards claimed.", "shield")
 end
 
 local function buildProgression(ctx, page)
@@ -273,6 +322,7 @@ local function buildProgression(ctx, page)
         "christmasRebirths", "easterRebirths", "halloweenRebirths",
         "eventRebirths250M", "libraryRebirths", "snowmanRebirths2026",
     }
+
     local function renderProgress(data)
         local total, shown = 0, 0
         for _, key in ipairs(sortedKeys(data)) do
@@ -290,17 +340,21 @@ local function buildProgression(ctx, page)
             end
         end
         addStatus(ui, right, "Key progress values", tostring(shown) .. " summarized", "trending-up")
+        addStatus(ui, right, "Quest / rebirth controller APIs",
+            scanControllerMethods({ "quest", "rebirth", "upgrade", "angel", "miner", "progress" }), "code")
     end
+
     local initial, initialError = readData()
     if initial then renderProgress(initial)
     else addStatus(ui, right, "Progress data", short(initialError), "alert-circle") end
-    ui.action(left, "Refresh progression data", "Refresh", function()
+
+    ui.action(left, "Inspect progression APIs", "Inspect", function()
         local data, why = readData()
-        if not data then ctx.notify("Progression", tostring(why), "Error") return end
+        if not data then ctx.notify("Progression", short(why), "Error") return end
         renderProgress(data)
-        ctx.notify("Progression", "Progression snapshot refreshed (read-only)", "Success")
-    end, { icon = "refresh-cw", desc = "Refreshes live counters and quest/upgrade field summaries.", width = 76 })
-    addStatus(ui, left, "Automation", "Recommendations only until upgrade costs, unlock rules, and server responses are mapped.", "shield")
+        ctx.notify("Progression", "Read-only progression API scan complete", "Success")
+    end, { icon = "scan-search", desc = "Maps relevant controller methods and refreshes progress fields without triggering actions.", width = 76 })
+    ui.info(left, "Safety", "Read-only scan. No rebirth, upgrade, quest completion, or reward claim is triggered.", "shield")
 end
 
 local function buildMining(ctx, page)
@@ -611,7 +665,7 @@ local RCUIconData = {
 local definition = {
     Id = "rebirth-champions-ultimate",
     Name = "Rebirth Champions: Ultimate",
-    Version = "0.1.0-test",
+    Version = "0.1.1-test",
     Api = 1,
     Tier = "premium",
     PlaceIds = { PLACE_ID },
