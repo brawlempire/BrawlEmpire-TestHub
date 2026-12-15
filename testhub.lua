@@ -1562,13 +1562,9 @@ do
 			if not ok then return false end
 			payload = encoded
 		end
-		task.spawn(function()
-			pcall(function()
-				send({ Url = Config.KeySystem.Url:gsub("/+$", "") .. path, Method = body and "POST" or "GET",
-					Headers = body and { ["Content-Type"] = "application/json" } or {}, Body = payload })
-			end)
-		end)
-		return true
+		local ok = pcall(send, { Url = Config.KeySystem.Url:gsub("/+$", "") .. path, Method = body and "POST" or "GET",
+			Headers = body and { ["Content-Type"] = "application/json" } or {}, Body = payload })
+		return ok
 	end
 	function presence.heartbeat()
 		if presence.heartbeatBusy then return end
@@ -1588,7 +1584,9 @@ do
 		end)
 	end
 	function presence.leave()
-		pcall(function() presence.send("/presence/leave", { sessionId = presence.sessionId }) end)
+		task.spawn(function()
+			pcall(function() presence.send("/presence/leave", { sessionId = presence.sessionId }) end)
+		end)
 	end
 	function presence.fetchCounts()
 		if presence.countsBusy then return end
