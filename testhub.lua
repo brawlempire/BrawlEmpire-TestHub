@@ -1682,14 +1682,15 @@ do
 		-- Branding exclusivo del selector: reutiliza el logo y los recursos existentes.
 		for _, child in ipairs(panel:GetChildren()) do
 			if child:IsA("TextLabel") and child.Text == T("sel.title") then
-				child.Position, child.Size = UDim2.fromOffset(54, 1), UDim2.new(1, -150, 0, 22)
+				child.Position, child.Size = UDim2.fromOffset(54, 1), UDim2.new(1, -150, 0, 25)
+				child.TextSize, child.FontFace = 15, F.Black
 				child.TextYAlignment = Enum.TextYAlignment.Bottom
 			elseif child:IsA("ImageLabel") and child.Position.X.Offset == 14 then
 				child.Visible = false
 			end
 		end
 		logo(panel, UDim2.fromOffset(12, 2))
-		local subtitle = label(panel, "Select an experience", 9, UDim2.new(1, -150, 0, 14), UDim2.fromOffset(54, 24), C.Muted)
+		local subtitle = label(panel, "Select an experience", 10, UDim2.new(1, -150, 0, 14), UDim2.fromOffset(54, 24), C.Muted)
 		subtitle.Name = "SelectorSubtitle"
 		local testPill = box(panel, UDim2.fromOffset(38, 18), UDim2.new(1, -82, 0, 10), C.Accent, { BackgroundTransparency = 0.86 })
 		round(testPill, 6)
