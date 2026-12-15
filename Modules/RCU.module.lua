@@ -548,6 +548,59 @@ local function eggButtonConnectionSummary()
     return table.concat(out, " || ")
 end
 
+local function travelApiDiscoverySummary()
+    local rows, seen = {}, {}
+    local function inspectModule(moduleScript, category)
+        if not moduleScript:IsA("ModuleScript") then return end
+        local ok, object = pcall(require, moduleScript)
+        if not ok or type(object) ~= "table" then return end
+        local methods = {}
+        for key, value in pairs(object) do
+            if type(key) == "string" and type(value) == "function" then
+                local low = key:lower()
+                if low:find("teleport", 1, true) or low:find("travel", 1, true)
+                    or low:find("world", 1, true) or low:find("map", 1, true)
+                    or low:find("zone", 1, true) then
+                    local signature = methodSignature(object, key)
+                    methods[#methods+1] = key .. " [" .. signature .. "]"
+                end
+            end
+        end
+        if #methods > 0 then
+            table.sort(methods)
+            local line = category .. "/" .. moduleScript.Name .. ": " .. table.concat(methods, ", ")
+            if not seen[line] then seen[line] = true; rows[#rows+1] = line end
+        end
+    end
+    local controllers = player:FindFirstChild("PlayerScripts")
+    controllers = controllers and controllers:FindFirstChild("Client")
+    controllers = controllers and controllers:FindFirstChild("Controllers")
+    if controllers then
+        for _, child in ipairs(controllers:GetChildren()) do
+            pcall(inspectModule, child, "Controller")
+        end
+    else
+        rows[#rows+1] = "Client.Controllers folder unavailable"
+    end
+    local data, dataWhy = readData()
+    if type(data) == "table" then
+        local keys = {}
+        for key, value in pairs(data) do
+            local low = tostring(key):lower()
+            if low:find("world", 1, true) or low:find("map", 1, true)
+                or low:find("zone", 1, true) then
+                keys[#keys+1] = tostring(key) .. "=" .. valueSummary(value)
+            end
+        end
+        table.sort(keys)
+        rows[#rows+1] = "Player data map/world fields: " .. (#keys > 0 and table.concat(keys, " || ") or "none at root")
+    else
+        rows[#rows+1] = "Player data unavailable: " .. tostring(dataWhy)
+    end
+    table.sort(rows)
+    return #rows > 0 and table.concat(rows, " || ") or "No travel/map controller methods exposed"
+end
+
 local function eggOpenRemoteSummary()
     local matches, seen = {}, {}
     local roots = {ReplicatedStorage}
@@ -1171,6 +1224,7 @@ local function buildEggs(ctx, page)
         addStatus(ui, right, "Egg definition schema sample", eggDefinitionSample(eggs), "database")
         addStatus(ui, right, "Native button connection counts", eggButtonConnectionSummary(), "mouse-pointer-click")
         addStatus(ui, right, "Egg network object names", eggOpenRemoteSummary(), "network")
+        addStatus(ui, right, "World / map travel API discovery", travelApiDiscoverySummary(), "map")
         addStatus(ui, right, "autoHatch internals", functionConstantSummary(E, "autoHatch"), "code")
         addStatus(ui, right, "autoHatch dependencies", functionUpvalueSummary(E, "autoHatch"), "code")
         addStatus(ui, right, "autoHatch source", functionSourceSummary(E, "autoHatch"), "code")
@@ -1752,7 +1806,7 @@ local RCUIconData = {
 local definition = {
     Id = "rebirth-champions-ultimate",
     Name = "Rebirth Champions: Ultimate",
-    Version = "0.2.19-test",
+    Version = "0.2.20-test",
     Api = 1,
     Tier = "premium",
     PlaceIds = { PLACE_ID },
