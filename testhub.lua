@@ -861,12 +861,15 @@ local function dropdown(sec, name, options, callback)
 		local items = scroller(panel, UDim2.new(1, -20, 1, -48), UDim2.fromOffset(10, 42))
 		list(items, 4)
 		for _, option in ipairs(options) do
-			button(items, option, UDim2.new(1, -4, 0, 32), nil, function()
+			local itemButton = button(items, option, UDim2.new(1, -4, 0, 32), nil, function()
 				current = option
-				Loc.bind(shown, option) -- si la opcion es una clave, se traduce con el idioma
+				shown.Text = tostring(option) -- los valores dinamicos no son claves de idioma
+				Loc.bound[shown] = nil
 				closeModal()
 				if callback then callback(option) end
 			end, option == current and C.Accent or C.Card)
+			itemButton.Text = tostring(option)
+			Loc.bound[itemButton] = nil
 		end
 	end, C.Second)
 	shown = label(b, "ui.choose", 11, UDim2.new(1, -32, 1, 0), UDim2.fromOffset(10, 0), nil, true)
