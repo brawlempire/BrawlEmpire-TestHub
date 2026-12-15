@@ -100,7 +100,7 @@ local function makeTab(ctx, page, name, iconName)
                 lines[#lines + 1] = object.Text
             end
         end
-        local payload = table.concat(lines, "\\n")
+        local payload = table.concat(lines, "\n")
         local clipboard = (type(setclipboard) == "function" and setclipboard)
             or (type(toclipboard) == "function" and toclipboard)
         if not clipboard then
