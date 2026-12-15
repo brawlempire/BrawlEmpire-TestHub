@@ -321,11 +321,10 @@ Loc.add("es", {
 	["pill.active"] = "Activa", ["notify.loaded"] = "Interfaz cargada",
 	["day.0"] = "Domingo", ["day.1"] = "Lunes", ["day.2"] = "Martes", ["day.3"] = "Miércoles", ["day.4"] = "Jueves", ["day.5"] = "Viernes", ["day.6"] = "Sábado",
 	-- Core y Game Selector
-	["sel.title"] = "Selector de juegos", ["sel.subtitle"] = "Selecciona una experiencia", ["sel.empty"] = "Sin módulos registrados", ["sel.empty.hint"] = "Ejecuta un módulo después del hub",
-	["sel.row"] = "v%s · GameId %s", ["sel.wrong.game"] = "Este módulo es para %s; la experiencia actual no coincide.",
-	["status.active"] = "ACTIVO", ["status.compatible"] = "COMPATIBLE", ["status.incompatible"] = "JUEGO INCORRECTO",
-	["status.locked"] = "BLOQUEADO", ["status.error"] = "ERROR", ["status.loading"] = "CARGANDO",
-	["act.info"] = "Info", ["act.unlock"] = "Desbloquear", ["act.loading"] = "Cargando...",
+	["sel.title"] = "Selector de juegos", ["sel.empty"] = "Sin módulos registrados", ["sel.empty.hint"] = "Ejecuta un módulo después del hub",
+	["sel.row"] = "v%s · GameId %s",
+	["status.active"] = "ACTIVO", ["status.compatible"] = "COMPATIBLE", ["status.incompatible"] = "INCOMPATIBLE",
+	["status.locked"] = "BLOQUEADO", ["status.error"] = "ERROR",
 	["exp.title"] = "Experiencia actual", ["exp.name"] = "Nombre", ["exp.unknown"] = "Desconocido",
 	["unsupp.title"] = "Experiencia no compatible",
 	["unsupp.body"] = "Brawl Empire aún no tiene un módulo para esta experiencia. El resto del hub (ajustes, temas y notificaciones) sigue disponible.",
@@ -403,11 +402,10 @@ Loc.add("en", {
 	["pill.active"] = "Active", ["notify.loaded"] = "Interface loaded",
 	["day.0"] = "Sunday", ["day.1"] = "Monday", ["day.2"] = "Tuesday", ["day.3"] = "Wednesday", ["day.4"] = "Thursday", ["day.5"] = "Friday", ["day.6"] = "Saturday",
 	-- Core y Game Selector
-	["sel.title"] = "Game Selector", ["sel.subtitle"] = "Select an experience", ["sel.empty"] = "No modules registered", ["sel.empty.hint"] = "Run a module after the hub",
-	["sel.row"] = "v%s · GameId %s", ["sel.wrong.game"] = "This module is for %s; the current experience does not match.",
-	["status.active"] = "ACTIVE", ["status.compatible"] = "COMPATIBLE", ["status.incompatible"] = "WRONG GAME",
-	["status.locked"] = "LOCKED", ["status.error"] = "ERROR", ["status.loading"] = "LOADING",
-	["act.info"] = "Info", ["act.unlock"] = "Unlock", ["act.loading"] = "Loading...",
+	["sel.title"] = "Game Selector", ["sel.empty"] = "No modules registered", ["sel.empty.hint"] = "Run a module after the hub",
+	["sel.row"] = "v%s · GameId %s",
+	["status.active"] = "ACTIVE", ["status.compatible"] = "COMPATIBLE", ["status.incompatible"] = "INCOMPATIBLE",
+	["status.locked"] = "LOCKED", ["status.error"] = "ERROR",
 	["exp.title"] = "Current experience", ["exp.name"] = "Name", ["exp.unknown"] = "Unknown",
 	["unsupp.title"] = "Unsupported experience",
 	["unsupp.body"] = "Brawl Empire does not have a module for this experience yet. The rest of the hub (settings, themes and notifications) is still available.",
@@ -594,7 +592,7 @@ end
 -- 6. GUI ROOT
 local old = playerGui:FindFirstChild("BrawlEmpire")
 if old then old:Destroy() end
-local gui = new("ScreenGui", { Name = "BrawlEmpire", ResetOnSpawn = false, ZIndexBehavior = Enum.ZIndexBehavior.Sibling, DisplayOrder = 50, AutoLocalize = false, IgnoreGuiInset = true }, playerGui)
+local gui = new("ScreenGui", { Name = "BrawlEmpire", ResetOnSpawn = false, ZIndexBehavior = Enum.ZIndexBehavior.Sibling, DisplayOrder = 50, AutoLocalize = false }, playerGui)
 local connections = {}
 local function connect(signal, fn) table.insert(connections, signal:Connect(fn)) end
 
@@ -709,17 +707,9 @@ local function closeModal()
 	if not modal then return end
 	local m = modal
 	modal = nil
+	tween(m, { BackgroundTransparency = 1 }, 0.15)
 	local panel = m:FindFirstChild("Panel")
-	if panel then
-		local scale = panel:FindFirstChildOfClass("UIScale")
-		if scale then TweenService:Create(scale, TweenInfo.new(0.16, Enum.EasingStyle.Quad, Enum.EasingDirection.In), { Scale = 0.95 }):Play() end
-		TweenService:Create(panel, TweenInfo.new(0.16, Enum.EasingStyle.Quad, Enum.EasingDirection.In), {
-			Size = UDim2.fromOffset(panel.Size.X.Offset, 0), BackgroundTransparency = 1
-		}):Play()
-		task.delay(0.17, function() if m.Parent then m:Destroy() end end)
-	else
-		m:Destroy()
-	end
+	tween(panel, { Size = UDim2.fromOffset(panel.Size.X.Offset, 0) }, 0.15).Completed:Connect(function() m:Destroy() end)
 end
 local function openModal(title, width, height, ic)
 	closeModal()
@@ -730,31 +720,13 @@ local function openModal(title, width, height, ic)
 	-- El fondo exterior es totalmente transparente y pasivo: no dibuja velo ni captura toques.
 	modal = new("Frame", { Size = UDim2.fromScale(1, 1), BackgroundTransparency = 1,
 		BorderSizePixel = 0, Active = false, Selectable = false, ZIndex = 10 }, gui)
-	local panel = box(modal, UDim2.fromOffset(width, 0), UDim2.fromScale(0.5, 0.5), C.Panel, { Name = "Panel", AnchorPoint = Vector2.new(0.5, 0.5), ClipsDescendants = true, Active = true, BackgroundTransparency = 0.08 })
+	local panel = box(modal, UDim2.fromOffset(width, 0), UDim2.fromScale(0.5, 0.5), C.Panel, { Name = "Panel", AnchorPoint = Vector2.new(0.5, 0.5), ClipsDescendants = true, Active = true })
 	round(panel, 12) line(panel, C.Accent)
-	if ic == "brand" then
-		local mark = box(panel, UDim2.fromOffset(32, 32), UDim2.fromOffset(12, 8), C.Second)
-		round(mark, 8)
-		icon(mark, "gamepad-2", 20, UDim2.fromOffset(6, 6), C.Accent)
-		local logo = new("ImageLabel", { Size = UDim2.fromScale(1, 1), BackgroundTransparency = 1, Image = Config.Logo, ScaleType = Enum.ScaleType.Fit }, mark)
-		round(logo, 8)
-		label(panel, title, 13, UDim2.new(1, -190, 0, 19), UDim2.fromOffset(52, 5), nil, true)
-		label(panel, "sel.subtitle", 9, UDim2.new(1, -190, 0, 15), UDim2.fromOffset(52, 25), C.Muted)
-		local env = box(panel, UDim2.fromOffset(48, 20), UDim2.new(1, -126, 0, 10), C.Second)
-		round(env, 7) line(env, C.Accent).Transparency = 0.55
-		local tag = label(env, "TEST", 9, UDim2.fromScale(1, 1), nil, C.Accent, true)
-		tag.TextXAlignment = Enum.TextXAlignment.Center
-	elseif ic then
-		icon(panel, ic, 16, UDim2.fromOffset(14, 12), C.Accent)
-		label(panel, title, 13, UDim2.new(1, -60, 0, 40), UDim2.fromOffset(38, 0), nil, true)
-	else
-		label(panel, title, 13, UDim2.new(1, -60, 0, 40), UDim2.fromOffset(14, 0), nil, true)
-	end
+	if ic then icon(panel, ic, 16, UDim2.fromOffset(14, 12), C.Accent) end
+	label(panel, title, 13, UDim2.new(1, -60, 0, 40), UDim2.fromOffset(ic and 38 or 14, 0), nil, true)
 	iconButton(panel, "x", UDim2.fromOffset(30, 30), UDim2.new(1, -36, 0, 5), closeModal, nil, 14)
-	local scale = new("UIScale", { Scale = 0.95 }, panel)
-	local info = TweenInfo.new(0.18, Enum.EasingStyle.Quad, Enum.EasingDirection.Out)
-	TweenService:Create(scale, info, { Scale = 1 }):Play()
-	TweenService:Create(panel, info, { Size = UDim2.fromOffset(width, height), BackgroundTransparency = 0 }):Play()
+	-- No animar ni oscurecer el fondo exterior; solo aparece el panel.
+	tween(panel, { Size = UDim2.fromOffset(width, height) })
 	return panel, width, height
 end
 
@@ -1556,10 +1528,9 @@ end
 do
 	local M, T = Core.Modules, Core.T
 	local summary, summaryStatus, modalList, modalInfo
-	local selectorOpen, busyId = false, nil
+	local selectorOpen = false
 	local function stateColor(st)
-		return st == "active" and C.Green or st == "compatible" and rgb("22D3EE")
-			or (st == "locked" or st == "incompatible") and C.Yellow or st == "error" and C.Red or C.Accent
+		return st == "active" and C.Green or st == "compatible" and C.Accent or st == "locked" and C.Yellow or C.Red
 	end
 	local function ids(values)
 		return #values == 0 and "-" or (#values == 1 and tostring(values[1]) or (tostring(values[1]) .. " +" .. (#values - 1)))
@@ -1602,97 +1573,46 @@ do
 			return
 		end
 		for _, it in ipairs(items) do
-			local loading = busyId == it.Id
-			local stColor = loading and C.Accent or stateColor(it.Compat)
-			local card = box(modalList, UDim2.new(1, -8, 0, 64), nil, C.Card, {
-				BackgroundTransparency = it.Compat == "incompatible" and 0.42 or 0.18
-			})
+			local stColor = stateColor(it.Compat)
+			local card = box(modalList, UDim2.new(1, -8, 0, 64), nil, C.Card, { BackgroundTransparency = 0.18 })
 			round(card, 10)
-			local stroke = line(card, it.Compat == "active" and C.Accent or (loading and C.Accent or C.Border))
-			stroke.Transparency = (it.Compat == "active" or loading) and 0.08 or 0.62
-
-			-- Thumbnail real de la experiencia (GameIcon usa UniverseId/GameId); Lucide queda debajo como fallback.
-			local thumbId
-			for _, gid in ipairs(it.GameIds or {}) do if gid == game.GameId then thumbId = gid break end end
-			thumbId = thumbId or (it.GameIds and it.GameIds[1]) or (it.PlaceIds and it.PlaceIds[1])
-			local artBox = box(card, UDim2.fromOffset(48, 48), UDim2.fromOffset(8, 8), C.Second, { ClipsDescendants = true })
-			round(artBox, 8)
-			icon(artBox, it.Compat == "locked" and "lock" or "gamepad-2", 24, UDim2.fromOffset(12, 12), C.Accent)
-			if thumbId then
-				local thumb = new("ImageLabel", { Size = UDim2.fromScale(1, 1), BackgroundTransparency = 1, Image = "rbxthumb://type=GameIcon&id=" .. tostring(thumbId) .. "&w=150&h=150", ScaleType = Enum.ScaleType.Crop }, artBox)
-				round(thumb, 8)
-			end
-
-			local title = label(card, it.Name, 12, UDim2.new(1, -194, 0, 20), UDim2.fromOffset(64, 8), C.Text, true)
+			local stroke = line(card, it.Id == M.current() and C.Accent or C.Border)
+			stroke.Transparency = it.Id == M.current() and 0.12 or 0.65
+			icon(card, it.Icon, 30, UDim2.fromOffset(12, 17), C.Accent)
+			local title = label(card, it.Name, 12, UDim2.new(1, -190, 0, 20), UDim2.fromOffset(52, 9), C.Text, true)
 			title.TextTruncate = Enum.TextTruncate.AtEnd
 			local sub = label(card, "v" .. tostring(it.Version) .. "  ·  " .. T("tier." .. it.Tier), 9,
-				UDim2.new(1, -194, 0, 16), UDim2.fromOffset(64, 32), C.Muted)
+				UDim2.new(1, -190, 0, 16), UDim2.fromOffset(52, 33), C.Muted)
 			sub.TextTruncate = Enum.TextTruncate.AtEnd
-
-			local badge = box(card, UDim2.fromOffset(112, 18), UDim2.new(1, -124, 0, 6), stColor, { BackgroundTransparency = 0.86 })
-			round(badge, 7)
-			local status = label(badge, loading and "status.loading" or ("status." .. it.Compat), 8, UDim2.fromScale(1, 1), nil, stColor, true)
-			status.TextXAlignment = Enum.TextXAlignment.Center
-
-			local actionKey = loading and "act.loading"
-				or it.Compat == "active" and "act.open"
-				or it.Compat == "compatible" and "act.load"
-				or it.Compat == "error" and "act.retry"
-				or it.Compat == "incompatible" and "act.info"
-				or it.Compat == "locked" and "act.unlock"
-			local act = button(card, actionKey, UDim2.fromOffset(104, 27), UDim2.new(1, -116, 1, -33), function()
-				if busyId then return end
-				if it.Compat == "incompatible" then
-					notify(it.Name, string.format(T("sel.wrong.game"), it.Name), "Warning")
-					return
-				elseif it.Compat == "locked" then
-					Core.KeySystem.open()
-					return
-				end
-				busyId = it.Id
-				renderModal()
-				task.defer(function()
-					local ok, state
+			local status = label(card, T("status." .. it.Compat), 9, UDim2.fromOffset(112, 16), UDim2.new(1, -124, 0, 7), stColor, true)
+			status.TextXAlignment = Enum.TextXAlignment.Right
+			local actionText = it.Compat == "active" and T("act.open") or it.Compat == "compatible" and T("act.load")
+				or it.Compat == "error" and T("act.retry") or nil
+			if actionText then
+				local act = button(card, actionText, UDim2.fromOffset(104, 27), UDim2.new(1, -116, 1, -34), function()
 					if it.Compat == "active" then
-						ok, state = M.open(it.Id), M.compat(it.Id)
-					else
-						ok, state = M.select(it.Id)
-						state = M.compat(it.Id) or state
-						if ok and state == "active" then ok = M.open(it.Id) end
-					end
-					busyId = nil
-					if ok and state == "active" then
+						main.Visible = true
 						closeModal()
+						if not M.open(it.Id) then notify(it.Name, T("detail.none"), "Warning") end
+					elseif it.Compat == "error" then
+						local ok = M.load(it.Id)
+						if ok then main.Visible = true closeModal() M.open(it.Id) end
 					else
-						renderModal()
-						notify(it.Name, state == "locked" and T("notify.locked") or state == "incompatible" and T("notify.incompatible") or T("notify.error"),
-							state == "error" and "Error" or "Warning")
+						local ok = M.select(it.Id)
+						if ok and M.compat(it.Id) == "active" then main.Visible = true closeModal() M.open(it.Id) end
 					end
-				end)
-			end, loading and C.Second or (it.Compat == "active" and C.Green or C.Accent))
-			act.TextSize = 9
-			act.Active, act.AutoButtonColor = not loading and busyId == nil, not loading and busyId == nil
-			if loading then
-				act.Text = ""
-				local spinner = icon(act, "loader_circle", 15, UDim2.fromOffset(8, 6), C.Accent)
-				label(act, "act.loading", 9, UDim2.new(1, -27, 1, 0), UDim2.fromOffset(24, 0), C.Text, true)
-				task.spawn(function()
-					while spinner.Parent and busyId == it.Id do
-						spinner.Rotation = (os.clock() * 300) % 360
-						task.wait(0.03)
-					end
-				end)
+				end, C.Accent)
+				act.TextSize = 10
+			else
+				local tag = label(card, it.Compat == "locked" and T("status.locked") or T("status.incompatible"), 9,
+					UDim2.fromOffset(112, 20), UDim2.new(1, -124, 1, -27), stColor, true)
+				tag.TextXAlignment = Enum.TextXAlignment.Right
 			end
 			local selectHit = new("TextButton", { Text = "", BackgroundTransparency = 1, AutoButtonColor = false,
 				Size = UDim2.new(1, -128, 1, 0), Position = UDim2.new(), ZIndex = card.ZIndex + 1 }, card)
 			selectHit.Activated:Connect(function()
-				if busyId then return end
-				if it.Compat == "incompatible" then
-					notify(it.Name, string.format(T("sel.wrong.game"), it.Name), "Warning")
-				else
-					local ok, state = M.select(it.Id)
-					if ok then notify(it.Name, T("notify." .. tostring(state)), state == "error" and "Error" or (state == "active" and "Success" or "Warning")) end
-				end
+				local ok, state = M.select(it.Id)
+				if ok then notify(it.Name, T("notify." .. state), state == "error" and "Error" or (state == "active" and "Success" or "Warning")) end
 			end)
 		end
 	end
@@ -1701,17 +1621,18 @@ do
 		local count = #M.info()
 		local rowHeight, rowGap = 64, 7
 		local contentHeight = count > 0 and (count * rowHeight + (count - 1) * rowGap) or 42
-		local desiredHeight = 76 + contentHeight + 12
-		local panel = openModal(T("sel.title"), 560, desiredHeight, "brand")
+		local desiredHeight = 64 + contentHeight + 12
+		local panel = openModal(T("sel.title"), 560, desiredHeight, "games")
 		selectorOpen = true
+		-- Sin tarjeta de experiencia/IDs de depuración: la lista de módulos es el contenido principal.
 		modalInfo = nil
-		modalList = scroller(panel, UDim2.new(1, -24, 1, -78), UDim2.fromOffset(12, 66))
+		modalList = scroller(panel, UDim2.new(1, -24, 1, -64), UDim2.fromOffset(12, 52))
 		list(modalList, rowGap)
 		renderModal()
 		local overlay = modal
 		overlay.Destroying:Connect(function()
-			selectorOpen, modalList, modalInfo, busyId = false, nil, nil, nil
-			if not main.Visible then main.Visible = true end
+			selectorOpen, modalList, modalInfo = false, nil, nil
+			if not main.Visible then main.Visible = true end -- cerrar el selector permite continuar al Home
 		end)
 	end
 	local homeSection = section(pages.Home.left, "sel.title", "games")
