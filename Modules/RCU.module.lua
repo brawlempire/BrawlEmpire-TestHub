@@ -683,19 +683,13 @@ local function buildProgression(ctx, page)
     if initial then renderProgress(initial)
     else addStatus(ui, right, "Progress data", short(initialError), "alert-circle") end
 
-    ui.action(left, "Inspect progression APIs", "Inspect", function()
+    ui.action(left, "Inspect progression APIs + network", "Inspect", function()
         local data, why = readData()
         if not data then ctx.notify("Progression", short(why), "Error") return end
         renderProgress(data)
         copyDiagnosticsNow(ctx, right, "Progression")
-        ctx.notify("Progression", "Read-only progression API scan complete", "Success")
-    end, { icon = "scan-search", desc = "Maps relevant controller methods, remotes, modules and progress fields without triggering actions.", width = 76 })
-    ui.action(left, "Rescan progression network", "Rescan", function()
-        local result = scanProgressionNetworkObjects()
-        addStatus(ui, right, "Progression remotes and modules", result, "network")
-        copyDiagnosticsNow(ctx, right, "Progression Network")
-        ctx.notify("Progression", "Read-only network scan complete. No remotes invoked.", "Success")
-    end, { icon = "network", desc = "Lists matching RemoteEvents, RemoteFunctions and ModuleScripts by name only. Never invokes them.", width = 76 })
+        ctx.notify("Progression", "Read-only API and network scan complete. No remotes invoked.", "Success")
+    end, { icon = "scan-search", desc = "Refreshes progress fields, controller methods, RemoteEvents, RemoteFunctions and ModuleScripts. Read-only; never invokes remotes.", width = 76 })
     ui.info(left, "Safety", "Read-only scan. No rebirth, upgrade, quest completion, or reward claim is triggered.", "shield")
 end
 
