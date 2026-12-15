@@ -313,40 +313,54 @@ local function scanProgressionMethodsAcrossControllers()
         folder = player.PlayerScripts.Client.Controllers
     end)
     if not ok or not folder then return "Controller folder unavailable" end
+    local childrenOk, children = pcall(function() return folder:GetChildren() end)
+    if not childrenOk or type(children) ~= "table" then return "Controller list unavailable" end
     local patterns = { "rebirth", "prestige", "quest", "upgrade", "world", "progress", "level", "rank" }
-    local out = {}
-    for _, child in ipairs(folder:GetChildren()) do
-        local object = controller(child.Name)
-        if type(object) == "table" then
-            local matched = {}
-            for _, methodName in ipairs(methodNames(object)) do
-                local low = methodName:lower()
-                for _, pattern in ipairs(patterns) do
-                    if low:find(pattern, 1, true) then
-                        local fn = object[methodName]
-                        local detail = methodName
-                        if debug and type(debug.info) == "function" then
-                            local good, count, variadic = pcall(debug.info, fn, "a")
-                            if good and type(count) == "number" then
-                                detail = detail .. "(args=" .. tostring(count) .. (variadic and ",vararg" or "") .. ")"
+    local out, skipped = {}, 0
+    for _, child in ipairs(children) do
+        local nameOk, childName = pcall(function() return child.Name end)
+        if nameOk and type(childName) == "string" then
+            local objectOk, object = pcall(function() return controller(childName) end)
+            if objectOk and type(object) == "table" then
+                local methodsOk, methods = pcall(function() return methodNames(object) end)
+                if methodsOk and type(methods) == "table" then
+                    local matched = {}
+                    for _, methodName in ipairs(methods) do
+                        if type(methodName) == "string" then
+                            local low = methodName:lower()
+                            for _, pattern in ipairs(patterns) do
+                                if low:find(pattern, 1, true) then
+                                    local fnOk, fn = pcall(function() return object[methodName] end)
+                                    local detail = methodName
+                                    if fnOk and type(fn) == "function" and debug and type(debug.info) == "function" then
+                                        local good, count, variadic = pcall(debug.info, fn, "a")
+                                        if good and type(count) == "number" then
+                                            detail = detail .. "(args=" .. tostring(count) .. (variadic and ",vararg" or "") .. ")"
+                                        end
+                                    end
+                                    matched[#matched + 1] = detail
+                                    break
+                                end
                             end
                         end
-                        matched[#matched + 1] = detail
-                        break
                     end
+                    if #matched > 0 then
+                        table.sort(matched)
+                        out[#out + 1] = childName .. ": " .. table.concat(matched, ", ")
+                    end
+                else
+                    skipped += 1
                 end
-            end
-            if #matched > 0 then
-                table.sort(matched)
-                out[#out + 1] = child.Name .. ": " .. table.concat(matched, ", ")
+            elseif not objectOk then
+                skipped += 1
             end
         end
     end
     table.sort(out)
-    if #out == 0 then return "No matching methods found across controller modules" end
     local shown = {}
     for i = 1, math.min(#out, 24) do shown[#shown + 1] = out[i] end
-    return table.concat(shown, " || ")
+    local result = #shown > 0 and table.concat(shown, " || ") or "No matching methods found across controller modules"
+    return result .. " | scanned=" .. tostring(#children) .. " | skipped=" .. tostring(skipped)
 end
 
 local function safeGetterSummary(object, name)
@@ -934,7 +948,7 @@ local RCUIconData = {
 local definition = {
     Id = "rebirth-champions-ultimate",
     Name = "Rebirth Champions: Ultimate",
-    Version = "0.1.8-test",
+    Version = "0.1.9-test",
     Api = 1,
     Tier = "premium",
     PlaceIds = { PLACE_ID },
