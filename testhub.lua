@@ -1552,7 +1552,7 @@ do
 	local summary, summaryStatus, modalList, modalInfo
 	local renderModal
 	local selectorOpen = false
-	local presence = { sessionId = HttpService:GenerateGUID(false), counts = {}, heartbeatBusy = false, countsBusy = false }
+	local presence = { sessionId = HttpService:GenerateGUID(false), counts = {}, games = {}, loaded = false, heartbeatBusy = false, countsBusy = false }
 	function presence.send(path, body)
 		local send = request or http_request or (syn and syn.request)
 		if type(send) ~= "function" then return false end
@@ -1599,7 +1599,7 @@ do
 				local res = send({ Url = Config.KeySystem.Url:gsub("/+$", "") .. "/presence/counts", Method = "GET" })
 				if type(res) == "table" and res.StatusCode == 200 and type(res.Body) == "string" then
 					local ok, data = pcall(HttpService.JSONDecode, HttpService, res.Body)
-					if ok and type(data) == "table" and type(data.counts) == "table" then presence.counts = data.counts end
+					if ok and type(data) == "table" and type(data.counts) == "table" then presence.counts = data.counts; presence.games = type(data.games) == "table" and data.games or {}; presence.loaded = true end
 				end
 			end)
 			presence.countsBusy = false
@@ -1676,9 +1676,11 @@ do
 			local sub = label(card, "v" .. tostring(it.Version) .. "  ·  " .. T("tier." .. it.Tier), 9,
 				UDim2.new(1, -206, 0, 16), UDim2.fromOffset(66, 33), C.Muted)
 			sub.TextTruncate = Enum.TextTruncate.AtEnd
-			local online = tonumber(presence.counts[it.Id]) or 0
+			local gameCounts = gameId and presence.games[it.Id]
+			local rawOnline = gameCounts and gameCounts[tostring(gameId)] or (not gameId and presence.counts[it.Id])
+			local online = tonumber(rawOnline) or 0
 			icon(card, "users", 12, UDim2.fromOffset(66, 49), online > 0 and C.Green or C.Muted)
-			local onlineText = label(card, presence.counts[it.Id] == nil and "--" or tostring(online), 8,
+			local onlineText = label(card, not presence.loaded and "--" or tostring(online), 8,
 				UDim2.fromOffset(42, 13), UDim2.fromOffset(82, 48), online > 0 and C.Green or C.Muted, true)
 			onlineText.TextTruncate = Enum.TextTruncate.AtEnd
 			local stateIcon = it.Compat == "active" and "check" or it.Compat == "compatible" and "play" or it.Compat == "locked" and "lock"
