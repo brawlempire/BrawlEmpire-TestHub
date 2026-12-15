@@ -634,6 +634,7 @@ end
 
 -- 8. WINDOW
 local main = box(gui, UDim2.fromOffset(720, 430), UDim2.fromScale(0.5, 0.5), C.Bg, { AnchorPoint = Vector2.new(0.5, 0.5), ClipsDescendants = true, Active = true })
+local pillScale
 local mainScale = new("UIScale", { Scale = Settings.UIScale }, main)
 round(main, 14) line(main, C.Accent)
 local backdrop = box(main, UDim2.fromScale(1, 1), nil, Color3.new(1, 1, 1))
