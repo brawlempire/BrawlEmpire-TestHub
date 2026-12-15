@@ -551,6 +551,41 @@ local function nativeEggControlsSummary()
     return "Main descendants (" .. tostring(#out) .. " shown): " .. (#out > 0 and table.concat(out, " || ") or "none")
 end
 
+local function nativeEggButtonsSummary()
+    local root
+    local ok = pcall(function()
+        root = player.PlayerGui.MainUI.Menus.EggDisplayFrame.Main.Buttons
+    end)
+    if not ok or not root then return "EggDisplayFrame.Main.Buttons unavailable" end
+    local out = {}
+    local function describe(object)
+        local name, className, text, visible, active, size, image = "?", "?", "", "?", "?", "?", ""
+        pcall(function()
+            name, className = object.Name, object.ClassName
+            if object:IsA("TextLabel") or object:IsA("TextButton") then text = tostring(object.Text or "") end
+            if object:IsA("ImageLabel") or object:IsA("ImageButton") then image = tostring(object.Image or "") end
+            if object:IsA("GuiObject") then
+                visible = tostring(object.Visible)
+                active = tostring(object.Active)
+                size = string.format("%.0fx%.0f", object.AbsoluteSize.X, object.AbsoluteSize.Y)
+            end
+        end)
+        return className .. " " .. name .. ' text="' .. text:sub(1, 24) .. '" visible=' .. visible
+            .. " active=" .. active .. " size=" .. size .. (image ~= "" and (" image=" .. image:sub(1, 42)) or "")
+    end
+    for _, object in ipairs(root:GetChildren()) do
+        out[#out + 1] = "CHILD " .. describe(object)
+        for _, nested in ipairs(object:GetDescendants()) do
+            if #out >= 64 then break end
+            if nested:IsA("GuiButton") or nested:IsA("TextLabel") or nested:IsA("ImageLabel") then
+                out[#out + 1] = "NESTED " .. describe(nested)
+            end
+        end
+        if #out >= 64 then break end
+    end
+    return "Buttons tree (" .. tostring(#out) .. " entries): " .. (#out > 0 and table.concat(out, " || ") or "empty")
+end
+
 local function functionUpvalueShapeSummary(object, name)
     local fn = type(object) == "table" and object[name]
     if type(fn) ~= "function" then return name .. ": unavailable" end
@@ -726,6 +761,7 @@ local function buildEggs(ctx, page)
         addStatus(ui, right, "teleport dependency structure", functionUpvalueShapeSummary(E, "teleportToEgg"), "code")
         addStatus(ui, right, "getEggModel dependency structure", functionUpvalueShapeSummary(E, "getEggModel"), "code")
         addStatus(ui, right, "Native EggDisplay controls", nativeEggControlsSummary(), "mouse-pointer-click")
+        addStatus(ui, right, "Native Egg Buttons tree", nativeEggButtonsSummary(), "mouse-pointer-click")
         addStatus(ui, right, "EggController KnitStart constants", functionConstantSummary(E, "KnitStart"), "code")
         addStatus(ui, right, "EggController KnitStart dependencies", functionUpvalueShapeSummary(E, "KnitStart"), "code")
         addStatus(ui, right, "EggController inputs signature", methodSignature(E, "inputs"), "code")
@@ -1224,7 +1260,7 @@ local RCUIconData = {
 local definition = {
     Id = "rebirth-champions-ultimate",
     Name = "Rebirth Champions: Ultimate",
-    Version = "0.2.11-test",
+    Version = "0.2.12-test",
     Api = 1,
     Tier = "premium",
     PlaceIds = { PLACE_ID },
