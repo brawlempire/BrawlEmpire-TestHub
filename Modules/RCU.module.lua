@@ -753,22 +753,55 @@ local function buildEggs(ctx, page)
             return
         end
         local beforeOk, before = pcall(function() return E:isAutoHatching() end)
-        local activated, activationError = pcall(function() button:Activate() end)
-        if not activated then
-            ctx.notify("Egg Automation", "Native button activation failed: " .. short(activationError), "Error")
+        local fired, fireMethod, fireError = false, nil, nil
+        -- Delta may expose the GuiButton but reject GuiButton:Activate().
+        -- Prefer firing the game's own Activated connection; this does not call remotes.
+        if type(getconnections) == "function" then
+            local signals = { "Activated", "MouseButton1Click" }
+            for _, signalName in ipairs(signals) do
+                local signalOk, signal = pcall(function() return button[signalName] end)
+                if signalOk and signal then
+                    local listOk, connections = pcall(getconnections, signal)
+                    if listOk and type(connections) == "table" then
+                        for _, connection in ipairs(connections) do
+                            if connection and connection.Enabled ~= false and type(connection.Fire) == "function" then
+                                local fireOk, fireErr = pcall(function() connection:Fire() end)
+                                if fireOk then
+                                    fired, fireMethod = true, signalName
+                                    break
+                                else
+                                    fireError = fireErr
+                                end
+                            end
+                        end
+                    end
+                end
+                if fired then break end
+            end
+        end
+        if not fired then
+            local activated, activationError = pcall(function() button:Activate() end)
+            if activated then
+                fired, fireMethod = true, "Activate"
+            else
+                fireError = activationError or fireError
+            end
+        end
+        if not fired then
+            ctx.notify("Egg Automation", "Could not trigger the native Auto button. Executor UI-event support unavailable" .. (fireError and (": " .. short(fireError)) or "."), "Error")
             return
         end
         task.spawn(function()
-            task.wait(0.35)
+            task.wait(0.45)
             local afterOk, after = pcall(function() return E:isAutoHatching() end)
             if afterOk and beforeOk and after ~= before then
                 hatchState.Text = after and "Active" or "Inactive"
                 ctx.notify("Egg Automation", after and ("Auto Hatch started for " .. currentEgg) or "Auto Hatch stopped.", "Success")
             elseif afterOk then
                 hatchState.Text = after and "Active" or "Inactive"
-                ctx.notify("Egg Automation", "Native button was activated, but Auto Hatch state did not change. Check the game's requirements (group, currency, range).", "Warning")
+                ctx.notify("Egg Automation", "Native " .. tostring(fireMethod) .. " event sent, but Auto Hatch state did not change. Check egg range, group membership and currency.", "Warning")
             else
-                ctx.notify("Egg Automation", "Button activated; Auto Hatch state could not be verified.", "Warning")
+                ctx.notify("Egg Automation", "Native event sent; Auto Hatch state could not be verified.", "Warning")
             end
         end)
     end, { icon = "play", desc = "Activates the game's own Auto button for the currently opened egg. No direct remotes or purchases.", width = 76 })
@@ -1310,7 +1343,7 @@ local RCUIconData = {
 local definition = {
     Id = "rebirth-champions-ultimate",
     Name = "Rebirth Champions: Ultimate",
-    Version = "0.2.13-test",
+    Version = "0.2.14-test",
     Api = 1,
     Tier = "premium",
     PlaceIds = { PLACE_ID },
