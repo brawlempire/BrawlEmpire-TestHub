@@ -388,34 +388,6 @@ local function functionUpvalueSummary(object, name)
 end
 
 local function functionSourceSummary(object, name)
-    local fn = type(object) == "table" and object[name]
-    if type(fn) ~= "function" then return name .. ": unavailable" end
-    local dec = decompile
-    if type(dec) ~= "function" then return name .. " source: decompiler unavailable" end
-    local ok, source = pcall(dec, fn)
-    if not ok or type(source) ~= "string" then return name .. " source: decompile failed" end
-    source = source:gsub("%s+", " ")
-    if #source > 1800 then source = source:sub(1, 1800) .. "..." end
-    return name .. " source: " .. source
-end
-
-    local fn = type(object) == "table" and object[name]
-    if type(fn) ~= "function" then return name .. ": unavailable" end
-    if not debug or type(debug.getupvalues) ~= "function" then
-        return name .. " upvalues: inspection unsupported"
-    end
-    local ok, values = pcall(debug.getupvalues, fn)
-    if not ok or type(values) ~= "table" then return name .. " upvalues: unavailable" end
-    local keys = {}
-    for key in pairs(values) do keys[#keys + 1] = tostring(key) end
-    table.sort(keys)
-    local shown = {}
-    for i = 1, math.min(#keys, 24) do
-        local value = values[keys[i]]
-        shown[#shown + 1] = keys[i] .. "=" .. valueSummary(value)
-    end
-    return name .. " upvalues (" .. tostring(#keys) .. "): " .. (#shown > 0 and table.concat(shown, " | ") or "none")
-end
 
 local function functionConstantSummary(object, name)
     local fn = type(object) == "table" and object[name]
