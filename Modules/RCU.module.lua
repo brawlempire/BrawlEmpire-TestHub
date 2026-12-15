@@ -525,6 +525,8 @@ local function buildEggs(ctx, page)
     ui.info(left, "Safety", "Selector is informational in this build. No hatch, purchase, or automatic spending is triggered.", "shield")
 end
 
+local scanProgressionNetworkObjects
+
 local function buildIndex(ctx, page)
     local ui = ctx.ui
     local left, right = makeTab(ctx, page, "Index Assistant", "book_open")
@@ -589,7 +591,7 @@ local function buildIndex(ctx, page)
     ui.info(left, "Safety", "Read-only scan. No pets are equipped, deleted, traded, or rewards claimed.", "shield")
 end
 
-local function scanProgressionNetworkObjects()
+scanProgressionNetworkObjects = function()
     local roots = {}
     local rootOk, root = pcall(function() return ReplicatedStorage end)
     if rootOk and root then roots[#roots + 1] = root end
@@ -1009,7 +1011,7 @@ local RCUIconData = {
 local definition = {
     Id = "rebirth-champions-ultimate",
     Name = "Rebirth Champions: Ultimate",
-    Version = "0.2.3-test",
+    Version = "0.2.4-test",
     Api = 1,
     Tier = "premium",
     PlaceIds = { PLACE_ID },
