@@ -264,6 +264,68 @@ local function safeGetterSummary(object, name)
     return name .. ": " .. keyPreview(value, 8)
 end
 
+local function functionConstantSummary(object, name)
+    local fn = type(object) == "table" and object[name]
+    if type(fn) ~= "function" then return name .. ": unavailable" end
+    if not debug or type(debug.getconstants) ~= "function" then
+        return name .. ": constants inspection unsupported"
+    end
+    local ok, constants = pcall(debug.getconstants, fn)
+    if not ok or type(constants) ~= "table" then
+        return name .. ": constants unavailable"
+    end
+    local out = {}
+    for _, value in ipairs(constants) do
+        if type(value) == "string" and #value > 0 then
+            out[#out + 1] = value:sub(1, 48)
+        elseif type(value) == "number" or type(value) == "boolean" then
+            out[#out + 1] = tostring(value)
+        end
+        if #out >= 18 then break end
+    end
+    return name .. " constants: " .. (#out > 0 and table.concat(out, " | ") or "no readable constants")
+end
+
+local function indexEggMappingSummary(data, definitions)
+    if type(data) ~= "table" or type(definitions) ~= "table" then
+        return "Index or egg definitions unavailable"
+    end
+    local index = data.index
+    if type(index) ~= "table" then return "Player Index table unavailable" end
+    local eggNames = sortedKeys(definitions)
+    local chosen = eggNames[1]
+    for _, name in ipairs(eggNames) do
+        if name:lower():find("christmas", 1, true) and name:find("2026", 1, true) then
+            chosen = name
+            break
+        end
+    end
+    local definition = definitions[chosen]
+    local pets = type(definition) == "table" and definition.pets
+    if type(pets) ~= "table" then return "Selected egg pet list unavailable: " .. tostring(chosen) end
+    local petNames, matched, sample = {}, 0, {}
+    for key, value in pairs(pets) do
+        local petName = type(key) == "string" and key or (type(value) == "string" and value or nil)
+        if petName then
+            petNames[#petNames + 1] = petName
+            local prefix = petName:lower() .. ":"
+            local found = false
+            for indexKey, owned in pairs(index) do
+                if type(indexKey) == "string" and indexKey:lower():sub(1, #prefix) == prefix and owned then
+                    found = true
+                    break
+                end
+            end
+            if found then matched += 1 end
+            if #sample < 10 then sample[#sample + 1] = petName .. "=" .. (found and "owned" or "missing") end
+        end
+    end
+    table.sort(sample)
+    return "Egg " .. tostring(chosen) .. ": pet entries=" .. tostring(#petNames)
+        .. "; prefix matches=" .. tostring(matched)
+        .. "; sample=" .. (#sample > 0 and table.concat(sample, " | ") or "no string pet names")
+end
+
 
 local function buildEggs(ctx, page)
     local ui = ctx.ui
@@ -346,6 +408,9 @@ local function buildEggs(ctx, page)
         eggOptions, eggOptionLookup = eggOptionsWithCosts(eggs)
         renderEggs(E, eggs)
         if not fresh then addStatus(ui, right, "Egg definitions error", short(eggWhy), "alert-circle") end
+        addStatus(ui, right, "openEgg internals", functionConstantSummary(E, "openEgg"), "code")
+        addStatus(ui, right, "teleportToEgg internals", functionConstantSummary(E, "teleportToEgg"), "code")
+        addStatus(ui, right, "autoHatch internals", functionConstantSummary(E, "autoHatch"), "code")
         ctx.notify("Egg Automation", "Read-only egg API scan complete", "Success")
     end, { icon = "scan-search", desc = "Refreshes egg definitions and safe controller state; does not hatch or spend currency.", width = 76 })
     ui.info(left, "Safety", "Selector is informational in this build. No hatch, purchase, or automatic spending is triggered.", "shield")
@@ -402,6 +467,10 @@ local function buildIndex(ctx, page)
         local fresh, err = readData()
         if not fresh then ctx.notify("Index Assistant", short(err), "Error") return end
         renderIndex(fresh)
+        local definitions, eggErr = eggList()
+        addStatus(ui, right, "Egg-to-Index mapping", indexEggMappingSummary(fresh, definitions), "search")
+        local petController = controller("PetController")
+        addStatus(ui, right, "PetController requestPets", functionConstantSummary(petController, "requestPets"), "code")
         ctx.notify("Index Assistant", "Read-only Index schema scan complete", "Success")
     end, { icon = "scan-search", desc = "Samples Index and claimed-reward shapes and lists matching controller APIs.", width = 76 })
     ui.info(left, "Safety", "Read-only scan. No pets are equipped, deleted, traded, or rewards claimed.", "shield")
@@ -759,7 +828,7 @@ local RCUIconData = {
 local definition = {
     Id = "rebirth-champions-ultimate",
     Name = "Rebirth Champions: Ultimate",
-    Version = "0.1.4-test",
+    Version = "0.1.5-test",
     Api = 1,
     Tier = "premium",
     PlaceIds = { PLACE_ID },
