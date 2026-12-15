@@ -148,7 +148,7 @@ local Accents = {
 }
 
 -- 4. SETTINGS (archivo si existe writefile; si no, solo la sesión)
-local Settings = { Theme = "DefaultDark", Language = "en", LanguageExplicit = false, Notify = true, AntiAFK = true, UIScale = 0.85, PillX = 0.5, PillY = 0.1, Modules = {} } -- English por defecto; Anti-AFK activado por defecto
+local Settings = { Theme = "DefaultDark", Language = "en", LanguageExplicit = false, Notify = true, AntiAFK = true, UISounds = true, UIScale = 0.85, PillX = 0.5, PillY = 0.1, Modules = {} } -- English por defecto; Anti-AFK activado por defecto
 pcall(function()
 	local raw = (isfile and isfile(Config.File) and readfile(Config.File)) or player:GetAttribute("BrawlEmpire")
 	if raw then
@@ -156,6 +156,7 @@ pcall(function()
 	end
 end)
 if type(Settings.Modules) ~= "table" then Settings.Modules = {} end -- archivo antiguo o corrupto
+if type(Settings.UISounds) ~= "boolean" then Settings.UISounds = true end
 if type(Settings.UIScale) ~= "number" then Settings.UIScale = 0.85 end
 Settings.UIScale = math.clamp(Settings.UIScale, 0.65, 1)
 -- Los ajustes antiguos no distinguian el idioma por defecto de una eleccion manual: migrarlos a English una vez.
@@ -314,7 +315,7 @@ Loc.add("es", {
 	["demo.custom"] = "Personalización", ["demo.value"] = "Valor",
 	["demo.dungeon.settings"] = "Ajustes de mazmorra", ["demo.difficulty"] = "Dificultad", ["demo.diff.easy"] = "Fácil", ["demo.diff.normal"] = "Normal",
 	["demo.diff.hard"] = "Difícil", ["demo.actions"] = "Acciones", ["demo.demo"] = "Demo", ["demo.run"] = "Ejecutar", ["demo.executed"] = "Acción de demostración ejecutada",
-	["settings.misc"] = "Varios", ["settings.ui_scale"] = "Tamaño del hub", ["settings.text"] = "Texto", ["settings.text.ph"] = "Escribe un texto...", ["settings.text.received"] = "Texto recibido",
+	["settings.misc"] = "Varios", ["settings.ui_scale"] = "Tamaño del hub", ["settings.ui_sounds"] = "Sonidos de interfaz", ["settings.text"] = "Texto", ["settings.text.ph"] = "Escribe un texto...", ["settings.text.received"] = "Texto recibido",
 	["settings.notify"] = "Notificaciones", ["settings.notify.test"] = "Notificación de prueba",
 	["settings.language"] = "Idioma", ["settings.language.row"] = "Idioma de la interfaz", ["settings.language.desc"] = "Se guarda y se aplica al instante",
 	["settings.language.changed"] = "Idioma cambiado", ["settings.language.pick"] = "Elegir idioma",
@@ -395,7 +396,7 @@ Loc.add("en", {
 	["demo.custom"] = "Customization", ["demo.value"] = "Value",
 	["demo.dungeon.settings"] = "Dungeon Settings", ["demo.difficulty"] = "Difficulty", ["demo.diff.easy"] = "Easy", ["demo.diff.normal"] = "Normal",
 	["demo.diff.hard"] = "Hard", ["demo.actions"] = "Actions", ["demo.demo"] = "Demo", ["demo.run"] = "Run", ["demo.executed"] = "Demo action executed",
-	["settings.misc"] = "Miscellaneous", ["settings.ui_scale"] = "Hub size", ["settings.text"] = "Text", ["settings.text.ph"] = "Enter text...", ["settings.text.received"] = "Input received",
+	["settings.misc"] = "Miscellaneous", ["settings.ui_scale"] = "Hub size", ["settings.ui_sounds"] = "UI Sounds", ["settings.text"] = "Text", ["settings.text.ph"] = "Enter text...", ["settings.text.received"] = "Input received",
 	["settings.notify"] = "Notifications", ["settings.notify.test"] = "Test notification",
 	["settings.language"] = "Language", ["settings.language.row"] = "Interface language", ["settings.language.desc"] = "Saved and applied instantly",
 	["settings.language.changed"] = "Language changed", ["settings.language.pick"] = "Select language",
@@ -598,6 +599,30 @@ local gui = new("ScreenGui", { Name = "BrawlEmpire", ResetOnSpawn = false, Ignor
 local connections = {}
 local function connect(signal, fn) table.insert(connections, signal:Connect(fn)) end
 
+-- UI FEEDBACK: sonidos locales, centralizados y totalmente opcionales.
+local UIAudio = { lastTick = 0, sounds = {} }
+UIAudio.sounds.click = new("Sound", { Name = "BrawlEmpire_Click", SoundId = "rbxassetid://15675032796", Volume = 0.20 }, game:GetService("SoundService"))
+UIAudio.sounds.tick = new("Sound", { Name = "BrawlEmpire_Tick", SoundId = "rbxassetid://16480568821", Volume = 0.16 }, game:GetService("SoundService"))
+UIAudio.play = function(kind)
+	if Settings.UISounds ~= true then return end
+	if kind == "tick" then
+		if os.clock() - UIAudio.lastTick < 0.08 then return end
+		UIAudio.lastTick = os.clock()
+	end
+	pcall(function()
+		local sound = UIAudio.sounds[kind] or UIAudio.sounds.click
+		sound.TimePosition = 0
+		game:GetService("SoundService"):PlayLocalSound(sound)
+	end)
+end
+UIAudio.bind = function(object)
+	if not object:IsA("GuiButton") or object:GetAttribute("BEAudioBound") then return end
+	object:SetAttribute("BEAudioBound", true)
+	object.Activated:Connect(function() UIAudio.play("click") end)
+end
+for _, object in ipairs(gui:GetDescendants()) do UIAudio.bind(object) end
+connect(gui.DescendantAdded, UIAudio.bind)
+
 -- 7. DRAG CONTROLLER (un solo arrastre activo: ventana, cápsula o slider)
 local active
 local function isPress(i)
@@ -723,6 +748,7 @@ end
 local modal
 local function closeModal()
 	if not modal then return end
+	UIAudio.play("tick")
 	local m = modal
 	modal = nil
 	tween(m, { BackgroundTransparency = 1 }, 0.18)
@@ -871,6 +897,7 @@ local function slider(sec, name, min, max, default, callback, ic)
 		local page = r:FindFirstAncestorOfClass("ScrollingFrame")
 		page.ScrollingEnabled = false
 		local function move(p)
+			UIAudio.play("tick")
 			local ratio = math.clamp((p.X - bar.AbsolutePosition.X) / math.max(bar.AbsoluteSize.X, 1), 0, 1)
 			local v = math.floor(min + (max - min) * ratio + 0.5)
 			fill.Size = UDim2.fromScale(ratio, 1)
@@ -964,6 +991,7 @@ local function revealTab(key) -- desplaza la barra para que la pestaña activa q
 end
 local function showTab(name)
 	if current == name then return end
+	UIAudio.play("tick")
 	current = name
 	for n, p in pairs(pages) do
 		p.frame.Visible = n == name
@@ -1084,7 +1112,11 @@ toggle(quick, "quick.notify", "quick.notify.desc", Settings.Notify, function(v)
 	Settings.Notify = v
 	save()
 end, "bell")
-action(quick, "quick.themes", "common.open", openThemes, { rowIcon = "palette" })
+toggle(quick, "settings.ui_sounds", nil, Settings.UISounds, function(v)
+	Settings.UISounds = v
+	save()
+end, "bell")
+	action(quick, "quick.themes", "common.open", openThemes, { rowIcon = "palette" })
 
 local function changed(title) return function(v) -- titulo y valor pueden ser claves (se traducen en la notificacion)
 	notify(title, type(v) == "boolean" and (v and "common.on" or "common.off") or tostring(v))
@@ -1106,6 +1138,10 @@ do
 		if pillScale then pillScale.Scale = Settings.UIScale end
 		save()
 	end, "sliders")
+	toggle(s, "settings.ui_sounds", nil, Settings.UISounds, function(v)
+		Settings.UISounds = v
+		save()
+	end, "bell")
 	toggle(s, "Anti-AFK", "Prevents idle disconnects when the executor supports VirtualUser.", Settings.AntiAFK ~= false, function(v)
 		Settings.AntiAFK = v
 		save()
@@ -1748,6 +1784,7 @@ do
 		end
 	end
 	local function openSelector(fromHome)
+		UIAudio.play("tick")
 		selectorFromHome = fromHome == true
 		-- Altura ajustada al número de módulos: compacta con pocos juegos y scroll al superar el máximo.
 		local count = #M.info()
