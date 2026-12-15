@@ -1713,12 +1713,10 @@ do
 				end)
 			end, loading and C.Second or (it.Compat == "active" and C.Green or C.Accent))
 			act.TextSize = 9
-			act.Text = ""
 			act.TextXAlignment = Enum.TextXAlignment.Right
 			act.Active, act.AutoButtonColor = not loading and busyId == nil, not loading and busyId == nil
 			local actionIcon = loading and "loader-2" or it.Compat == "active" and "play" or it.Compat == "compatible" and "download" or it.Compat == "error" and "rotate-cw" or it.Compat == "incompatible" and "info" or "lock"
 			local actionGlyph = icon(act, actionIcon, 14, UDim2.fromOffset(8, 6), C.Text)
-			label(act, actionKey, 9, UDim2.new(1, -29, 1, 0), UDim2.fromOffset(24, 0), C.Text, true).TextXAlignment = Enum.TextXAlignment.Center
 			if loading then task.spawn(function()
 				while actionGlyph.Parent and busyId == it.Id do actionGlyph.Rotation = (os.clock() * 300) % 360 task.wait(0.03) end
 			end) end
