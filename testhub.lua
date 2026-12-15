@@ -1702,7 +1702,7 @@ do
 		list(modalList, rowGap)
 		renderModal()
 		for _, object in ipairs(panel:GetDescendants()) do
-			if object:IsA("GuiObject") and object ~= selectorArt and object ~= selectorShade then object.ZIndex = math.max(object.ZIndex, panel.ZIndex + 3) end
+			if object:IsA("GuiObject") and object ~= selectorArt and object ~= selectorShade then object.ZIndex = object.ZIndex + 3 end
 			if object:IsA("Frame") and object.Parent == modalList then object.BackgroundTransparency = 0.34 end
 		end
 		local overlay = modal
