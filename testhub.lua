@@ -602,7 +602,7 @@ local function connect(signal, fn) table.insert(connections, signal:Connect(fn))
 -- UI FEEDBACK: sonidos locales, centralizados y totalmente opcionales.
 local UIAudio = { lastTick = 0, sounds = {} }
 UIAudio.sounds.click = new("Sound", { Name = "BrawlEmpire_Click", SoundId = "rbxassetid://15675032796", Volume = 0.20 }, game:GetService("SoundService"))
-UIAudio.sounds.tick = new("Sound", { Name = "BrawlEmpire_Tick", SoundId = "rbxassetid://16480568821", Volume = 0.16 }, game:GetService("SoundService"))
+UIAudio.sounds.tick = new("Sound", { Name = "BrawlEmpire_Tick", SoundId = "rbxassetid://15675032796", Volume = 0.14 }, game:GetService("SoundService"))
 UIAudio.play = function(kind)
 	if Settings.UISounds ~= true then return end
 	if kind == "tick" then
