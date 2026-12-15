@@ -1578,13 +1578,25 @@ do
 			round(card, 10)
 			local stroke = line(card, it.Id == M.current() and C.Accent or C.Border)
 			stroke.Transparency = it.Id == M.current() and 0.12 or 0.65
-			icon(card, it.Icon, 30, UDim2.fromOffset(12, 17), C.Accent)
-			local title = label(card, it.Name, 12, UDim2.new(1, -190, 0, 20), UDim2.fromOffset(52, 9), C.Text, true)
+			local thumb = new("ImageLabel", { Size = UDim2.fromOffset(48, 48), Position = UDim2.fromOffset(8, 8), BackgroundColor3 = C.Second,
+				BackgroundTransparency = 0, ScaleType = Enum.ScaleType.Crop, Image = "" }, card)
+			round(thumb, 8)
+			local gameId = it.GameIds[1] or it.PlaceIds[1]
+			if gameId then
+				local ok = pcall(function() thumb.Image = "rbxthumb://type=GameIcon&id=" .. tostring(gameId) .. "&w=150&h=150" end)
+				if not ok or thumb.Image == "" then icon(card, it.Icon or "games", 24, UDim2.fromOffset(20, 20), C.Accent) end
+			else
+				icon(card, it.Icon or "games", 24, UDim2.fromOffset(20, 20), C.Accent)
+			end
+			local title = label(card, it.Name, 12, UDim2.new(1, -206, 0, 20), UDim2.fromOffset(66, 9), C.Text, true)
 			title.TextTruncate = Enum.TextTruncate.AtEnd
 			local sub = label(card, "v" .. tostring(it.Version) .. "  ·  " .. T("tier." .. it.Tier), 9,
-				UDim2.new(1, -190, 0, 16), UDim2.fromOffset(52, 33), C.Muted)
+				UDim2.new(1, -206, 0, 16), UDim2.fromOffset(66, 33), C.Muted)
 			sub.TextTruncate = Enum.TextTruncate.AtEnd
-			local status = label(card, T("status." .. it.Compat), 9, UDim2.fromOffset(112, 16), UDim2.new(1, -124, 0, 7), stColor, true)
+			local stateIcon = it.Compat == "active" and "check" or it.Compat == "compatible" and "play" or it.Compat == "locked" and "lock"
+				or it.Compat == "error" and "alert_triangle" or "circle_x"
+			icon(card, stateIcon, 12, UDim2.new(1, -126, 0, 8), stColor)
+			local status = label(card, T("status." .. it.Compat), 8, UDim2.fromOffset(102, 16), UDim2.new(1, -112, 0, 7), stColor, true)
 			status.TextXAlignment = Enum.TextXAlignment.Right
 			local actionText = it.Compat == "active" and T("act.open") or it.Compat == "compatible" and T("act.load")
 				or it.Compat == "error" and T("act.retry") or nil
@@ -1603,6 +1615,10 @@ do
 					end
 				end, C.Accent)
 				act.TextSize = 10
+				if it.Compat == "active" then
+					act.BackgroundColor3 = C.Accent
+					line(act, C.Accent).Transparency = 0.2
+				end
 			else
 				local tag = label(card, it.Compat == "locked" and T("status.locked") or T("status.incompatible"), 9,
 					UDim2.fromOffset(112, 20), UDim2.new(1, -124, 1, -27), stColor, true)
@@ -1623,6 +1639,22 @@ do
 		local contentHeight = count > 0 and (count * rowHeight + (count - 1) * rowGap) or 42
 		local desiredHeight = 64 + contentHeight + 12
 		local panel = openModal(T("sel.title"), 560, desiredHeight, "games")
+		-- Branding exclusivo del selector: reutiliza el logo y los recursos existentes.
+		for _, child in ipairs(panel:GetChildren()) do
+			if child:IsA("TextLabel") and child.Text == T("sel.title") then
+				child.Position, child.Size = UDim2.fromOffset(54, 1), UDim2.new(1, -150, 0, 22)
+				child.TextYAlignment = Enum.TextYAlignment.Bottom
+			elseif child:IsA("ImageLabel") and child.Position.X.Offset == 14 then
+				child.Visible = false
+			end
+		end
+		logo(panel, UDim2.fromOffset(12, 2))
+		local subtitle = label(panel, "Select an experience", 9, UDim2.new(1, -150, 0, 14), UDim2.fromOffset(54, 24), C.Muted)
+		subtitle.Name = "SelectorSubtitle"
+		local testPill = box(panel, UDim2.fromOffset(38, 18), UDim2.new(1, -82, 0, 10), C.Accent, { BackgroundTransparency = 0.86 })
+		round(testPill, 6)
+		line(testPill, C.Accent).Transparency = 0.45
+		label(testPill, "TEST", 8, UDim2.fromScale(1, 1), nil, C.Accent, true).TextXAlignment = Enum.TextXAlignment.Center
 		selectorOpen = true
 		-- Sin tarjeta de experiencia/IDs de depuración: la lista de módulos es el contenido principal.
 		modalInfo = nil
