@@ -690,7 +690,9 @@ local function travelApiDiscoverySummary()
                 end
             end
         if moduleScript.Name == "MapController" and type(object.getCurrentMap) == "function" then
-            local mapData = readData()\n            local definitions = eggList()\n            rows[#rows+1] = mapCatalogueSummary(object, mapData, definitions)
+            local mapData = readData()
+            local definitions = eggList()
+            rows[#rows+1] = mapCatalogueSummary(object, mapData, definitions)
         end
         if moduleScript.Name == "MapController" and type(object.setCurrentMap) == "function" then
             rows[#rows+1] = "MapController setCurrentMap dependency details: " .. functionUpvalueTableDetails(object, "setCurrentMap", 8)
