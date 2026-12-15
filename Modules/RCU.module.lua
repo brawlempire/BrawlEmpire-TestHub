@@ -523,6 +523,34 @@ local function nativeAutoButtonSummary()
         .. (#shown > 0 and table.concat(shown, " || ") or "none")
 end
 
+local function nativeEggControlsSummary()
+    local root
+    local ok = pcall(function()
+        root = player.PlayerGui.MainUI.Menus.EggDisplayFrame.Main
+    end)
+    if not ok or not root then return "EggDisplayFrame.Main unavailable" end
+    local out = {}
+    local function describe(object)
+        local name, className, text, visible, active, size = "?", "?", "", "?", "?", "?"
+        pcall(function()
+            name, className = object.Name, object.ClassName
+            if object:IsA("TextLabel") or object:IsA("TextButton") then text = tostring(object.Text or "") end
+            if object:IsA("GuiObject") then
+                visible = tostring(object.Visible)
+                active = tostring(object.Active)
+                size = string.format("%.0fx%.0f", object.AbsoluteSize.X, object.AbsoluteSize.Y)
+            end
+        end)
+        return className .. " " .. name .. ' text="' .. text:sub(1, 28) .. '" visible=' .. visible .. " active=" .. active .. " size=" .. size
+    end
+    for _, object in ipairs(root:GetDescendants()) do
+        if #out >= 55 then break end
+        out[#out + 1] = describe(object)
+    end
+    table.sort(out)
+    return "Main descendants (" .. tostring(#out) .. " shown): " .. (#out > 0 and table.concat(out, " || ") or "none")
+end
+
 local function functionUpvalueShapeSummary(object, name)
     local fn = type(object) == "table" and object[name]
     if type(fn) ~= "function" then return name .. ": unavailable" end
@@ -697,6 +725,12 @@ local function buildEggs(ctx, page)
         addStatus(ui, right, "inputs dependency structure", functionUpvalueShapeSummary(E, "inputs"), "code")
         addStatus(ui, right, "teleport dependency structure", functionUpvalueShapeSummary(E, "teleportToEgg"), "code")
         addStatus(ui, right, "getEggModel dependency structure", functionUpvalueShapeSummary(E, "getEggModel"), "code")
+        addStatus(ui, right, "Native EggDisplay controls", nativeEggControlsSummary(), "mouse-pointer-click")
+        addStatus(ui, right, "EggController KnitStart constants", functionConstantSummary(E, "KnitStart"), "code")
+        addStatus(ui, right, "EggController KnitStart dependencies", functionUpvalueShapeSummary(E, "KnitStart"), "code")
+        addStatus(ui, right, "EggController inputs signature", methodSignature(E, "inputs"), "code")
+        addStatus(ui, right, "EggController tweenInputButton signature", methodSignature(E, "tweenInputButton"), "code")
+        addStatus(ui, right, "EggController tweenInputButton constants", functionConstantSummary(E, "tweenInputButton"), "code")
         addStatus(ui, right, "inputs source", functionSourceSummary(E, "inputs"), "code")
         copyDiagnosticsNow(ctx, right, "Eggs")
         ctx.notify("Egg Automation", "Read-only egg API scan complete", "Success")
@@ -1190,7 +1224,7 @@ local RCUIconData = {
 local definition = {
     Id = "rebirth-champions-ultimate",
     Name = "Rebirth Champions: Ultimate",
-    Version = "0.2.10-test",
+    Version = "0.2.11-test",
     Api = 1,
     Tier = "premium",
     PlaceIds = { PLACE_ID },
