@@ -91,7 +91,7 @@ local IconData = {
 	eye = "iVBORw0KGgoAAAANSUhEUgAAAEAAAABACAYAAACqaXHeAAAACXBIWXMAAA7EAAAOxAGVKw4bAAAEvElEQVR4nO2a24uVVRTAPx1LncgcnbdqxkrtpcJArMay0iGhhzJNew6pTBCTes28VCC91FuBjmlSFEFWHqeIzEtodIGiiCx6a5z+gXJUZn6xOEs4Tfu2vvOdM6PtHxw4nO+stfZ1rbXX/ooik8lkMplMJpNpOcA04HpgKdAPrNFPv/4mz6YVlwvAAuBp4ADwI3CBOBf0vwdUdn5xKQEsBLYDp6mOX4BtMqDFZAV4ABgExmgdovswsKKYLFDfuydoP4eAmyey43OBgRbPeIzzwKvAnIlY7sOGhv4MvA48BdwL3Ah0AR36ke836bMNwBsqk8oZiSTt6PgU4KXEWf8GeEZCWxP2JCxuAb5LsDeqzndKtb1WgJnA+5FGyMAcBO4qKgboA2oJA/EeMKNq41cBRyKGvwKWVGrY3ZaVwE+RtnwGdFZlcAZwLGDsb2ATMLUSg+kZ5WbgbKBdR5peCcDUyLKXZOcWo85rgMeAncBe/ezU32YZdd0K/BbZDuUnBngxMsJdBl03aHp7LqBTnr0FzDOG49AK3V628w+qZ3VRsywvzelDHR/PiIRMo4P+xKNL+rDS2vm5wJ8ehV8A0w26XqE8u4y+6nggT0herQWwL3AomW3Qs57m2WCw1xU4hA2kKrnDk+iIt19k3POhZT+kW6mmM+RDPH2v0TH+5dAjfepLUfClpyGbUhuhesThufgDeLgxY9MMc5UOiov9RtuSgbo4FhNc4RE8aQknGurOeTp/XUCux7MaRiwhUsO3JGYu7g8JDpZeOv/WIzHdxUMJso94ZNca2+DbyrWQAxlzCHxgMRzIH4ZSDio6e65VsKNEOz70TOh/IwL1o6gL0+yrLqkTjOewQd61EveULNa4WOb68zLPn5eWMLzHoWfQIP+pQ353iXbcbRmAbs8WOFjRFjhj2ALDFW2Bj5K3gKAFR5eA6XwPrPOM/KoEWbkncPFoRcu/FhJa7hE6ZQyDszxhUBxhT0Cu1zP7EgavNtiXMtvXnr7cFxM+4RHcnNoA1SOnOjxbYXXjgOqyXxOoM+4z2n7Wo+doivASjy+QlPR2QyPm6cz5GFZvPxg4eF2022NMhSVtH4/0aXGqkr2expw21gAep3meNNibEyiQpEcR6kmR74By3FgL2NVE51821gR855ghyym2sfjoK4hI8WFmkYjMYqR+Nx7573qD/k4thLoYLX1nQL3O7uOoFE4MusTD74/4hRGtRVj2fHfkam5rqc43eOd3A8plv91WGNAQKXnCDk2ZB3Sg11pCnepaBPweaN/bTVergemRO4Gzev7uaMqQrU0demMUWk2yJa6symBnYI81XoVVfiPkyfC+jbTF5KMsRcfQdrjIx8A9RcXoaTXlauwdS9HWhJautgWiQyPfa0bW24Q9cZzPAT8k2JM2bW3Z5aijdOar3/kSqN3ARilJ6btDXXrFdYV+X6DPNup/fzXol7YsL9oJMBt4LXE1tIoxDa3dbe18I8CdelnSbj6Xul8xWaB+lD7U4hUxqkUOf2V3ogHmAy8YX3GJIbqel1driksJ6u8CyTngTfXk8lJTjPMaQUTmCblhKi4XqGdw1+rrLv1aGFmt3/v0Wdsyykwmk8lkMplM8T/mHwNtcXlSurugAAAAAElFTkSuQmCC",
 	eye_off = "iVBORw0KGgoAAAANSUhEUgAAAEAAAABACAYAAACqaXHeAAAACXBIWXMAAA7EAAAOxAGVKw4bAAAEq0lEQVR4nO2bW6iVRRTHx67aRTS7PHShq4FiUFoZ5rEiKzxaKZQPvRhE+VIpQVAkVj5UvvUQPVinTkEvFcnpcoIiuxdRRNDdiiDTl+hBDNPc/mK116HtObPmm/nOfN/ZZ+/9hw2bj2/WWvOfmTVr1qzPuR56OATAHGAFMMt1G4DN/I/dQL/rFgBzGYt9wHLXDQCWewjoHhKAE3XadzUJ/drZribhOmBvgIQbXKeDHgmuEhKAKcBpwCXAMuAm/V0PXAacDRzlOpEEmtvsdxRjP/A18AKwFji/2l7WRALwOeXxA/AQMNtNRhKAI4CDjB8i4w1gaX29jyPhH+AWF4BO65x4T/yGayMSBBsCbS8GdpAXMiMGgJl1k7AvYJC5HMTDA/OAc4HjW54fA5wJLAbuAJ4EvkkgYhdwbR2dP0ydUWg9ZwuWgFOBdZEOtAE8LDbm0D0GwNHAS5Ejkj1iBBYBWyN0vyi2uszKjwPeiex8ZSSoLQuBTwp0bwOOzTnybweU/a3BS50kyFK8E/grYJfYPDWHopcLApR5E3WAUt3fB+wT26eMR8GDBfvwjJZ3J4qEGWqLhY1lBS9Tz+rDa77pVUCCLJOVOTrt0TsVGDb0NpK3SJqs/mYI/CjkYApIkO1zbY5Oe/ROC8yEHUnBEjBoCPqxddqXJKFR4XI4AfjJ0DsQK+RSI9ARjzs3wZg12KjaMe41iF8QI+BDw+i7Eg15JkBA1SSsN3S+X9TwKqPhxykhpvoQOSEWoco44VND55JQw2FPA1kOixINuDmi83VEjL6l/LrVYKbRYGsJ5Y965PxRd5wADBkDOnZHAJYYxiWNvsoa8DFfd7AEXG7o6vO93Bf9crlt9L+pVycJAZ/Wl7IE3iyh+BGPnN9H4vK6SADe9cg/aMYywKuGUQsTFa825NzY8k6lJGj+wIdXioIgH76SzG7iNug7Iu8EzogkoVE2bAaOBL4wRv+iosbbDIPWJxrxnCFHSFgVuRzE4FUlCNhoyBuKabwAOOBpLEbOTzDiLE2WhBKZw/r7M/De/sQbqAuM2RcXCguAJwxjfpU6AhcJ4HbyIOUGyjoRPu4S1/AuQ9AHKfk24LG6SNDLV9/ob0/OEQJXGkthJN82LUHWbQXLIScJX3qm/uKkzo8AuC9gjCRGTnGR0IuPwcClCjp6T+tRutQWqT5sZ4u8dbE2WlNK8uwWfhGn4xIATNeagE3As9rhTbozTM8RJ2gm+8IUf+UKrrOsAGmEZUmeHu46tVKFZtLxLcL4rMy5IUJ3UZxwb26doWn1PMUYLu10yl3IClbn1FfkE+6PLHb4FrgHOMeVhLRVGSKLXMHSuAFcrUFRLH4GngLuBq4BzgNO1lS2/E7SZ0sl9whs0TYpqLeEj6Y335Kp9CUX6q9jBOZLzmACOttoq2JOmim1oUD0mAMHdEvua5st0qjq2JC5KErKZR4Q2aN0tScJo8i4VUNgKXPZE9HZPfruoLY9pNOj0fYkGKWy4jeu0E9zVuh/eXZ6mfv8SUVCVeiR4HoktH76E/roo7/bSdid5Zg8yUno/E9/CkiILvTolA/BWr+G2+y6DcAsjTfmTLQtPbg2w7+IObS0aAGRNAAAAABJRU5ErkJggg==",
 }
-local IconAlias = { farm = "tractor", sub_farm = "sprout", sea_esp = "compass", player = "user", trials = "swords", shop = "cart", misc = "settings", status = "shield", credits = "users", minimize = "minus", close = "x", shield_check = "shield", alert_triangle = "warning", circle_x = "error", refresh_cw = "refresh", dungeon = "castle", key = "key_round", games = "globe", egg = "gem", sparkles = "star", map_pin = "compass", list = "copy", code_2 = "terminal", play = "rocket", flask_conical = "terminal", check_circle_2 = "circle_check", x_circle = "error", loader_2 = "loader_circle", arrow_right = "chevron", download = "save", rotate_cw = "refresh", store = "cart", package = "badge", tag = "badge", percent = "activity", sliders_horizontal = "sliders", user_cog = "user", crown = "crown", map = "compass", paw_print = "gem", code = "terminal" }
+local IconAlias = { farm = "tractor", sub_farm = "sprout", sea_esp = "compass", player = "user", trials = "swords", shop = "cart", misc = "settings", status = "shield", credits = "users", minimize = "minus", close = "x", shield_check = "shield", alert_triangle = "warning", circle_x = "error", refresh_cw = "refresh", dungeon = "castle", key = "key_round", games = "globe" }
 -- <ICONLIB:END>
 local B64 = "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/"
 local B64Map = {}
@@ -108,7 +108,6 @@ local function b64decode(s)
 end
 local iconAssets = {}
 local function iconAsset(name)
-	name = tostring(name or ""):gsub("%-", "_")
 	name = IconAlias[name] or name
 	if iconAssets[name] ~= nil then return iconAssets[name] end
 	local custom = getcustomasset or getsynasset
@@ -741,10 +740,9 @@ local function openModal(title, width, height, ic)
 		round(logo, 8)
 		label(panel, title, 13, UDim2.new(1, -190, 0, 19), UDim2.fromOffset(52, 5), nil, true)
 		label(panel, "sel.subtitle", 9, UDim2.new(1, -190, 0, 15), UDim2.fromOffset(52, 25), C.Muted)
-		local env = box(panel, UDim2.fromOffset(62, 20), UDim2.new(1, -140, 0, 10), C.Second)
+		local env = box(panel, UDim2.fromOffset(48, 20), UDim2.new(1, -126, 0, 10), C.Second)
 		round(env, 7) line(env, C.Accent).Transparency = 0.55
-		icon(env, "flask-conical", 11, UDim2.fromOffset(7, 4), C.Accent)
-		local tag = label(env, "TEST", 9, UDim2.new(1, -22, 1, 0), UDim2.fromOffset(20, 0), C.Accent, true)
+		local tag = label(env, "TEST", 9, UDim2.fromScale(1, 1), nil, C.Accent, true)
 		tag.TextXAlignment = Enum.TextXAlignment.Center
 	elseif ic then
 		icon(panel, ic, 16, UDim2.fromOffset(14, 12), C.Accent)
@@ -860,10 +858,9 @@ local function toggle(sec, name, desc, default, callback, ic)
 		if callback then callback(on) end
 	end)
 end
-local function slider(sec, name, min, max, default, callback, ic)
-	local rowIcon = ic or (name:lower():find("price", 1, true) and "percent" or nil)
-	local r = row(sec, name, nil, 56, rowIcon)
-	r:FindFirstChildOfClass("TextLabel").Position = UDim2.fromOffset(rowIcon and 34 or 10, 6)
+local function slider(sec, name, min, max, default, callback)
+	local r = row(sec, name, nil, 56)
+	r:FindFirstChildOfClass("TextLabel").Position = UDim2.fromOffset(10, 6)
 	local value = label(r, tostring(default), 11, UDim2.fromOffset(50, 18), UDim2.new(1, -60, 0, 6), C.Accent, true)
 	value.TextXAlignment = Enum.TextXAlignment.Right
 	local hit = box(r, UDim2.new(1, -28, 0, 24), UDim2.fromOffset(14, 28), nil, { Active = true })
@@ -889,8 +886,7 @@ local function slider(sec, name, min, max, default, callback, ic)
 	end)
 end
 local function dropdown(sec, name, options, callback)
-	local rowIcon = name:lower():find("market item", 1, true) and "tag" or nil
-	local r = row(sec, name, nil, nil, rowIcon)
+	local r = row(sec, name)
 	local current, b, shown
 	b = button(r, "", UDim2.fromOffset(104, 30), UDim2.new(1, -112, 0.5, -15), function()
 		local panel = openModal(name, 260, 52 + #options * 36)
@@ -1101,8 +1097,8 @@ end end
 -- se registran exclusivamente desde su módulo; no crear demos heredadas en el shell.
 do
 	local p = addTab("tab.player", "user", "Player")
-	toggle(section(p.left, "demo.player.settings", "user"), "demo.example", "demo.example.desc", false, nil, "user-cog")
-	slider(section(p.right, "demo.custom", "palette"), "demo.value", 0, 100, 25, nil, "sliders-horizontal")
+	toggle(section(p.left, "demo.player.settings", "user"), "demo.example", "demo.example.desc", false)
+	slider(section(p.right, "demo.custom", "palette"), "demo.value", 0, 100, 25)
 end
 do
 	local p = addTab("tab.misc", "settings", "Misc") -- visible como Settings en inglés
@@ -1584,19 +1580,10 @@ do
 			summary.Text = T("sel.empty")
 			summaryStatus.Text = T("sel.empty.hint")
 			summaryStatus.TextColor3 = C.Muted
-			summaryThumb.Visible = false
-			summaryFallback.Visible = true
 		else
 			summary.Text = it.Name .. "  ·  v" .. it.Version
 			summaryStatus.Text = T("status." .. it.Compat) .. "  ·  " .. T("tier." .. it.Tier)
 			summaryStatus.TextColor3 = stateColor(it.Compat)
-			local summaryId = it.GameIds and (it.GameIds[1] or game.GameId) or nil
-			if summaryId then
-				summaryThumb.Image = "rbxthumb://type=GameIcon&id=" .. tostring(summaryId) .. "&w=150&h=150"
-				summaryThumb.Visible = true
-				summaryFallback.Visible = false
-				task.delay(4, function() if summaryThumb.Parent and not summaryThumb.IsLoaded then summaryThumb.Visible = false summaryFallback.Visible = true end end)
-			else summaryThumb.Visible = false summaryFallback.Visible = true end
 		end
 	end
 	local function renderModal()
@@ -1617,66 +1604,35 @@ do
 		for _, it in ipairs(items) do
 			local loading = busyId == it.Id
 			local stColor = loading and C.Accent or stateColor(it.Compat)
-			local card = box(modalList, UDim2.new(1, -8, 0, 72), nil, C.Card, {
-				BackgroundTransparency = it.Compat == "incompatible" and 0.42 or 0.12
+			local card = box(modalList, UDim2.new(1, -8, 0, 64), nil, C.Card, {
+				BackgroundTransparency = it.Compat == "incompatible" and 0.42 or 0.18
 			})
 			round(card, 10)
 			local stroke = line(card, it.Compat == "active" and C.Accent or (loading and C.Accent or C.Border))
 			stroke.Transparency = (it.Compat == "active" or loading) and 0.08 or 0.62
-			if it.Compat == "active" or loading then
-				gradient(card, C.Accent:Lerp(C.Card, 0.72), C.Card, 0)
-				box(card, UDim2.new(0, 3, 1, -12), UDim2.fromOffset(0, 6), C.Accent)
-			end
 
-			-- Cuadro de arte: GameIcon usa UniverseId; si no carga, intenta PlaceId y deja visible el icono Lucide.
-			local gameIconId, placeIconId
-			for _, gid in ipairs(it.GameIds or {}) do if gid == game.GameId then gameIconId = gid break end end
-			gameIconId = gameIconId or (it.GameIds and it.GameIds[1])
-			placeIconId = it.PlaceIds and it.PlaceIds[1]
-			local artBox = box(card, UDim2.fromOffset(48, 48), UDim2.fromOffset(8, 12), C.Second, { ClipsDescendants = true })
+			-- Thumbnail real de la experiencia (GameIcon usa UniverseId/GameId); Lucide queda debajo como fallback.
+			local thumbId
+			for _, gid in ipairs(it.GameIds or {}) do if gid == game.GameId then thumbId = gid break end end
+			thumbId = thumbId or (it.GameIds and it.GameIds[1]) or (it.PlaceIds and it.PlaceIds[1])
+			local artBox = box(card, UDim2.fromOffset(48, 48), UDim2.fromOffset(8, 8), C.Second, { ClipsDescendants = true })
 			round(artBox, 8)
-			line(artBox, C.Border).Transparency = 0.35
 			icon(artBox, it.Compat == "locked" and "lock" or "gamepad-2", 24, UDim2.fromOffset(12, 12), C.Accent)
-			local thumb
-			local function setGameThumb(id)
-				if not id then return end
-				if not thumb then
-					thumb = new("ImageLabel", { Size = UDim2.fromScale(1, 1), BackgroundTransparency = 1, ScaleType = Enum.ScaleType.Crop }, artBox)
-					round(thumb, 8)
-				end
-				thumb.Image = "rbxthumb://type=GameIcon&id=" .. tostring(id) .. "&w=150&h=150"
-				task.delay(4, function()
-					if not thumb or not thumb.Parent or thumb.IsLoaded then return end
-					if id == gameIconId and placeIconId and placeIconId ~= id then
-						setGameThumb(placeIconId)
-					else
-						thumb:Destroy()
-						thumb = nil
-					end
-				end)
+			if thumbId then
+				local thumb = new("ImageLabel", { Size = UDim2.fromScale(1, 1), BackgroundTransparency = 1, Image = "rbxthumb://type=GameIcon&id=" .. tostring(thumbId) .. "&w=150&h=150", ScaleType = Enum.ScaleType.Crop }, artBox)
+				round(thumb, 8)
 			end
-			setGameThumb(gameIconId or placeIconId)
 
 			local title = label(card, it.Name, 12, UDim2.new(1, -194, 0, 20), UDim2.fromOffset(64, 8), C.Text, true)
 			title.TextTruncate = Enum.TextTruncate.AtEnd
-			local versionPill = box(card, UDim2.fromOffset(86, 17), UDim2.fromOffset(64, 43), C.Second, { BackgroundTransparency = 0.12 })
-			round(versionPill, 6)
-			label(versionPill, "v" .. tostring(it.Version), 8, UDim2.fromScale(1, 1), nil, C.Muted, true).TextXAlignment = Enum.TextXAlignment.Center
-			local planPill = box(card, UDim2.fromOffset(70, 17), UDim2.fromOffset(154, 43), C.Second, { BackgroundTransparency = 0.12 })
-			round(planPill, 6)
-			icon(planPill, "crown", 10, UDim2.fromOffset(5, 3), C.Pink)
-			label(planPill, "tier." .. it.Tier, 8, UDim2.new(1, -19, 1, 0), UDim2.fromOffset(17, 0), C.Muted, true).TextXAlignment = Enum.TextXAlignment.Center
+			local sub = label(card, "v" .. tostring(it.Version) .. "  ·  " .. T("tier." .. it.Tier), 9,
+				UDim2.new(1, -194, 0, 16), UDim2.fromOffset(64, 32), C.Muted)
+			sub.TextTruncate = Enum.TextTruncate.AtEnd
 
 			local badge = box(card, UDim2.fromOffset(112, 18), UDim2.new(1, -124, 0, 6), stColor, { BackgroundTransparency = 0.86 })
 			round(badge, 7)
-			local statusIcon = loading and "loader-2" or it.Compat == "active" and "check-circle-2" or it.Compat == "compatible" and "sparkles" or it.Compat == "incompatible" and "alert-triangle" or it.Compat == "locked" and "lock" or "x-circle"
-			icon(badge, statusIcon, 12, UDim2.fromOffset(6, 3), stColor)
-			local status = label(badge, loading and "status.loading" or ("status." .. it.Compat), 8, UDim2.new(1, -22, 1, 0), UDim2.fromOffset(20, 0), stColor, true)
-			status.TextXAlignment = Enum.TextXAlignment.Left
-			if loading then task.spawn(function()
-				local spin = badge:FindFirstChildOfClass("ImageLabel")
-				while spin and spin.Parent and busyId == it.Id do spin.Rotation = (os.clock() * 300) % 360 task.wait(0.03) end
-			end) end
+			local status = label(badge, loading and "status.loading" or ("status." .. it.Compat), 8, UDim2.fromScale(1, 1), nil, stColor, true)
+			status.TextXAlignment = Enum.TextXAlignment.Center
 
 			local actionKey = loading and "act.loading"
 				or it.Compat == "active" and "act.open"
@@ -1715,18 +1671,18 @@ do
 				end)
 			end, loading and C.Second or (it.Compat == "active" and C.Green or C.Accent))
 			act.TextSize = 9
-			act.TextXAlignment = Enum.TextXAlignment.Right
 			act.Active, act.AutoButtonColor = not loading and busyId == nil, not loading and busyId == nil
-			local actionIcon = loading and "loader-2" or it.Compat == "active" and "play" or it.Compat == "compatible" and "download" or it.Compat == "error" and "rotate-cw" or it.Compat == "incompatible" and "info" or "lock"
-			local actionGlyph = icon(act, actionIcon, 14, UDim2.fromOffset(8, 6), C.Text)
-			if loading then task.spawn(function()
-				while actionGlyph.Parent and busyId == it.Id do actionGlyph.Rotation = (os.clock() * 300) % 360 task.wait(0.03) end
-			end) end
-			act.Activated:Connect(function()
-				local scale = act:FindFirstChildOfClass("UIScale") or new("UIScale", { Scale = 1 }, act)
-				tween(scale, { Scale = 0.96 }, 0.05)
-				task.delay(0.06, function() if scale.Parent then tween(scale, { Scale = 1 }, 0.08) end end)
-			end)
+			if loading then
+				act.Text = ""
+				local spinner = icon(act, "loader_circle", 15, UDim2.fromOffset(8, 6), C.Accent)
+				label(act, "act.loading", 9, UDim2.new(1, -27, 1, 0), UDim2.fromOffset(24, 0), C.Text, true)
+				task.spawn(function()
+					while spinner.Parent and busyId == it.Id do
+						spinner.Rotation = (os.clock() * 300) % 360
+						task.wait(0.03)
+					end
+				end)
+			end
 			local selectHit = new("TextButton", { Text = "", BackgroundTransparency = 1, AutoButtonColor = false,
 				Size = UDim2.new(1, -128, 1, 0), Position = UDim2.new(), ZIndex = card.ZIndex + 1 }, card)
 			selectHit.Activated:Connect(function()
@@ -1743,7 +1699,7 @@ do
 	local function openSelector()
 		-- Altura ajustada al número de módulos: compacta con pocos juegos y scroll al superar el máximo.
 		local count = #M.info()
-		local rowHeight, rowGap = 72, 7
+		local rowHeight, rowGap = 64, 7
 		local contentHeight = count > 0 and (count * rowHeight + (count - 1) * rowGap) or 42
 		local desiredHeight = 76 + contentHeight + 12
 		local panel = openModal(T("sel.title"), 560, desiredHeight, "brand")
@@ -1761,12 +1717,10 @@ do
 	local homeSection = section(pages.Home.left, "sel.title", "games")
 	local summaryRow = box(homeSection, UDim2.new(1, 0, 0, 58), nil, C.Card, { BackgroundTransparency = 0.25 })
 	round(summaryRow, 9)
-	local summaryFallback = icon(summaryRow, "gamepad-2", 22, UDim2.fromOffset(10, 18), C.Accent)
-	local summaryThumb = new("ImageLabel", { Size = UDim2.fromOffset(42, 42), Position = UDim2.fromOffset(6, 8), BackgroundTransparency = 1, Visible = false, ScaleType = Enum.ScaleType.Crop }, summaryRow)
-	round(summaryThumb, 7)
-	summary = label(summaryRow, T("sel.empty"), 11, UDim2.new(1, -146, 0, 20), UDim2.fromOffset(56, 9), C.Text, true)
+	icon(summaryRow, "gamepad-2", 22, UDim2.fromOffset(10, 18), C.Accent)
+	summary = label(summaryRow, T("sel.empty"), 11, UDim2.new(1, -132, 0, 20), UDim2.fromOffset(42, 9), C.Text, true)
 	summary.TextTruncate = Enum.TextTruncate.AtEnd
-	summaryStatus = label(summaryRow, T("sel.empty.hint"), 9, UDim2.new(1, -146, 0, 16), UDim2.fromOffset(56, 31), C.Muted)
+	summaryStatus = label(summaryRow, T("sel.empty.hint"), 9, UDim2.new(1, -132, 0, 16), UDim2.fromOffset(42, 31), C.Muted)
 	summaryStatus.TextTruncate = Enum.TextTruncate.AtEnd
 	local openButton = button(summaryRow, "common.open", UDim2.fromOffset(78, 32), UDim2.new(1, -88, 0.5, -16), openSelector, C.Accent)
 	openButton.TextSize = 10
