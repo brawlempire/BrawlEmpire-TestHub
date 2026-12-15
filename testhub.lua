@@ -1523,120 +1523,124 @@ end
 -- <SELECTOR:BEGIN>
 do
 	local M, T = Core.Modules, Core.T
-	-- El selector vive dentro de Home: Games ya no ocupa una cuarta pestaña global.
-	local page = pages.Home
-	local grow = { AutomaticSize = Enum.AutomaticSize.Y }
-	local function holder(sec) -- contenedor que se vacia y se vuelve a llenar sin tocar la cabecera de la seccion
-		local h = box(sec, UDim2.new(1, 0, 0, 0), nil, nil, grow)
-		list(h, 7)
-		return h
+	local summary, summaryStatus, modalList, modalInfo
+	local selectorOpen = false
+	local function stateColor(st)
+		return st == "active" and C.Green or st == "compatible" and C.Accent or st == "locked" and C.Yellow or C.Red
 	end
-	local listBox = holder((section(page.left, "sel.title", "games")))
-	local expBox = holder((section(page.right, "exp.title", "globe")))
-	local detBox = holder((section(page.right, "detail.title", "info")))
-
-	local function clear(h) for _, c in ipairs(h:GetChildren()) do if c:IsA("GuiObject") then c:Destroy() end end end
-	local function stateColor(s) -- colores de estado: acento del tema para "compatible", fijos para el resto
-		return s == "active" and C.Green or s == "compatible" and C.Accent or s == "locked" and C.Yellow or C.Red
+	local function ids(values)
+		return #values == 0 and "-" or (#values == 1 and tostring(values[1]) or (tostring(values[1]) .. " +" .. (#values - 1)))
 	end
-	local function ids(l) return #l == 0 and "-" or (#l == 1 and tostring(l[1]) or (tostring(l[1]) .. " +" .. (#l - 1))) end
-	local function card(parent, ic, color, title, body) -- tarjeta de aviso: icono + titulo + texto
-		local c = box(parent, UDim2.new(1, 0, 0, 0), nil, C.Card, { AutomaticSize = Enum.AutomaticSize.Y, BackgroundTransparency = 0.3 })
-		round(c) line(c, color).Transparency = 0.35 pad(c, 10) list(c, 6)
-		local head = box(c, UDim2.new(1, 0, 0, 20))
-		icon(head, ic, 16, UDim2.fromOffset(0, 2), color)
-		label(head, title, 12, UDim2.new(1, -24, 1, 0), UDim2.fromOffset(24, 0), nil, true)
-		local text = label(c, body, 10, UDim2.new(1, 0, 0, 0), nil, C.Muted)
-		text.AutomaticSize, text.TextWrapped, text.TextTruncate, text.TextYAlignment = Enum.AutomaticSize.Y, true, Enum.TextTruncate.None, Enum.TextYAlignment.Top
+	local function clear(parent)
+		for _, child in ipairs(parent:GetChildren()) do
+			if child:IsA("GuiObject") then child:Destroy() end
+		end
 	end
-
-	local function renderList()
-		clear(listBox)
-		local items, cur = M.info(), M.current()
-		if #items == 0 then row(listBox, T("sel.empty"), T("sel.empty.hint"), 46, "info") return end
+	local function selectedInfo()
+		local id = M.current()
+		return id and M.describe(id) or nil
+	end
+	local function updateSummary()
+		local it = selectedInfo()
+		if not summary or not summary.Parent then return end
+		if not it then
+			summary.Text = T("sel.empty")
+			summaryStatus.Text = T("sel.empty.hint")
+			summaryStatus.TextColor3 = C.Muted
+		else
+			summary.Text = it.Name .. "  ·  v" .. it.Version
+			summaryStatus.Text = T("status." .. it.Compat) .. "  ·  " .. T("tier." .. it.Tier)
+			summaryStatus.TextColor3 = stateColor(it.Compat)
+		end
+	end
+	local function renderModal()
+		if not modalList or not modalList.Parent then return end
+		clear(modalList)
+		local items = M.info()
+		if #items == 0 then
+			local empty = label(modalList, T("sel.empty") .. " — " .. T("sel.empty.hint"), 11, UDim2.new(1, -12, 0, 42), UDim2.fromOffset(6, 8), C.Muted)
+			empty.TextWrapped = true
+			return
+		end
 		for _, it in ipairs(items) do
-			local r = row(listBox, it.Name, T("sel.row", it.Version, ids(it.GameIds)), 46, it.Icon)
-			local st = label(r, T("status." .. it.Compat), 9, UDim2.fromOffset(92, 18), UDim2.new(1, -100, 0, 5), stateColor(it.Compat), true)
-			st.TextXAlignment = Enum.TextXAlignment.Right
-			if it.Id == cur then -- juego seleccionado: borde de acento + marca
-				local stroke = r:FindFirstChildOfClass("UIStroke")
-				stroke.Color, stroke.Transparency, r.BackgroundTransparency = C.Accent, 0.1, 0.15
-				icon(r, "check", 14, UDim2.new(1, -22, 0, 26), C.Accent)
+			local stColor = stateColor(it.Compat)
+			local card = box(modalList, UDim2.new(1, -8, 0, 64), nil, C.Card, { BackgroundTransparency = 0.18 })
+			round(card, 10)
+			local stroke = line(card, it.Id == M.current() and C.Accent or C.Border)
+			stroke.Transparency = it.Id == M.current() and 0.12 or 0.65
+			icon(card, it.Icon, 30, UDim2.fromOffset(12, 17), C.Accent)
+			local title = label(card, it.Name, 12, UDim2.new(1, -190, 0, 20), UDim2.fromOffset(52, 9), C.Text, true)
+			title.TextTruncate = Enum.TextTruncate.AtEnd
+			local sub = label(card, "v" .. it.Version .. "  ·  GameId " .. ids(it.GameIds) .. "  ·  " .. T("tier." .. it.Tier), 9,
+				UDim2.new(1, -190, 0, 16), UDim2.fromOffset(52, 33), C.Muted)
+			sub.TextTruncate = Enum.TextTruncate.AtEnd
+			local status = label(card, T("status." .. it.Compat), 9, UDim2.fromOffset(112, 16), UDim2.new(1, -124, 0, 7), stColor, true)
+			status.TextXAlignment = Enum.TextXAlignment.Right
+			local actionText = it.Compat == "active" and T("act.open") or it.Compat == "compatible" and T("act.load")
+				or it.Compat == "error" and T("act.retry") or nil
+			if actionText then
+				local act = button(card, actionText, UDim2.fromOffset(104, 27), UDim2.new(1, -116, 1, -34), function()
+					if it.Compat == "active" then
+						if not M.open(it.Id) then notify(it.Name, T("detail.none"), "Warning") end
+					elseif it.Compat == "error" then M.load(it.Id)
+					else M.select(it.Id) end
+				end, C.Accent)
+				act.TextSize = 10
+			else
+				local tag = label(card, it.Compat == "locked" and T("status.locked") or T("status.incompatible"), 9,
+					UDim2.fromOffset(112, 20), UDim2.new(1, -124, 1, -27), stColor, true)
+				tag.TextXAlignment = Enum.TextXAlignment.Right
 			end
-			local hit = new("TextButton", { Text = "", BackgroundTransparency = 1, Size = UDim2.fromScale(1, 1), AutoButtonColor = false }, r)
-			hit.Activated:Connect(function()
+			local selectHit = new("TextButton", { Text = "", BackgroundTransparency = 1, AutoButtonColor = false,
+				Size = UDim2.new(1, -128, 1, 0), Position = UDim2.new(), ZIndex = card.ZIndex + 1 }, card)
+			selectHit.Activated:Connect(function()
 				local ok, state = M.select(it.Id)
 				if ok then notify(it.Name, T("notify." .. state), state == "error" and "Error" or (state == "active" and "Success" or "Warning")) end
 			end)
 		end
 	end
-
-	local function renderExperience()
-		clear(expBox)
-		local e = Core.Experience
-		info(expBox, T("exp.name"), e.Name or T("exp.unknown"), "globe")
-		info(expBox, "GameId", tostring(e.GameId), "terminal")
-		info(expBox, "PlaceId", tostring(e.PlaceId), "terminal")
-		if not M.supported() then -- ningun modulo registrado coincide con esta experiencia
-			card(expBox, "warning", C.Yellow, T("unsupp.title"), T("unsupp.body"))
-			action(expBox, T("unsupp.copy.name"), T("unsupp.copy"), function()
-				local text = "GameId=" .. e.GameId .. " PlaceId=" .. e.PlaceId
-				if setclipboard then setclipboard(text) notify(T("unsupp.copy.name"), T("unsupp.copied"), "Success") else notify(T("unsupp.copy.name"), text) end
-			end, { rowIcon = "copy", icon = "copy", width = 100 })
-		end
+	local function openSelector()
+		local panel = openModal(T("sel.title"), 620, 360, "games")
+		selectorOpen = true
+		local experience = Core.Experience
+		local top = box(panel, UDim2.new(1, -24, 0, 42), UDim2.fromOffset(12, 42), C.Card, { BackgroundTransparency = 0.28 })
+		round(top, 8)
+		icon(top, "globe", 16, UDim2.fromOffset(10, 13), C.Accent)
+		local expName = label(top, experience.Name or T("exp.unknown"), 11, UDim2.new(1, -42, 0, 18), UDim2.fromOffset(34, 5), C.Text, true)
+		expName.TextTruncate = Enum.TextTruncate.AtEnd
+		label(top, "GameId " .. tostring(experience.GameId) .. "  ·  PlaceId " .. tostring(experience.PlaceId), 9,
+			UDim2.new(1, -42, 0, 14), UDim2.fromOffset(34, 23), C.Muted)
+		modalInfo = top
+		modalList = scroller(panel, UDim2.new(1, -24, 1, -96), UDim2.fromOffset(12, 90))
+		list(modalList, 7)
+		renderModal()
+		local oldClose = closeModal
+		-- El gestor central sigue controlando el modal; al cerrar, solo limpiamos las referencias visuales.
+		local close = iconButton(panel, "x", UDim2.fromOffset(30, 30), UDim2.new(1, -36, 0, 5), function()
+			selectorOpen, modalList, modalInfo = false, nil, nil
+			oldClose()
+		end, nil, 14)
+		-- El botón de cierre estándar del encabezado permanece como respaldo.
 	end
-
-	local function renderDetail()
-		clear(detBox)
-		local it = M.describe(M.current() or "")
-		if not it then row(detBox, T("detail.none"), nil, 40, "info") return end
-		info(detBox, T("detail.name"), it.Name, it.Icon)
-		info(detBox, T("detail.version"), it.Version, "badge")
-		info(detBox, T("detail.plan"), T("tier." .. it.Tier), "crown")
-		info(detBox, "GameId", ids(it.GameIds), "terminal")
-		info(detBox, "PlaceId", ids(it.PlaceIds), "terminal")
-		info(detBox, T("detail.status"), T("status." .. it.Compat), "shield").TextColor3 = stateColor(it.Compat)
-		if it.Compat == "incompatible" then
-			info(detBox, T("detail.current"), tostring(game.PlaceId), "terminal")
-			card(detBox, "error", C.Red, T("detail.incompat.title"), T("detail.incompat.body"))
-		elseif it.Compat == "locked" then
-			card(detBox, "crown", C.Yellow, T("detail.locked.title"), T("detail.locked.body"))
-		elseif it.Compat == "error" then
-			card(detBox, "error", C.Red, T("detail.error.title"), T("detail.error.body"))
-			action(detBox, T("act.load.name"), T("act.retry"), function() M.load(it.Id) end, { rowIcon = "refresh", icon = "refresh", width = 110 })
-		elseif it.Compat == "compatible" then
-			action(detBox, T("act.load.name"), T("act.load"), function() M.select(it.Id) end, { rowIcon = "rocket", icon = "rocket", width = 100 })
-		elseif it.Compat == "active" then
-			action(detBox, T("act.open.name"), T("act.open"), function() M.open(it.Id) end, { rowIcon = "rocket", icon = "rocket", width = 100 })
-			action(detBox, T("act.load.name"), T("act.unload"), function() M.unload(it.Id) notify(it.Name, T("notify.unloaded"), "Info") end,
-				{ rowIcon = "x", icon = "x", width = 110 })
-		end
-	end
-
-	local queued = false
-	local function render()
-		renderList() renderExperience() renderDetail()
-		M.pruneSearch() -- las filas recreadas dejan de estar en el buscador
-	end
-	local function refresh() -- varios avisos seguidos se agrupan en un solo redibujado
-		if queued or Core.closed then return end
-		queued = true
-		task.defer(function()
-			queued = false
-			if not Core.closed then render() end
-		end)
+	local homeSection = section(pages.Home.left, "sel.title", "games")
+	local summaryRow = box(homeSection, UDim2.new(1, 0, 0, 58), nil, C.Card, { BackgroundTransparency = 0.25 })
+	round(summaryRow, 9)
+	icon(summaryRow, "gamepad-2", 22, UDim2.fromOffset(10, 18), C.Accent)
+	summary = label(summaryRow, T("sel.empty"), 11, UDim2.new(1, -132, 0, 20), UDim2.fromOffset(42, 9), C.Text, true)
+	summary.TextTruncate = Enum.TextTruncate.AtEnd
+	summaryStatus = label(summaryRow, T("sel.empty.hint"), 9, UDim2.new(1, -132, 0, 16), UDim2.fromOffset(42, 31), C.Muted)
+	summaryStatus.TextTruncate = Enum.TextTruncate.AtEnd
+	local openButton = button(summaryRow, "common.open", UDim2.fromOffset(78, 32), UDim2.new(1, -88, 0.5, -16), openSelector, C.Accent)
+	openButton.TextSize = 10
+	local function refresh()
+		updateSummary()
+		if selectorOpen then renderModal() end
 	end
 	M.onChange(refresh)
-	Core.Localization.onChange(refresh) -- al cambiar de idioma se redibujan los estados y textos dinamicos
-	render()
-
-	task.spawn(function() -- nombre real de la experiencia (si Roblox no lo da, se queda "Desconocido")
-		local ok, data = pcall(function() return game:GetService("MarketplaceService"):GetProductInfo(game.PlaceId) end)
-		if ok and type(data) == "table" and type(data.Name) == "string" and not Core.closed then
-			Core.Experience.Name = data.Name
-			refresh()
-		end
-	end)
+	Core.Localization.onChange(refresh)
+	refresh()
+	-- API visual opcional para accesos futuros desde el header sin duplicar la lógica del selector.
+	Core.Selector = { open = openSelector, refresh = refresh }
 end
 -- <SELECTOR:END>
 
