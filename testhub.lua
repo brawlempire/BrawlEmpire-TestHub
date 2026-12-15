@@ -162,9 +162,8 @@ if Settings.Language ~= "en" and Settings.Language ~= "es" then Settings.Languag
 -- Anti-AFK: habilitado por defecto. La conexión permanece estable y respeta el interruptor guardado.
 if Settings.AntiAFK == nil then Settings.AntiAFK = true end
 local antiAfkLast = 0
-local antiAfkConnection
 pcall(function()
-	antiAfkConnection = player.Idled:Connect(function()
+	player.Idled:Connect(function()
 		if Settings.AntiAFK ~= true or os.clock() - antiAfkLast < 45 then return end
 		antiAfkLast = os.clock()
 		local ok = pcall(function()
