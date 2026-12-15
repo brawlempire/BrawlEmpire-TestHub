@@ -389,9 +389,9 @@ local function functionConstantSummary(object, name)
         elseif type(value) == "number" or type(value) == "boolean" then
             out[#out + 1] = tostring(value)
         end
-        if #out >= 18 then break end
+        if #out >= 72 then break end
     end
-    return name .. " constants: " .. (#out > 0 and table.concat(out, " | ") or "no readable constants")
+    return name .. " constants (" .. tostring(#constants) .. " total): " .. (#out > 0 and table.concat(out, " | ") or "no readable constants")
 end
 
 local function indexEggMappingSummary(data, definitions)
@@ -517,8 +517,13 @@ local function buildEggs(ctx, page)
         renderEggs(E, eggs)
         if not fresh then addStatus(ui, right, "Egg definitions error", short(eggWhy), "alert-circle") end
         addStatus(ui, right, "openEgg internals", functionConstantSummary(E, "openEgg"), "code")
-        addStatus(ui, right, "teleportToEgg internals", functionConstantSummary(E, "teleportToEgg"), "code")
         addStatus(ui, right, "autoHatch internals", functionConstantSummary(E, "autoHatch"), "code")
+        addStatus(ui, right, "canStartHatching internals", functionConstantSummary(E, "canStartHatching"), "code")
+        addStatus(ui, right, "getOpenParams internals", functionConstantSummary(E, "getOpenParams"), "code")
+        addStatus(ui, right, "inputs internals", functionConstantSummary(E, "inputs"), "code")
+        addStatus(ui, right, "isAutoHatching internals", functionConstantSummary(E, "isAutoHatching"), "code")
+        addStatus(ui, right, "getCurrentEgg internals", functionConstantSummary(E, "getCurrentEgg"), "code")
+        addStatus(ui, right, "teleportToEgg internals", functionConstantSummary(E, "teleportToEgg"), "code")
         copyDiagnosticsNow(ctx, right, "Eggs")
         ctx.notify("Egg Automation", "Read-only egg API scan complete", "Success")
     end, { icon = "scan", desc = "Refreshes egg definitions and safe controller state; does not hatch or spend currency.", width = 76 })
