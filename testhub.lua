@@ -7,6 +7,7 @@ local RunService = game:GetService("RunService")
 local Lighting = game:GetService("Lighting")
 local Stats = game:GetService("Stats")
 local HttpService = game:GetService("HttpService")
+local ContentProvider = game:GetService("ContentProvider")
 local player = Players.LocalPlayer
 local playerGui = player:WaitForChild("PlayerGui")
 
@@ -1704,6 +1705,38 @@ do
 		local id = M.current()
 		return id and M.describe(id) or nil
 	end
+	local function runCardTransition(card, thumb, action, operation)
+		if card:GetAttribute("TransitionBusy") then return end
+		card:SetAttribute("TransitionBusy", true)
+		local originalText = action and action.Text or ""
+		if action then action.Text = "LOADING..." end
+		local ring = new("Frame", { Name = "LoadRing", Size = UDim2.fromOffset(68, 68),
+			Position = UDim2.fromOffset(7, 10), BackgroundTransparency = 1, BorderSizePixel = 0,
+			ZIndex = card.ZIndex + 8, Active = false }, card)
+		round(ring, 34)
+		local ringStroke = Instance.new("UIStroke")
+		ringStroke.Color, ringStroke.Thickness, ringStroke.Transparency = C.Accent, 2.2, 0.08
+		ringStroke.Parent = ring
+		local ringGradient = Instance.new("UIGradient")
+		ringGradient.Color = ColorSequence.new(C.Accent, C.Pink)
+		ringGradient.Parent = ringStroke
+		local spin = TweenService:Create(ring, TweenInfo.new(0.5, Enum.EasingStyle.Linear, Enum.EasingDirection.Out, -1), { Rotation = 360 })
+		spin:Play()
+		task.spawn(function()
+			local ok, result = pcall(operation)
+			spin:Cancel()
+			if ring and ring.Parent then ring:Destroy() end
+			if ok and result then
+				main.Visible = true
+				closeModal()
+				M.open(card:GetAttribute("ModuleId"))
+			else
+				card:SetAttribute("TransitionBusy", false)
+				if action and action.Parent then action.Text = originalText end
+				if not ok then warn("[Brawl Empire] Selector transition failed:", result) end
+			end
+		end)
+	end
 	local function updateSummary()
 		local it = selectedInfo()
 		if not summary or not summary.Parent then return end
@@ -1719,16 +1752,12 @@ do
 	end
 	renderModal = function()
 		if not modalList or not modalList.Parent then return end
-		if presenceStatusLabel and presenceStatusLabel.Parent then
-			if presence.loaded then
-				presenceStatusLabel.Text = presence.heartbeatOk and "LIVE PRESENCE  ·  SESSION + COUNTS OK" or "LIVE PRESENCE  ·  COUNTS OK"
-				presenceStatusLabel.TextColor3 = C.Green
-			elseif presence.countsStatus then
-				presenceStatusLabel.Text = "LIVE PRESENCE  ·  " .. tostring(presence.countsStatus)
+		if presenceStatusLabel and presenceStatusLabel.Parent and not (presenceStatusLabel:GetAttribute("Preloading") == true) then
+			local failed = presence.countsOk == false and presence.countsStatus ~= nil
+			presenceStatusLabel.Visible = failed
+			if failed then
+				presenceStatusLabel.Text = "Online count unavailable"
 				presenceStatusLabel.TextColor3 = C.Yellow
-			else
-				presenceStatusLabel.Text = "LIVE PRESENCE  ·  SYNCING"
-				presenceStatusLabel.TextColor3 = C.Muted
 			end
 		end
 		clear(modalList)
@@ -1747,7 +1776,7 @@ do
 		for _, it in ipairs(items) do
 			local stColor = stateColor(it.Compat)
 			local selected = it.Id == M.current()
-			local card = box(modalList, UDim2.new(1, -8, 0, 88), nil, C.Second, { BackgroundTransparency = 0.08 })
+			local card = box(modalList, UDim2.new(1, -8, 0, 88), nil, C.Second, { BackgroundTransparency = 0.24 })
 			round(card, 13)
 			local stroke = line(card, selected and C.Accent or C.Border)
 			stroke.Transparency = selected and 0.04 or 0.48
@@ -1781,11 +1810,9 @@ do
 			local online = tonumber(rawOnline) or 0
 			local onlinePill = box(card, UDim2.fromOffset(94, 20), UDim2.fromOffset(82, 57), C.Panel, { BackgroundTransparency = 0.12 })
 			round(onlinePill, 7)
-			local onlineDot = new("Frame", { Size = UDim2.fromOffset(6, 6), Position = UDim2.fromOffset(8, 7), BackgroundColor3 = online > 0 and C.Green or C.Muted, BorderSizePixel = 0 }, onlinePill)
-			round(onlineDot, 6)
-			icon(onlinePill, "users", 11, UDim2.fromOffset(20, 4), online > 0 and C.Green or C.Muted)
-			local onlineText = label(onlinePill, not presence.loaded and "SYNCING" or (tostring(online) .. " ONLINE"), 8,
-				UDim2.new(1, -37, 1, 0), UDim2.fromOffset(35, 0), online > 0 and C.Green or C.Muted, true)
+			icon(onlinePill, "users", 11, UDim2.fromOffset(8, 4), online > 0 and C.Green or C.Muted)
+			local onlineText = label(onlinePill, not presence.loaded and "..." or (tostring(online) .. " ONLINE"), 8,
+				UDim2.new(1, -20, 1, 0), UDim2.fromOffset(24, 0), online > 0 and C.Green or C.Muted, true)
 			onlineText.TextXAlignment = Enum.TextXAlignment.Left
 			onlineText.TextTruncate = Enum.TextTruncate.AtEnd
 			local statusIcon = it.Compat == "active" and "check" or it.Compat == "compatible" and "play" or it.Compat == "locked" and "lock"
@@ -1798,26 +1825,14 @@ do
 			local actionText = it.Compat == "active" and T("act.open") or it.Compat == "compatible" and T("act.load")
 				or it.Compat == "error" and T("act.retry") or nil
 			if actionText then
+				card:SetAttribute("ModuleId", it.Id)
 				local act = button(card, actionText, UDim2.fromOffset(104, 27), UDim2.new(1, -116, 1, -39), function()
-					if it.Compat == "active" then
-						main.Visible = true
-						closeModal()
-						if not M.open(it.Id) then notify(it.Name, T("detail.none"), "Warning") end
-					elseif it.Compat == "error" then
-						act.Text = "LOADING..."
-						task.spawn(function()
-							task.wait(0.12)
-							local ok = M.load(it.Id)
-							if ok then main.Visible = true closeModal() M.open(it.Id) end
-						end)
-					else
-						act.Text = "LOADING..."
-						task.spawn(function()
-							task.wait(0.12)
-							local ok = M.select(it.Id)
-							if ok and M.compat(it.Id) == "active" then main.Visible = true closeModal() M.open(it.Id) end
-						end)
-					end
+					runCardTransition(card, thumb, nil, function()
+						if it.Compat == "active" then return M.open(it.Id) end
+						if it.Compat == "error" then return M.load(it.Id) end
+						local ok = M.select(it.Id)
+						return ok and M.compat(it.Id) == "active"
+					end)
 				end, C.Accent)
 				act.TextSize = 10
 				if it.Compat == "active" then
@@ -1840,8 +1855,8 @@ do
 					notify(it.Name, T("notify." .. state), state == "error" and "Error" or "Warning")
 				end
 			end)
-			card.BackgroundTransparency = 0.22
-			TweenService:Create(card, TweenInfo.new(0.18, Enum.EasingStyle.Quad, Enum.EasingDirection.Out), { BackgroundTransparency = 0.08 }):Play()
+			card.BackgroundTransparency = 0.34
+			TweenService:Create(card, TweenInfo.new(0.22, Enum.EasingStyle.Quad, Enum.EasingDirection.Out), { BackgroundTransparency = 0.24 }):Play()
 		end
 	end
 	local function openSelector(fromHome)
@@ -1865,9 +1880,9 @@ do
 			button(confirm, T("sel.close.confirm"), UDim2.fromOffset(104, 30), UDim2.new(1, -116, 1, -42), destroy, C.Accent)
 		end)
 		-- Tema activo como fondo glass: arte translúcido + velo suave para conservar contraste.
-		panel.BackgroundTransparency = 0.14
-		local selectorArt = new("ImageLabel", { Name = "SelectorThemeArt", Size = UDim2.fromScale(1, 1), Position = UDim2.fromScale(0, 0), BackgroundTransparency = 1, Image = art.Image, ImageTransparency = 0.58, ScaleType = Enum.ScaleType.Crop, ZIndex = panel.ZIndex + 1 }, panel)
-		local selectorShade = new("Frame", { Name = "SelectorThemeShade", Size = UDim2.fromScale(1, 1), BackgroundColor3 = C.Bg, BackgroundTransparency = 0.38, BorderSizePixel = 0, ZIndex = panel.ZIndex + 2 }, panel)
+		panel.BackgroundTransparency = 0.23
+		local selectorArt = new("ImageLabel", { Name = "SelectorThemeArt", Size = UDim2.fromScale(1, 1), Position = UDim2.fromScale(0, 0), BackgroundTransparency = 1, Image = art.Image, ImageTransparency = 0.48, ScaleType = Enum.ScaleType.Crop, ZIndex = panel.ZIndex + 1 }, panel)
+		local selectorShade = new("Frame", { Name = "SelectorThemeShade", Size = UDim2.fromScale(1, 1), BackgroundColor3 = C.Bg, BackgroundTransparency = 0.54, BorderSizePixel = 0, ZIndex = panel.ZIndex + 2 }, panel)
 		task.spawn(function()
 			if selectorArt.Parent and selectorArt.Image == "" then
 				local selectedTheme = findTheme(Settings.Theme)
@@ -1893,19 +1908,16 @@ do
 		line(testPill, C.Accent).Transparency = 0.45
 		label(testPill, "TEST", 8, UDim2.fromScale(1, 1), nil, C.Accent, true).TextXAlignment = Enum.TextXAlignment.Center
 		selectorOpen = true
-		presenceStatusLabel = label(panel, "LIVE PRESENCE  ·  CONNECTING", 8, UDim2.new(1, -24, 0, 14), UDim2.fromOffset(14, 45), C.Muted, true)
-		presenceStatusLabel.Name = "PresenceStatus"
+		presenceStatusLabel = label(panel, "", 8, UDim2.new(1, -24, 0, 14), UDim2.fromOffset(14, 45), C.Muted, true)
+		presenceStatusLabel.Name = "SelectorStatus"
+		presenceStatusLabel.Visible = false
 		local function refreshPresenceStatus()
-			if not presenceStatusLabel or not presenceStatusLabel.Parent then return end
-			if presence.loaded then
-				presenceStatusLabel.Text = presence.heartbeatOk and "LIVE PRESENCE  ·  SESSION + COUNTS OK" or "LIVE PRESENCE  ·  COUNTS OK"
-				presenceStatusLabel.TextColor3 = C.Green
-			elseif presence.countsOk == false and presence.countsStatus then
-				presenceStatusLabel.Text = "LIVE PRESENCE  ·  " .. tostring(presence.countsStatus)
+			if not presenceStatusLabel or not presenceStatusLabel.Parent or presenceStatusLabel:GetAttribute("Preloading") == true then return end
+			local failed = presence.countsOk == false and presence.countsStatus ~= nil
+			presenceStatusLabel.Visible = failed
+			if failed then
+				presenceStatusLabel.Text = "Online count unavailable"
 				presenceStatusLabel.TextColor3 = C.Yellow
-			else
-				presenceStatusLabel.Text = "LIVE PRESENCE  ·  SYNCING"
-				presenceStatusLabel.TextColor3 = C.Muted
 			end
 		end
 		pcall(presence.fetchCounts)
@@ -1925,6 +1937,33 @@ do
 			if object:IsA("Frame") and object.Parent == modalList then object.BackgroundTransparency = 0.12 end
 		end
 		refreshPresenceStatus()
+		-- Precarga real: recursos de imagen ya instanciados (incluye iconos), miniaturas y arte del tema.
+		task.spawn(function()
+			local assets, seen = {}, {}
+			for _, object in ipairs(gui:GetDescendants()) do
+				if (object:IsA("ImageLabel") or object:IsA("ImageButton")) and object.Image ~= "" and not seen[object.Image] then
+					seen[object.Image] = true
+					table.insert(assets, object)
+				end
+			end
+			if #assets == 0 then refreshPresenceStatus() return end
+			local completed = 0
+			if presenceStatusLabel and presenceStatusLabel.Parent then
+				presenceStatusLabel:SetAttribute("Preloading", true)
+				presenceStatusLabel.Visible = true
+				presenceStatusLabel.Text = "Loading assets (0/" .. #assets .. ")..."
+			end
+			pcall(function()
+				ContentProvider:PreloadAsync(assets, function()
+					completed += 1
+					if presenceStatusLabel and presenceStatusLabel.Parent then
+						presenceStatusLabel.Text = "Loading assets (" .. math.min(completed, #assets) .. "/" .. #assets .. ")..."
+					end
+				end)
+			end)
+			if presenceStatusLabel and presenceStatusLabel.Parent then presenceStatusLabel:SetAttribute("Preloading", false) end
+			refreshPresenceStatus()
+		end)
 		local overlay = modal
 		overlay.Destroying:Connect(function()
 			selectorOpen, modalList, modalInfo = false, nil, nil
