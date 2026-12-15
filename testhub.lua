@@ -1668,6 +1668,17 @@ do
 			button(confirm, T("sel.close.cancel"), UDim2.fromOffset(104, 30), UDim2.new(0, 12, 1, -42), function() confirm:Destroy() end, C.Second)
 			button(confirm, T("sel.close.confirm"), UDim2.fromOffset(104, 30), UDim2.new(1, -116, 1, -42), destroy, C.Accent)
 		end)
+		-- Tema activo como fondo glass: arte translúcido + velo suave para conservar contraste.
+		panel.BackgroundTransparency = 0.14
+		local selectorArt = new("ImageLabel", { Name = "SelectorThemeArt", Size = UDim2.fromScale(1, 1), Position = UDim2.fromScale(0, 0), BackgroundTransparency = 1, Image = art.Image, ImageTransparency = 0.58, ScaleType = Enum.ScaleType.Crop, ZIndex = panel.ZIndex + 1 }, panel)
+		local selectorShade = new("Frame", { Name = "SelectorThemeShade", Size = UDim2.fromScale(1, 1), BackgroundColor3 = C.Bg, BackgroundTransparency = 0.38, BorderSizePixel = 0, ZIndex = panel.ZIndex + 2 }, panel)
+		task.spawn(function()
+			if selectorArt.Parent and selectorArt.Image == "" then
+				local selectedTheme = findTheme(Settings.Theme)
+				local image = asset(selectedTheme.Image)
+				if selectorArt.Parent then selectorArt.Image = image end
+			end
+		end)
 		-- Branding exclusivo del selector: reutiliza el logo y los recursos existentes.
 		for _, child in ipairs(panel:GetChildren()) do
 			if child:IsA("TextLabel") and child.Text == T("sel.title") then
@@ -1690,6 +1701,10 @@ do
 		modalList = scroller(panel, UDim2.new(1, -24, 1, -64), UDim2.fromOffset(12, 52))
 		list(modalList, rowGap)
 		renderModal()
+		for _, object in ipairs(panel:GetDescendants()) do
+			if object:IsA("GuiObject") and object ~= selectorArt and object ~= selectorShade then object.ZIndex = math.max(object.ZIndex, panel.ZIndex + 3) end
+			if object:IsA("Frame") and object.Parent == modalList then object.BackgroundTransparency = 0.34 end
+		end
 		local overlay = modal
 		overlay.Destroying:Connect(function()
 			selectorOpen, modalList, modalInfo = false, nil, nil
