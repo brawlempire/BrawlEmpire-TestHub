@@ -1829,40 +1829,15 @@ do
 			icon(statusPill, statusIcon, 11, UDim2.fromOffset(8, 4), stColor)
 			local status = label(statusPill, T("status." .. it.Compat), 8, UDim2.new(1, -27, 1, 0), UDim2.fromOffset(24, 0), stColor, true)
 			status.TextXAlignment = Enum.TextXAlignment.Left
-			local actionText = it.Compat == "active" and T("act.open") or it.Compat == "compatible" and T("act.load")
-				or it.Compat == "error" and T("act.retry") or nil
-			if actionText then
-				card:SetAttribute("ModuleId", it.Id)
-				local act = button(card, actionText, UDim2.fromOffset(104, 27), UDim2.new(1, -116, 1, -39), function()
-					runCardTransition(card, thumb, nil, function()
-						if it.Compat == "active" then return true end
-						if it.Compat == "error" then return M.load(it.Id) end
-						local ok = M.select(it.Id)
-						return ok and M.compat(it.Id) == "active"
-					end)
-				end, C.Accent)
-				act.TextSize = 10
-				if it.Compat == "active" then
-					icon(act, "play", 12, UDim2.fromOffset(9, 7), C.Text)
-					act.TextXAlignment = Enum.TextXAlignment.Right
-					act.BackgroundColor3 = C.Accent
-					line(act, C.Accent).Transparency = 0.2
-				end
-			else
-				local tag = label(card, it.Compat == "locked" and T("status.locked") or T("status.incompatible"), 9,
-					UDim2.fromOffset(112, 20), UDim2.new(1, -124, 1, -39), stColor, true)
-				tag.TextXAlignment = Enum.TextXAlignment.Right
-			end
+			card:SetAttribute("ModuleId", it.Id)
 			local selectHit = new("TextButton", { Text = "", BackgroundTransparency = 1, AutoButtonColor = false,
 				Size = UDim2.new(1, -128, 1, 0), Position = UDim2.new(), ZIndex = card.ZIndex + 1 }, card)
 			selectHit.Activated:Connect(function()
-				local wasActive = M.compat(it.Id) == "active"
-				local ok, state = M.select(it.Id)
-				if ok and state ~= "active" and not wasActive then
-					notify(it.Name, T("notify." .. state), state == "error" and "Error" or "Warning")
-				end
-			end)
-			card.BackgroundTransparency = 0.34
+				if loadBusy then return end
+				selectedId = it.Id
+				M.selected = it.Id
+				renderModal()
+			end)			card.BackgroundTransparency = 0.34
 			TweenService:Create(card, TweenInfo.new(0.22, Enum.EasingStyle.Quad, Enum.EasingDirection.Out), { BackgroundTransparency = 0.24 }):Play()
 		end
 	end
