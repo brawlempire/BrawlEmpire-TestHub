@@ -1581,14 +1581,15 @@ do
 			if actionText then
 				local act = button(card, actionText, UDim2.fromOffset(104, 27), UDim2.new(1, -116, 1, -34), function()
 					if it.Compat == "active" then
+						main.Visible = true
 						closeModal()
 						if not M.open(it.Id) then notify(it.Name, T("detail.none"), "Warning") end
 					elseif it.Compat == "error" then
 						local ok = M.load(it.Id)
-						if ok then closeModal() M.open(it.Id) end
+						if ok then main.Visible = true closeModal() M.open(it.Id) end
 					else
 						local ok = M.select(it.Id)
-						if ok and M.compat(it.Id) == "active" then closeModal() M.open(it.Id) end
+						if ok and M.compat(it.Id) == "active" then main.Visible = true closeModal() M.open(it.Id) end
 					end
 				end, C.Accent)
 				act.TextSize = 10
@@ -1623,6 +1624,7 @@ do
 		local overlay = modal
 		overlay.Destroying:Connect(function()
 			selectorOpen, modalList, modalInfo = false, nil, nil
+			if not main.Visible then main.Visible = true end -- cerrar el selector permite continuar al Home
 		end)
 	end
 	local homeSection = section(pages.Home.left, "sel.title", "games")
@@ -2463,10 +2465,8 @@ do
 	function KS.dragOffset() return ui and ui.dx, ui and ui.dy end
 	function KS.dragHandle() return ui and ui.drag end
 
-	local function reveal() -- la primera pantalla interactiva tras autenticar es el Game Selector
-		main.Visible = true
-		main.Size = UDim2.fromOffset(fullSize.X.Offset * 0.85, fullSize.Y.Offset * 0.85)
-		tween(main, { Size = fullSize }, 0.3)
+	local function reveal() -- el Game Selector aparece antes de mostrar el HUD principal
+		main.Visible = false
 		notify("Brawl Empire", "notify.loaded", "Success")
 		task.defer(function()
 			if not Core.closed and Core.Selector and Core.Selector.open then Core.Selector.open() end
@@ -2627,8 +2627,7 @@ if Config.KeySystem.ShowOnStart and Core.Auth.tier ~= "premium" then
 	Core.KeySystem.open()
 else
 	Core.Modules.boot() -- carga los modulos registrados que coincidan con esta experiencia
-	main.Size = UDim2.fromOffset(fullSize.X.Offset * 0.85, fullSize.Y.Offset * 0.85)
-	tween(main, { Size = fullSize }, 0.3)
+	main.Visible = false
 	notify("Brawl Empire", "notify.loaded", "Success")
 	task.defer(function()
 		if not Core.closed and Core.Selector and Core.Selector.open then Core.Selector.open() end
