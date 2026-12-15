@@ -926,6 +926,15 @@ local function buildEggs(ctx, page)
         if eggName then showSelected(eggName, eggs) end
     end)
 
+    local travelApiStatus = ui.info(left, "World / map travel APIs", "Press Inspect world/map travel to scan available game controllers.", "map")
+    ui.action(left, "Inspect world/map travel", "Inspect", function()
+        travelApiStatus.Text = "Scanning controllers..."
+        task.spawn(function()
+            local ok, result = pcall(travelApiDiscoverySummary)
+            travelApiStatus.Text = ok and short(result, 1800) or ("Discovery failed: " .. short(result))
+        end)
+    end, { icon = "map", desc = "Lists exposed map, world, zone and teleport controller methods. Does not invoke them.", width = 76 })
+
     local travelStatus = ui.info(left, "Egg travel", "Ready", "navigation")
     local travelRun = 0
 
