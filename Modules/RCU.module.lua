@@ -400,8 +400,26 @@ local function functionUpvalueTableDetails(object, name, limit)
             for key, item in pairs(value) do
                 local keyText = tostring(key):gsub("[\\r\\n\\t]", " ")
                 local itemText = valueSummary(item):gsub("[\\r\\n\\t]", " ")
+                if type(item) == "table" then
+                    local nested = {}
+                    for nestedKey, nestedValue in pairs(item) do
+                        nested[#nested+1] = tostring(nestedKey) .. "=" .. valueSummary(nestedValue)
+                    end
+                    table.sort(nested)
+                    if #nested > 0 then itemText = itemText .. "[" .. table.concat(nested, ",") .. "]" end
+                elseif type(item) == "function" and debug and type(debug.getconstants) == "function" then
+                    local constOk, constants = pcall(debug.getconstants, item)
+                    if constOk and type(constants) == "table" then
+                        local names = {}
+                        for _, constant in ipairs(constants) do
+                            if type(constant) == "string" and #constant < 90 then names[#names+1] = constant end
+                            if #names >= 16 then break end
+                        end
+                        if #names > 0 then itemText = itemText .. "[constants:" .. table.concat(names, ",") .. "]" end
+                    end
+                end
                 if #keyText > 70 then keyText = keyText:sub(1,67) .. "..." end
-                if #itemText > 100 then itemText = itemText:sub(1,97) .. "..." end
+                if #itemText > 260 then itemText = itemText:sub(1,257) .. "..." end
                 entries[#entries+1] = keyText .. "=" .. itemText
             end
             table.sort(entries)
@@ -615,6 +633,12 @@ local function travelApiDiscoverySummary()
                     end
                 end
             end
+        if moduleScript.Name == "MapController" and type(object.getCurrentMap) == "function" then
+            rows[#rows+1] = "MapController getCurrentMap catalogue details: " .. functionUpvalueTableDetails(object, "getCurrentMap", 61)
+        end
+        if moduleScript.Name == "MapController" and type(object.setCurrentMap) == "function" then
+            rows[#rows+1] = "MapController setCurrentMap dependency details: " .. functionUpvalueTableDetails(object, "setCurrentMap", 8)
+        end
         elseif moduleScript.Name == "EggController" and type(object.teleportToEgg) == "function" then
             rows[#rows+1] = "EggController " .. functionConstantSummary(object, "teleportToEgg")
             rows[#rows+1] = "EggController " .. functionUpvalueSummary(object, "teleportToEgg")
