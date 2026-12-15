@@ -1581,9 +1581,15 @@ do
 			if actionText then
 				local act = button(card, actionText, UDim2.fromOffset(104, 27), UDim2.new(1, -116, 1, -34), function()
 					if it.Compat == "active" then
+						closeModal()
 						if not M.open(it.Id) then notify(it.Name, T("detail.none"), "Warning") end
-					elseif it.Compat == "error" then M.load(it.Id)
-					else M.select(it.Id) end
+					elseif it.Compat == "error" then
+						local ok = M.load(it.Id)
+						if ok then closeModal() M.open(it.Id) end
+					else
+						local ok = M.select(it.Id)
+						if ok and M.compat(it.Id) == "active" then closeModal() M.open(it.Id) end
+					end
 				end, C.Accent)
 				act.TextSize = 10
 			else
@@ -2457,11 +2463,14 @@ do
 	function KS.dragOffset() return ui and ui.dx, ui and ui.dy end
 	function KS.dragHandle() return ui and ui.drag end
 
-	local function reveal() -- el HUD principal aparece solo cuando termina la carga
+	local function reveal() -- la primera pantalla interactiva tras autenticar es el Game Selector
 		main.Visible = true
 		main.Size = UDim2.fromOffset(fullSize.X.Offset * 0.85, fullSize.Y.Offset * 0.85)
 		tween(main, { Size = fullSize }, 0.3)
 		notify("Brawl Empire", "notify.loaded", "Success")
+		task.defer(function()
+			if not Core.closed and Core.Selector and Core.Selector.open then Core.Selector.open() end
+		end)
 	end
 	local function runBoot()
 		if not KS.onFinish then return end
@@ -2555,8 +2564,6 @@ do
 		return true
 	end
 
-	local sec = section(pages.Misc.left, "ks.settings", "lock")
-	action(sec, "ks.settings.row", "common.open", function() KS.open() end, { rowIcon = "key_round", desc = "ks.settings.desc", width = 94 })
 end
 -- <KEYSYSTEM:END>
 
@@ -2623,6 +2630,9 @@ else
 	main.Size = UDim2.fromOffset(fullSize.X.Offset * 0.85, fullSize.Y.Offset * 0.85)
 	tween(main, { Size = fullSize }, 0.3)
 	notify("Brawl Empire", "notify.loaded", "Success")
+	task.defer(function()
+		if not Core.closed and Core.Selector and Core.Selector.open then Core.Selector.open() end
+	end)
 end
 
 task.spawn(Core.KeySystem.restore) -- recupera Premium si el token guardado sigue vigente
