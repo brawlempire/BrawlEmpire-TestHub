@@ -327,7 +327,7 @@ Loc.add("es", {
 	-- Core y Game Selector
 	["sel.title"] = "Selector de juegos", ["sel.close.title"] = "¿Cerrar BRAWL EMPIRE?", ["sel.close.body"] = "¿Seguro que quieres cerrar el hub?", ["sel.close.cancel"] = "Cancelar", ["sel.close.confirm"] = "Cerrar", ["sel.empty"] = "Sin módulos registrados", ["sel.empty.hint"] = "Ejecuta un módulo después del hub",
 	["sel.row"] = "v%s · GameId %s",
-	["status.active"] = "ACTIVO", ["status.compatible"] = "COMPATIBLE", ["status.incompatible"] = "INCOMPATIBLE",
+	["status.active"] = "ACTIVO", ["status.compatible"] = "COMPATIBLE", ["status.incompatible"] = "WRONG GAME",
 	["status.locked"] = "BLOQUEADO", ["status.error"] = "ERROR",
 	["exp.title"] = "Experiencia actual", ["exp.name"] = "Nombre", ["exp.unknown"] = "Desconocido",
 	["unsupp.title"] = "Experiencia no compatible",
@@ -408,7 +408,7 @@ Loc.add("en", {
 	-- Core y Game Selector
 	["sel.title"] = "Game Selector", ["sel.close.title"] = "Close BRAWL EMPIRE?", ["sel.close.body"] = "Are you sure you want to close the hub?", ["sel.close.cancel"] = "Cancel", ["sel.close.confirm"] = "Close", ["sel.empty"] = "No modules registered", ["sel.empty.hint"] = "Run a module after the hub",
 	["sel.row"] = "v%s · GameId %s",
-	["status.active"] = "ACTIVE", ["status.compatible"] = "COMPATIBLE", ["status.incompatible"] = "INCOMPATIBLE",
+	["status.active"] = "ACTIVE", ["status.compatible"] = "COMPATIBLE", ["status.incompatible"] = "JUEGO INCORRECTO",
 	["status.locked"] = "LOCKED", ["status.error"] = "ERROR",
 	["exp.title"] = "Current experience", ["exp.name"] = "Name", ["exp.unknown"] = "Unknown",
 	["unsupp.title"] = "Unsupported experience",
@@ -1861,6 +1861,7 @@ do
 		if loadButton and loadButton.Parent then
 			local chosen = selectedId and M.describe(selectedId)
 			local enabled = chosen and (chosen.Compat == "active" or chosen.Compat == "compatible" or chosen.Compat == "error")
+			loadButton.Text = chosen and (chosen.Compat == "error" and "RETRY" or chosen.Compat == "locked" and "LOCKED" or "LOAD") or "LOAD"
 			loadButton.Active = enabled == true and not loadBusy
 			loadButton.AutoButtonColor = loadButton.Active
 			loadButton.BackgroundColor3 = loadButton.Active and C.Accent or C.Second
