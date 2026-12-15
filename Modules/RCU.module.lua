@@ -226,9 +226,32 @@ local function buildEggs(ctx, page)
     local left, right = makeTab(ctx, page, "Egg Automation", "egg")
     local status = ui.info(left, "Current egg", "Checking...", "egg")
     local hatchState = ui.info(left, "Auto hatch", "Unknown", "activity")
+    local selectedName = ui.info(left, "Selected egg", "Choose an egg", "list")
+    local selectedCost = ui.info(left, "Egg cost", "—", "coins")
+    local selectedMap = ui.info(left, "Required map", "—", "map")
+    local selectedPets = ui.info(left, "Pets in egg", "—", "paw-print")
     local listStatus = ui.info(right, "Egg definitions", "Checking...", "list")
     local currentController, controllerError = controller("EggController")
     local eggs, eggError = eggList()
+    local selectedEgg = nil
+    local eggOptions = eggs and sortedKeys(eggs) or {}
+
+    local function showSelected(name, definitions)
+        local definition = definitions and definitions[name]
+        selectedEgg = name
+        selectedName.Text = name or "Choose an egg"
+        if type(definition) ~= "table" then
+            selectedCost.Text, selectedMap.Text, selectedPets.Text = "—", "—", "—"
+            return
+        end
+        selectedCost.Text = tostring(definition.cost or "Unknown")
+        selectedMap.Text = tostring(definition.requiredMap or "Unknown")
+        local petCount = 0
+        if type(definition.pets) == "table" then
+            for _ in pairs(definition.pets) do petCount += 1 end
+        end
+        selectedPets.Text = tostring(petCount) .. " listed"
+    end
 
     local function renderEggs(E, definitions)
         if E then
@@ -236,11 +259,10 @@ local function buildEggs(ctx, page)
             status.Text = ok and (value ~= "" and tostring(value) or "Not near an egg") or "Read failed"
             local ok2, active = pcall(function() return E:isAutoHatching() end)
             hatchState.Text = ok2 and (active and "Active" or "Inactive") or "Read failed"
+            local ok3, canStart = pcall(function() return E:canStartHatching() end)
+            addStatus(ui, right, "canStartHatching()", ok3 and tostring(canStart) or "Read failed", "shield")
             addStatus(ui, right, "EggController API", methodReport(E, 24), "code")
             addStatus(ui, right, "getOpenParams()", safeGetterSummary(E, "getOpenParams"), "code")
-            addStatus(ui, right, "getClosestEgg()", safeGetterSummary(E, "getClosestEgg"), "code")
-            addStatus(ui, right, "getEggModel()", safeGetterSummary(E, "getEggModel"), "code")
-            addStatus(ui, right, "canStartHatching()", safeGetterSummary(E, "canStartHatching"), "code")
         else
             status.Text = "Controller unavailable"
             hatchState.Text = short(controllerError)
@@ -252,23 +274,33 @@ local function buildEggs(ctx, page)
             local preview = {}
             for i = 1, math.min(#keys, 12) do preview[#preview + 1] = keys[i] end
             addStatus(ui, right, "Egg IDs (first 12)", table.concat(preview, ", "), "list")
-            local sample = definitions[keys[1]]
-            addStatus(ui, right, "Sample definition", keyPreview(sample, 10), "database")
+            if not selectedEgg or not definitions[selectedEgg] then
+                showSelected(keys[1], definitions)
+            else
+                showSelected(selectedEgg, definitions)
+            end
         else
             listStatus.Text = short(eggError)
         end
     end
 
     renderEggs(currentController, eggs)
+    if #eggOptions > 0 then
+        ui.dropdown(left, "Select egg", eggOptions, function(choice)
+            showSelected(choice, eggs)
+        end)
+    end
     ui.action(left, "Inspect egg APIs", "Inspect", function()
         local E, why = controller("EggController")
         local fresh, eggWhy = eggList()
         if not E then ctx.notify("Egg Automation", short(why), "Error") return end
-        renderEggs(E, fresh)
+        eggs = fresh or eggs
+        eggOptions = eggs and sortedKeys(eggs) or {}
+        renderEggs(E, eggs)
         if not fresh then addStatus(ui, right, "Egg definitions error", short(eggWhy), "alert-circle") end
         ctx.notify("Egg Automation", "Read-only egg API scan complete", "Success")
-    end, { icon = "scan-search", desc = "Inspects getter outputs and method signatures; does not hatch or spend currency.", width = 76 })
-    ui.info(left, "Safety", "Diagnostic mode only. No hatch, purchase, or automatic spending is triggered.", "shield")
+    end, { icon = "scan-search", desc = "Refreshes egg definitions and safe controller state; does not hatch or spend currency.", width = 76 })
+    ui.info(left, "Safety", "Selector is informational in this build. No hatch, purchase, or automatic spending is triggered.", "shield")
 end
 
 local function buildIndex(ctx, page)
@@ -293,7 +325,18 @@ local function buildIndex(ctx, page)
             "equippedPetTeams", "christmaxIndex", "christmas2026PetsEquipped",
         }) do
             if fresh[key] ~= nil then
-                addStatus(ui, right, key .. " sample", keyPreview(fresh[key], 5), "list")
+                if key == "index" then
+                    addStatus(ui, right, key .. " sample", keyPreview(fresh[key], 5), "list")
+                else
+                    local count, sampleShape = 0, nil
+                    if type(fresh[key]) == "table" then
+                        for _, entry in pairs(fresh[key]) do
+                            count += 1
+                            if not sampleShape and type(entry) == "table" then sampleShape = table.concat(sortedKeys(entry), ",") end
+                        end
+                    end
+                    addStatus(ui, right, key .. " summary", tostring(count) .. " entries" .. (sampleShape and ("; pet fields: " .. sampleShape) or ""), "list")
+                end
             end
         end
         addStatus(ui, right, "Index-related fields", table.concat(matched, ", "), "book-open")
@@ -668,7 +711,7 @@ local RCUIconData = {
 local definition = {
     Id = "rebirth-champions-ultimate",
     Name = "Rebirth Champions: Ultimate",
-    Version = "0.1.1-test",
+    Version = "0.1.2-test",
     Api = 1,
     Tier = "premium",
     PlaceIds = { PLACE_ID },
