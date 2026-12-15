@@ -2557,6 +2557,25 @@ if gui.AbsoluteSize.X == 0 then gui:GetPropertyChangedSignal("AbsoluteSize"):Wai
 relayout()
 applyTheme(Settings.Theme)
 refreshBrand()
+
+-- RCU MODULE (TEST): register before Core.Modules.boot so the normal selector/auth gate handles it.
+if game.PlaceId == 74260430392611 then
+	task.spawn(function()
+		local url = "https://raw.githubusercontent.com/brawlempire/BrawlEmpire-TestHub/feature/rcu-integration-test/Modules/RCU.module.lua"
+		local ok, err = pcall(function()
+			local source = game:HttpGet(url)
+			local chunk, compileError = loadstring(source)
+			assert(chunk, compileError or "module compilation failed")
+			local loaded, reason = chunk()
+			assert(loaded ~= false, reason or "module registration failed")
+		end)
+		if not ok then
+			warn("[Brawl Empire] RCU module could not load: " .. tostring(err))
+			notify("RCU Module", "Could not load module. Check connection and TEST branch.", "Error", 8)
+		end
+	end)
+end
+
 showTab("Home")
 if Config.KeySystem.ShowOnStart and Core.Auth.tier ~= "premium" then
 	-- Fase 7: el Key System es lo primero que se ve; el HUD principal sigue oculto hasta salir de el (Free nunca depende del servicio).
