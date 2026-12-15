@@ -147,6 +147,7 @@ end
 
 local function clipboardFunction()
     local roots = { _G }
+    if type(shared) == "table" then roots[#roots + 1] = shared end
     if type(getgenv) == "function" then
         local ok, value = pcall(getgenv)
         if ok and type(value) == "table" then roots[#roots + 1] = value end
@@ -234,12 +235,12 @@ local function copyDiagnosticsNow(ctx, parent, tabName)
         ctx.notify("Diagnostics", "Clipboard unsupported. Use the tab's Copy diagnostics button.", "Warning")
         return false
     end
-    local ok, err = pcall(clipboard, table.concat(lines, "\n"))
-    if ok then
+    local ok, result = pcall(clipboard, table.concat(lines, "\n"))
+    if ok and result ~= false then
         ctx.notify("Diagnostics", tabName .. " report copied to clipboard. Paste it here.", "Success")
         return true
     end
-    ctx.notify("Diagnostics", "Clipboard copy failed: " .. short(err), "Error")
+    ctx.notify("Diagnostics", "Clipboard copy failed: " .. (ok and "executor returned false" or short(result)), "Error")
     return false
 end
 
@@ -910,8 +911,12 @@ local function buildEggs(ctx, page)
         addStatus(ui, right, "EggController tweenInputButton signature", methodSignature(E, "tweenInputButton"), "code")
         addStatus(ui, right, "EggController tweenInputButton constants", functionConstantSummary(E, "tweenInputButton"), "code")
         addStatus(ui, right, "inputs source", functionSourceSummary(E, "inputs"), "code")
-        copyDiagnosticsNow(ctx, right, "Eggs")
-        ctx.notify("Egg Automation", "Read-only egg API scan complete", "Success")
+        local copied = copyDiagnosticsNow(ctx, right, "Eggs")
+        if copied then
+            ctx.notify("Egg Automation", "Scan complete; diagnostics copied. Paste the report here.", "Success")
+        else
+            ctx.notify("Egg Automation", "Scan complete, but clipboard copy failed. Use Copy Diagnostics in the right panel and check its message.", "Warning")
+        end
     end, { icon = "scan", desc = "Refreshes egg definitions and safe controller state; does not hatch or spend currency.", width = 76 })
     ui.info(left, "Safety", "Auto uses the game's native button. Egg selection remains informational; travel and opening are not triggered.", "shield")
 end
@@ -1450,7 +1455,7 @@ local RCUIconData = {
 local definition = {
     Id = "rebirth-champions-ultimate",
     Name = "Rebirth Champions: Ultimate",
-    Version = "0.2.15-test",
+    Version = "0.2.16-test",
     Api = 1,
     Tier = "premium",
     PlaceIds = { PLACE_ID },
