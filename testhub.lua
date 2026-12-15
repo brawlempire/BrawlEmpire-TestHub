@@ -1830,7 +1830,7 @@ do
 			if thumbUri then pcall(function() thumb.Image = thumbUri end) end
 			local title = label(card, it.Name, 13, UDim2.new(1, -246, 0, 21), UDim2.new(0, 112, 0.5, -13), C.Text, true)
 			title.TextTruncate = Enum.TextTruncate.AtEnd
-			local sub = label(card, "VERSION " .. tostring(it.Version) .. "  ·  " .. T("tier." .. it.Tier), 8,
+			local sub = label(card, "v" .. tostring(it.Version) .. "  ·  " .. T("tier." .. it.Tier), 8,
 				UDim2.new(1, -246, 0, 15), UDim2.new(0, 112, 0.5, 10), C.Muted)
 			sub.TextTruncate = Enum.TextTruncate.AtEnd
 			local gameCounts = gameId and presence.games[it.Id]
@@ -1912,10 +1912,10 @@ do
 		local brandTitle = label(panel, "BRAWL EMPIRE", 21, UDim2.new(0, 212, 0, 34), UDim2.new(0.5, -84, 0, 4), C.Text, true)
 		brandTitle.Name, brandTitle.FontFace = "SelectorBrandTitle", F.BlackItalic
 		brandTitle.TextXAlignment = Enum.TextXAlignment.Center
-		local subtitle = label(panel, T("sel.subtitle"), 11, UDim2.fromOffset(58, 18), UDim2.fromOffset(16, 46), C.Muted, true)
+		local subtitle = label(panel, T("sel.subtitle"), 11, UDim2.fromOffset(76, 18), UDim2.fromOffset(16, 46), C.Muted, true)
 		subtitle.Name = "SelectorSubtitle"
 		subtitle.TextXAlignment = Enum.TextXAlignment.Left
-		local subtitleAccent = label(panel, T("sel.subtitle.game"), 11, UDim2.fromOffset(72, 18), UDim2.fromOffset(73, 46), C.Accent, true)
+		local subtitleAccent = label(panel, T("sel.subtitle.game"), 11, UDim2.fromOffset(72, 18), UDim2.fromOffset(95, 46), C.Accent, true)
 		subtitleAccent.Name = "SelectorSubtitleAccent"
 		subtitleAccent.TextXAlignment = Enum.TextXAlignment.Left
 		local testPill = box(panel, UDim2.fromOffset(38, 18), UDim2.new(1, -82, 0, 10), C.Accent, { BackgroundTransparency = 0.86 })
