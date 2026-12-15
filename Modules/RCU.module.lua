@@ -388,6 +388,17 @@ local function functionUpvalueSummary(object, name)
 end
 
 local function functionSourceSummary(object, name)
+    local fn = type(object) == "table" and object[name]
+    if type(fn) ~= "function" then return name .. ": unavailable" end
+    if type(decompile) ~= "function" then return name .. " source: decompile unsupported" end
+    local ok, source = pcall(decompile, fn)
+    if not ok or type(source) ~= "string" or source == "" then
+        return name .. " source: unavailable"
+    end
+    source = source:gsub("%s+", " ")
+    if #source > 420 then source = source:sub(1, 417) .. "..." end
+    return name .. " source: " .. source
+end
 
 local function functionConstantSummary(object, name)
     local fn = type(object) == "table" and object[name]
