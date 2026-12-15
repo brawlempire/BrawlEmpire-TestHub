@@ -561,7 +561,11 @@ local function travelApiDiscoverySummary()
                 if low:find("teleport", 1, true) or low:find("travel", 1, true)
                     or low:find("world", 1, true) or low:find("map", 1, true)
                     or low:find("zone", 1, true) then
-                    local signature = methodSignature(object, key)
+                    local signature = "args=unknown"
+                    if debug and type(debug.info) == "function" then
+                        local sigOk, count, variadic = pcall(debug.info, value, "a")
+                        if sigOk then signature = "args=" .. tostring(count) .. (variadic and ", vararg" or "") end
+                    end
                     methods[#methods+1] = key .. " [" .. signature .. "]"
                 end
             end
