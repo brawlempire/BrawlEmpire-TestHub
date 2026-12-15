@@ -148,7 +148,7 @@ local Accents = {
 }
 
 -- 4. SETTINGS (archivo si existe writefile; si no, solo la sesión)
-local Settings = { Theme = "DefaultDark", Language = "es", Notify = true, PillX = 0.5, PillY = 0.1, Modules = {} } -- Modules[Id] = ajustes de cada modulo de juego
+local Settings = { Theme = "DefaultDark", Language = "en", LanguageExplicit = false, Notify = true, PillX = 0.5, PillY = 0.1, Modules = {} } -- English por defecto; el idioma elegido se recuerda
 pcall(function()
 	local raw = (isfile and isfile(Config.File) and readfile(Config.File)) or player:GetAttribute("BrawlEmpire")
 	if raw then
@@ -156,6 +156,9 @@ pcall(function()
 	end
 end)
 if type(Settings.Modules) ~= "table" then Settings.Modules = {} end -- archivo antiguo o corrupto
+-- Los ajustes antiguos no distinguian el idioma por defecto de una eleccion manual: migrarlos a English una vez.
+if Settings.LanguageExplicit ~= true then Settings.Language = "en" end
+if Settings.Language ~= "en" and Settings.Language ~= "es" then Settings.Language = "en" end
 local function save()
 	local ok, raw = pcall(HttpService.JSONEncode, HttpService, Settings) -- un modulo con datos no serializables no debe romper el guardado
 	if not ok then warn("BrawlEmpire: no se pudieron guardar los ajustes:", raw) return end
@@ -168,7 +171,7 @@ end
 -- Una cadena es clave si contiene un punto y esta registrada en algun idioma; cualquier otro texto se muestra tal cual.
 -- Añadir un idioma = Core.Localization.addLanguage(id, nombre, tabla). Los mensajes de consola (warn) son para desarrolladores y no se traducen.
 -- <LANG:BEGIN>
-local Loc = { Default = "es", Current = "es", Order = { "es", "en" }, Names = { es = "Español", en = "English" }, Languages = { es = {}, en = {} } }
+local Loc = { Default = "en", Current = Settings.Language, Order = { "en", "es" }, Names = { es = "Español", en = "English" }, Languages = { es = {}, en = {} } }
 Loc.bound, Loc.listeners = setmetatable({}, { __mode = "k" }), {} -- Loc.bound[objeto][propiedad] = { key, args }
 
 function Loc.isKey(s) -- ¿es una clave registrada? (rapido: la mayoria de textos no tienen punto)
@@ -240,7 +243,7 @@ end
 function Loc.set(lang) -- cambia el idioma al instante y lo guarda en Settings.Language
 	if type(lang) ~= "string" or not Loc.Languages[lang] then return false, "idioma no disponible: " .. tostring(lang) end
 	if lang == Loc.Current then return true end
-	Loc.Current, Settings.Language = lang, lang
+	Loc.Current, Settings.Language, Settings.LanguageExplicit = lang, lang, true
 	Loc.refresh()
 	for _, fn in ipairs(Loc.listeners) do
 		local ok, err = pcall(fn, lang)
@@ -428,7 +431,7 @@ Loc.add("en", {
 	["ks.load.title"] = "BRAWL EMPIRE", ["ks.load.sub"] = "Universal Core", ["ks.load.interface"] = "Preparing interface...", ["ks.load.player"] = "Identifying player: %s...",
 	["ks.load.plan"] = "Checking plan: %s...", ["ks.load.modules"] = "Loading modules...", ["ks.load.ready"] = "Ready!",
 })
-if type(Settings.Language) == "string" and Loc.Languages[Settings.Language] then Loc.Current = Settings.Language end -- idioma guardado (si ya existe)
+if type(Settings.Language) == "string" and Loc.Languages[Settings.Language] then Loc.Current = Settings.Language end -- English por defecto; conserva una eleccion manual
 -- <LANG:END>
 
 -- 5. UTILITIES
