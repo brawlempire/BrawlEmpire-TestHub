@@ -1859,10 +1859,20 @@ do
 			end)			card.BackgroundTransparency = 0.34
 			TweenService:Create(card, TweenInfo.new(0.22, Enum.EasingStyle.Quad, Enum.EasingDirection.Out), { BackgroundTransparency = 0.24 }):Play()
 		end
+		if loadButton and loadButton.Parent then
+			local chosen = selectedId and M.describe(selectedId)
+			local enabled = chosen and (chosen.Compat == "active" or chosen.Compat == "compatible" or chosen.Compat == "error")
+			loadButton.Active = enabled == true and not loadBusy
+			loadButton.AutoButtonColor = loadButton.Active
+			loadButton.BackgroundColor3 = loadButton.Active and C.Accent or C.Second
+			loadButton.BackgroundTransparency = loadButton.Active and 0.02 or 0.48
+		end
 	end
 	local function openSelector(fromHome)
 		UIAudio.play("tick")
 		selectorFromHome = fromHome == true
+		selectedId = M.current()
+		selectedCard, selectedThumb, loadBusy = nil, nil, false
 		-- Altura ajustada al número de módulos: compacta con pocos juegos y scroll al superar el máximo.
 		local count = #M.info()
 		local rowHeight, rowGap = 72, 8
