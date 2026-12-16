@@ -381,10 +381,8 @@ pcall(function()
         warn("[BE Diagnostic] Captura reanudada.")
     end, Color3.fromRGB(38, 130, 90))
     makeButton("NEW SESSION", 8, 84, 222, function()
-        if paused then
-            warn("[BE Diagnostic] Pulsa CONTINUE antes de crear otra sesion.")
-            return
-        end
+        local wasPaused = paused
+        paused = false
         local okNew, newResult = pcall(function()
             return post("/diagnostics/ingest/start", {
                 gameId = gameName, placeId = tostring(game.PlaceId),
@@ -400,7 +398,8 @@ pcall(function()
             setStatus("LIVE")
             warn("[BE Diagnostic] Nueva sesion: " .. tostring(session.id))
         else
-            setStatus("SESSION ERROR")
+            paused = wasPaused
+            setStatus(wasPaused and "STOPPED" or "SESSION ERROR")
             warn("[BE Diagnostic] No se pudo crear nueva sesion: " .. tostring(newResult))
         end
     end, Color3.fromRGB(55, 90, 155))
@@ -429,6 +428,46 @@ else
     warn("[BE Diagnostic] Fallo al recopilar snapshot: " .. tostring(snapshot):sub(1, 160))
 end
 warn("[BE Diagnostic] v0.5 activo con STOP / CONTINUE / NEW SESSION. Solo observacion; no intercepta ni ejecuta remotes.")
+
+
+-- Live structural discovery: newly replicated remotes/modules and newly created egg-related UI.
+-- Names and paths only; never hooks, listens to, or invokes remote traffic.
+pcall(function()
+    ReplicatedStorage.DescendantAdded:Connect(function(item)
+        if paused or stopped then return end
+        if item:IsA("RemoteEvent") or item:IsA("RemoteFunction") then
+            send("snapshot", "remote_discovered_live", {
+                name = tostring(item.Name):sub(1, 90),
+                class = item.ClassName, path = safePath(item),
+                observedAt = os.time()
+            })
+        elseif item:IsA("ModuleScript") and hasTerm(item.Name .. " " .. safePath(item), {"egg", "controller"}) then
+            send("snapshot", "controller_module_discovered_live", {
+                name = tostring(item.Name):sub(1, 90),
+                class = item.ClassName, path = safePath(item),
+                observedAt = os.time()
+            })
+        end
+    end)
+end)
+pcall(function()
+    local gui = LocalPlayer:FindFirstChildOfClass("PlayerGui")
+    if gui then
+        gui.DescendantAdded:Connect(function(item)
+            if paused or stopped then return end
+            local name = tostring(item.Name)
+            if item:IsA("TextButton") or item:IsA("ImageButton") or hasTerm(name, {"egg", "hatch", "teleport", "travel"}) then
+                local textValue = ""
+                pcall(function() if item:IsA("TextButton") then textValue = tostring(item.Text) end end)
+                send("snapshot", "game_ui_element_added_live", {
+                    name = name:sub(1, 80), class = item.ClassName,
+                    path = safePath(item), text = textValue:sub(1, 100),
+                    observedAt = os.time()
+                })
+            end
+        end)
+    end
+end)
 
 task.spawn(function()
     local lastSnapshot, lastHeartbeat, lastEggScan = os.clock(), 0, 0
