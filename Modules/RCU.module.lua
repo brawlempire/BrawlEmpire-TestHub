@@ -1698,8 +1698,52 @@ local function buildEggs(ctx, page)
                 hatchState.Text = after and "Active" or "Inactive"
                 ctx.notify("Egg Automation", after and ("Auto Hatch started for " .. currentEgg) or "Auto Hatch stopped.", "Success")
             elseif afterOk then
-                hatchState.Text = after and "Active" or "Inactive"
-                ctx.notify("Egg Automation", "Native " .. tostring(fireMethod) .. " event sent, but Auto Hatch state did not change. Check egg range, group membership and currency.", "Warning")
+                -- Some Delta builds report GuiButton:Activate() as successful
+                -- without delivering a real pointer input to the game's UI.
+                -- Retry once through Roblox's native VirtualInputManager path.
+                local pointerSent, pointerError = false, nil
+                if button and button.Parent and button.Visible and button.Active then
+                    local vimOk, vim = pcall(function()
+                        return game:GetService("VirtualInputManager")
+                    end)
+                    if vimOk and vim then
+                        local position = button.AbsolutePosition + (button.AbsoluteSize / 2)
+                        local downOk, downError = pcall(function()
+                            vim:SendMouseButtonEvent(position.X, position.Y, 0, true, game, 1)
+                        end)
+                        if downOk then
+                            task.wait(0.06)
+                            local upOk, upError = pcall(function()
+                                vim:SendMouseButtonEvent(position.X, position.Y, 0, false, game, 1)
+                            end)
+                            pointerSent = upOk
+                            if not upOk then pointerError = upError end
+                        else
+                            pointerError = downError
+                        end
+                    else
+                        pointerError = vim
+                    end
+                else
+                    pointerError = "native Auto button is no longer visible/active"
+                end
+                if pointerSent then
+                    task.wait(0.5)
+                    local pointerStateOk, pointerState = pcall(function() return E:isAutoHatching() end)
+                    if pointerStateOk then
+                        hatchState.Text = pointerState and "Active" or "Inactive"
+                        if pointerState ~= before then
+                            ctx.notify("Egg Automation", pointerState and ("Auto Hatch started for " .. currentEgg) or "Auto Hatch stopped.", "Success")
+                        else
+                            ctx.notify("Egg Automation", "Native input was sent, but Auto Hatch stayed " .. (pointerState and "active" or "inactive") .. ". Check the game's own Auto button, egg range, group membership and currency.", "Warning")
+                        end
+                    else
+                        ctx.notify("Egg Automation", "Native pointer input was sent, but Auto Hatch state could not be verified.", "Warning")
+                    end
+                else
+                    hatchState.Text = after and "Active" or "Inactive"
+                    ctx.notify("Egg Automation", "Auto Hatch did not change after the native event. Pointer fallback unavailable: " .. short(pointerError or "unknown reason"), "Error")
+                end
             else
                 ctx.notify("Egg Automation", "Native event sent; Auto Hatch state could not be verified.", "Warning")
             end
