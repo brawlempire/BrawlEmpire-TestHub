@@ -1,9 +1,9 @@
--- BRAWL EMPIRE | Diagnostic Lab Agent v0.4.0-test
+-- BRAWL EMPIRE | Diagnostic Lab Agent v0.5.0-test
 -- TEST only. Passive inventory: never fires remotes, invokes controller methods, or requires game modules.
 -- Captures remote names/paths, controller module names, exposed controller method names, egg UI and bounded GUI state.
 
 local ENDPOINT = "https://brawl-empire-api-test.brawlempire26.workers.dev"
-local VERSION = "0.4.0-test"
+local VERSION = "0.5.0-test"
 local MAX_CHUNK_BYTES = 3600
 local MAX_SCAN_DESCENDANTS = 20000
 local MAX_REMOTES = 700
@@ -61,9 +61,10 @@ if not ok or type(result) ~= "table" or not result.sessionId or not result.token
 end
 
 local session = { id = result.sessionId, token = result.token }
+local paused = false
 local stopped = false
 local function send(kind, name, payload)
-    if stopped then return false end
+    if stopped or paused then return false end
     local success, err = pcall(function()
         post("/diagnostics/ingest/event", {
             sessionId = session.id, token = session.token,
@@ -319,8 +320,95 @@ local function sendSnapshot(label, snapshot)
     return send("snapshot", label .. "_complete", { itemCount = totalSent, counts = counts, complete = true })
 end
 
+
+-- Compact in-game control panel. STOP pauses all collection/transmission; NEW SESSION rotates the session token.
+local controlGui, statusLabel
+local function setStatus(value)
+    if statusLabel then statusLabel.Text = "BRAWL EMPIRE DIAGNOSTICS | " .. value end
+end
+pcall(function()
+    local playerGui = LocalPlayer:WaitForChild("PlayerGui")
+    local old = playerGui:FindFirstChild("BEDiagnosticsControl")
+    if old then old:Destroy() end
+    controlGui = Instance.new("ScreenGui")
+    controlGui.Name = "BEDiagnosticsControl"
+    controlGui.ResetOnSpawn = false
+    controlGui.DisplayOrder = 9999
+    controlGui.Parent = playerGui
+    local panel = Instance.new("Frame")
+    panel.Name = "Panel"
+    panel.Size = UDim2.fromOffset(238, 142)
+    panel.Position = UDim2.new(0, 12, 0.5, -71)
+    panel.BackgroundColor3 = Color3.fromRGB(18, 22, 30)
+    panel.BorderSizePixel = 0
+    panel.Parent = controlGui
+    Instance.new("UICorner", panel).CornerRadius = UDim.new(0, 10)
+    local stroke = Instance.new("UIStroke", panel)
+    stroke.Color = Color3.fromRGB(65, 82, 108)
+    stroke.Thickness = 1
+    statusLabel = Instance.new("TextLabel")
+    statusLabel.Size = UDim2.new(1, -16, 0, 30)
+    statusLabel.Position = UDim2.fromOffset(8, 5)
+    statusLabel.BackgroundTransparency = 1
+    statusLabel.Text = "BRAWL EMPIRE DIAGNOSTICS | LIVE"
+    statusLabel.TextColor3 = Color3.fromRGB(235, 240, 250)
+    statusLabel.TextSize = 11
+    statusLabel.Font = Enum.Font.GothamBold
+    statusLabel.Parent = panel
+    local function makeButton(text, x, y, w, callback, color)
+        local b = Instance.new("TextButton")
+        b.Size = UDim2.fromOffset(w, 34)
+        b.Position = UDim2.fromOffset(x, y)
+        b.BackgroundColor3 = color
+        b.Text = text
+        b.TextColor3 = Color3.new(1,1,1)
+        b.TextSize = 12
+        b.Font = Enum.Font.GothamBold
+        b.AutoButtonColor = true
+        b.Parent = panel
+        Instance.new("UICorner", b).CornerRadius = UDim.new(0, 7)
+        b.MouseButton1Click:Connect(callback)
+        return b
+    end
+    makeButton("STOP", 8, 42, 106, function()
+        paused = true
+        setStatus("STOPPED")
+        warn("[BE Diagnostic] Captura pausada. No se envian eventos.")
+    end, Color3.fromRGB(170, 55, 60))
+    makeButton("CONTINUE", 122, 42, 108, function()
+        paused = false
+        setStatus("LIVE")
+        warn("[BE Diagnostic] Captura reanudada.")
+    end, Color3.fromRGB(38, 130, 90))
+    makeButton("NEW SESSION", 8, 84, 222, function()
+        if paused then
+            warn("[BE Diagnostic] Pulsa CONTINUE antes de crear otra sesion.")
+            return
+        end
+        local okNew, newResult = pcall(function()
+            return post("/diagnostics/ingest/start", {
+                gameId = gameName, placeId = tostring(game.PlaceId),
+                universeId = tostring(game.GameId), version = VERSION, executor = "Delta"
+            })
+        end)
+        if okNew and type(newResult) == "table" and newResult.sessionId and newResult.token then
+            session.id, session.token = newResult.sessionId, newResult.token
+            setStatus("NEW SESSION")
+            send("note", "agent_session_rotated", { agentVersion = VERSION, captureMode = "passive_live" })
+            local snapOk, snap = pcall(collectSnapshot)
+            if snapOk then sendSnapshot("initial_game_snapshot", snap) end
+            setStatus("LIVE")
+            warn("[BE Diagnostic] Nueva sesion: " .. tostring(session.id))
+        else
+            setStatus("SESSION ERROR")
+            warn("[BE Diagnostic] No se pudo crear nueva sesion: " .. tostring(newResult))
+        end
+    end, Color3.fromRGB(55, 90, 155))
+    setStatus("LIVE")
+end)
+
 send("note", "agent_started", {
-    agentVersion = VERSION, captureMode = "passive_read_only",
+    agentVersion = VERSION, captureMode = "passive_live_read_only", controls = "stop_continue_new_session",
     snapshotMode = "chunked", maxChunkBytes = MAX_CHUNK_BYTES,
     remoteDetails = "names_paths", remoteScanLimit = MAX_SCAN_DESCENDANTS,
     remoteCaptureLimit = MAX_REMOTES, uiTreeLimit = 350,
@@ -332,7 +420,7 @@ send("note", "agent_started", {
 local snapshotOk, snapshot = pcall(collectSnapshot)
 if snapshotOk then
     if sendSnapshot("initial_game_snapshot", snapshot) then
-        warn("[BE Diagnostic] Snapshot v0.4 enviado. Remotes: " .. tostring(#snapshot.remoteInventory) .. " | Session: " .. session.id)
+        warn("[BE Diagnostic] Snapshot v0.5 enviado. Remotes: " .. tostring(#snapshot.remoteInventory) .. " | Session: " .. session.id)
     else
         warn("[BE Diagnostic] Sesion conectada, pero fallaron bloques del snapshot.")
     end
@@ -340,14 +428,19 @@ else
     send("error", "snapshot_failed", { error = tostring(snapshot):sub(1, 220) })
     warn("[BE Diagnostic] Fallo al recopilar snapshot: " .. tostring(snapshot):sub(1, 160))
 end
-warn("[BE Diagnostic] Inventario pasivo activo; no se ejecutan remotes ni metodos de juego.")
+warn("[BE Diagnostic] v0.5 activo con STOP / CONTINUE / NEW SESSION. Solo observacion; no intercepta ni ejecuta remotes.")
 
 task.spawn(function()
     local lastSnapshot, lastHeartbeat, lastEggScan = os.clock(), 0, 0
+    local lastRootPosition = nil
+    local lastPositionScan = 0
     local lastEggSignature = ""
     while not stopped do
-        task.wait(5)
+        task.wait(1)
         if stopped then break end
+        if paused then
+            setStatus("STOPPED")
+        else
         local now = os.clock()
         if now - lastHeartbeat >= 30 then
             send("heartbeat", "agent_heartbeat", {
@@ -355,6 +448,30 @@ task.spawn(function()
                 elapsedSeconds = math.floor(now)
             })
             lastHeartbeat = now
+        end
+        -- Teleport/movement observation: own character root displacement only; no remote interception.
+        if now - lastPositionScan >= 1 then
+            local root = nil
+            pcall(function()
+                local character = LocalPlayer.Character
+                root = character and character:FindFirstChild("HumanoidRootPart")
+            end)
+            if root then
+                local pos = root.Position
+                if lastRootPosition then
+                    local delta = (pos - lastRootPosition).Magnitude
+                    if delta >= 80 then
+                        send("snapshot", "player_displacement_observed", {
+                            elapsedSeconds = math.floor(now), distance = math.floor(delta),
+                            from = { x = math.floor(lastRootPosition.X), y = math.floor(lastRootPosition.Y), z = math.floor(lastRootPosition.Z) },
+                            to = { x = math.floor(pos.X), y = math.floor(pos.Y), z = math.floor(pos.Z) },
+                            classification = "large_displacement_possible_teleport"
+                        })
+                    end
+                end
+                lastRootPosition = pos
+            end
+            lastPositionScan = now
         end
         -- Muestreo ligero cada 5 s; solo registra cuando cambia el estado visible de huevos/hatch.
         if now - lastEggScan >= 5 then
@@ -371,11 +488,12 @@ task.spawn(function()
             end
             lastEggScan = now
         end
-        if now - lastSnapshot >= 180 then
+        if now - lastSnapshot >= 90 then
             local okSnapshot, data = pcall(collectSnapshot)
             if okSnapshot then sendSnapshot("periodic_game_snapshot", data)
             else send("error", "snapshot_failed", { error = tostring(data):sub(1, 220) }) end
             lastSnapshot = now
+        end
         end
     end
 end)
