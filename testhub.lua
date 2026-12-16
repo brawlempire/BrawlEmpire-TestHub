@@ -3002,7 +3002,7 @@ local function bootModulesWhenReady()
 end
 if game.PlaceId == 74260430392611 then
 	task.spawn(function()
-		local url = "https://raw.githubusercontent.com/brawlempire/BrawlEmpire-TestHub/619ace610fd89fe0f4cf74587f247db5b0d3910b/Modules/RCU.module.lua"
+		local url = "https://raw.githubusercontent.com/brawlempire/BrawlEmpire-TestHub/3d87ddcdfa06c0da222fd456adb6870e57e12f1e/Modules/RCU.module.lua"
 		local ok, err = pcall(function()
 			local source = game:HttpGet(url)
 			local chunk, compileError = loadstring(source)
