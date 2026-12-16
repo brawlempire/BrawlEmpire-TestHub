@@ -17,6 +17,8 @@ end
 
 local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
+local HttpService = game:GetService("HttpService")
+local CollectionService = game:GetService("CollectionService")
 local player = Players.LocalPlayer
 
 local function controller(name)
@@ -1969,6 +1971,505 @@ local function buildMarket(ctx, page)
     end, { icon = "hand", desc = "Two taps within 8 seconds. Picks up one lowest-tier placed minion only.", width = 76 })
 end
 
+
+-- Restored from RCU Minions v13 (rebirthchampions.lua).
+-- Auto Click uses ClickController; planting uses the observed MinionVillageService;
+-- farm collection walks the marked 4-corner plot in a zigzag. No pickup remote is called.
+local function buildMinions(ctx, page)
+    local ui = ctx.ui
+    local left, right = makeTab(ctx, page, "Minions & Farm", "hand")
+    local clickStatus = ui.info(left, "Auto Click", "OFF", "mouse-pointer-click")
+    local plantStatus = ui.info(left, "Planting", "Ready", "sprout")
+    local farmStatus = ui.info(left, "Farm route", "Corners 0/4", "map")
+    local farmHelp = ui.info(left, "Corner order", "Mark the four plot corners clockwise, without crossing the order.", "info")
+    local clickController, clickActive, clickGeneration = nil, false, 0
+    local plantBusy, autoPlant, plantFailures = false, false, 0
+    local farmCorners, farmActive, farmGeneration = {}, false, 0
+    local spacing = 6
+    local cornerFile = "rcu_minions_" .. tostring(game.PlaceId) .. ".json"
+
+    local function currentCharacter()
+        local character = player.Character
+        if not character then return nil end
+        local humanoid = character:FindFirstChildOfClass("Humanoid")
+        local root = character:FindFirstChild("HumanoidRootPart")
+        if humanoid and root and humanoid.Health > 0 then return humanoid, root end
+        return nil
+    end
+
+    local function loadCorners()
+        if type(readfile) ~= "function" or type(isfile) ~= "function" then return end
+        pcall(function()
+            if not isfile(cornerFile) then return end
+            local decoded = HttpService:JSONDecode(readfile(cornerFile))
+            if type(decoded) ~= "table" then return end
+            for i = 1, math.min(4, #decoded) do
+                local p = decoded[i]
+                if type(p) == "table" and tonumber(p[1]) and tonumber(p[2]) and tonumber(p[3]) then
+                    farmCorners[#farmCorners + 1] = Vector3.new(p[1], p[2], p[3])
+                end
+            end
+        end)
+    end
+
+    local function saveCorners()
+        if type(writefile) ~= "function" then return end
+        pcall(function()
+            local out = {}
+            for i, p in ipairs(farmCorners) do out[i] = { p.X, p.Y, p.Z } end
+            writefile(cornerFile, HttpService:JSONEncode(out))
+        end)
+    end
+
+    local function renderFarmStatus(message)
+        if message then
+            farmStatus.Text = message
+        else
+            farmStatus.Text = (farmActive and "RUNNING | " or "STOPPED | ")
+                .. "Corners " .. tostring(#farmCorners) .. "/4 | spacing " .. tostring(spacing)
+        end
+    end
+
+    local function getClickController()
+        if clickController then return clickController end
+        local ok, result = pcall(function()
+            local module = player.PlayerScripts.Client.Controllers.ClickController
+            local controllerObject = require(module)
+            if type(controllerObject.canClick) ~= "function" then
+                error("ClickController.canClick unavailable")
+            end
+            controllerObject:canClick()
+            return controllerObject
+        end)
+        if ok then
+            clickController = result
+            return result
+        end
+        return nil, tostring(result)
+    end
+
+    local function toggleAutoClick()
+        if clickActive then
+            clickActive = false
+            clickGeneration += 1
+            clickStatus.Text = "OFF"
+            ctx.notify("Auto Click", "Stopped.", "Info")
+            return
+        end
+        local controllerObject, why = getClickController()
+        if not controllerObject then
+            clickStatus.Text = "Unavailable: " .. short(why)
+            ctx.notify("Auto Click", short(why), "Error")
+            return
+        end
+        clickActive = true
+        clickGeneration += 1
+        local runId = clickGeneration
+        clickStatus.Text = "STARTING"
+        ctx.notify("Auto Click", "Started using the original ClickController flow.", "Success")
+        task.spawn(function()
+            local clicks, started = 0, os.clock()
+            while clickActive and clickGeneration == runId and player.Parent do
+                local ok, err = pcall(function()
+                    if controllerObject:canClick() then
+                        controllerObject:setLastClickType(1)
+                        controllerObject:setDebounce()
+                        controllerObject:doClick()
+                        clicks += 1
+                    end
+                end)
+                if not ok then
+                    clickActive = false
+                    clickStatus.Text = "ERROR: " .. short(err)
+                    warn("[BrawlEmpire RCU] Auto Click stopped: " .. tostring(err))
+                    break
+                end
+                task.wait()
+                if os.clock() - started >= 1 then
+                    clickStatus.Text = "ON | " .. tostring(clicks) .. " clicks/s"
+                    clicks, started = 0, os.clock()
+                end
+            end
+            if not clickActive and clickStatus.Text == "ON" then clickStatus.Text = "OFF" end
+        end)
+    end
+
+    local function minionTier(name)
+        return tonumber(tostring(name):match("(%d+)$")) or 0
+    end
+
+    local function getMinionPlan()
+        local data, why = readData()
+        if not data then return nil, "Player data: " .. tostring(why) end
+        local util, utilWhy = shared("Util")
+        if type(util) ~= "table" or type(util.minionVillageUtils) ~= "table" then
+            return nil, tostring(utilWhy or "Minion village utilities unavailable")
+        end
+        local U = util.minionVillageUtils
+        if type(U.getSize) ~= "function" or type(U.canPlace) ~= "function" then
+            return nil, "getSize/canPlace unavailable"
+        end
+        local plot
+        local plotOk, plotResult = pcall(function()
+            return CollectionService:GetTagged("MinionVillagePlot")[1]
+        end)
+        if plotOk then plot = plotResult end
+        if not plot then return nil, "MinionVillagePlot not found" end
+
+        local groups, total = {}, 0
+        local inventory = data.inventory and data.inventory.minion
+        if type(inventory) ~= "table" then return nil, "Minion inventory unavailable" end
+        for id, item in pairs(inventory) do
+            local amount = tonumber(item.am) or 1
+            if item.nm and amount > 0 then
+                local okSize, width, height = pcall(U.getSize, item.nm)
+                if not okSize then return nil, "getSize failed: " .. tostring(width) end
+                if type(width) ~= "number" then return nil, "Unknown minion size for " .. tostring(item.nm) end
+                if type(height) ~= "number" then height = width end
+                groups[#groups + 1] = {
+                    id = id, name = tostring(item.nm), amount = amount,
+                    tier = minionTier(item.nm), width = width, height = height,
+                }
+                total += amount
+            end
+        end
+        table.sort(groups, function(a, b)
+            if a.tier ~= b.tier then return a.tier > b.tier end
+            if a.width * a.height ~= b.width * b.height then
+                return a.width * a.height > b.width * b.height
+            end
+            return a.name < b.name
+        end)
+        if total == 0 then return nil, "No minions in inventory" end
+
+        local placed = {}
+        for id, entry in pairs(data.minionVillagePlaced or {}) do placed[id] = entry end
+        local virtual = setmetatable({ minionVillagePlaced = placed }, { __index = data })
+        local grid = tonumber(U.gridSize) or 80
+        local cursor, plan, calls = {}, {}, 0
+        for _, group in ipairs(groups) do
+            local maxX, maxZ = grid - group.width, grid - group.height
+            local point = cursor[group.name] or { x = 0, z = 0 }
+            cursor[group.name] = point
+            for _ = 1, group.amount do
+                local found = false
+                while point.z <= maxZ and not found do
+                    while point.x <= maxX do
+                        calls += 1
+                        if calls % 300 == 0 then task.wait() end
+                        local okCan, canPlace = pcall(U.canPlace, virtual, plot,
+                            group.name, point.x, point.z)
+                        if not okCan then return nil, "canPlace failed: " .. tostring(canPlace) end
+                        if canPlace then found = true break end
+                        point.x += 1
+                    end
+                    if not found then point.x = 0 point.z += 1 end
+                end
+                if not found then break end
+                placed["virtual_" .. tostring(#plan + 1)] = {
+                    x = point.x, z = point.z, nm = group.name,
+                }
+                plan[#plan + 1] = {
+                    id = group.id, name = group.name, x = point.x, z = point.z,
+                }
+            end
+        end
+
+        local capacity
+        local values = shared("Values")
+        if type(values) == "table" and type(values.MinionCapacity) == "function" then
+            local okCap, result = pcall(values.MinionCapacity, nil, data)
+            if okCap then capacity = tonumber(result) end
+        end
+        local placedCount = 0
+        for _ in pairs(data.minionVillagePlaced or {}) do placedCount += 1 end
+        local free = capacity and math.max(capacity - placedCount, 0) or nil
+        return {
+            data = data, plan = plan, total = total, capacity = capacity,
+            placed = placedCount, free = free,
+        }
+    end
+
+    local function callMinionService(method, ...)
+        local svc, why = service("MinionVillageService")
+        if not svc or type(svc[method]) ~= "function" then
+            return false, tostring(why or (method .. " unavailable"))
+        end
+        local args = table.pack(...)
+        local ok, result, extra = pcall(function()
+            local response = svc[method](svc, table.unpack(args, 1, args.n))
+            if type(response) == "table" and type(response.await) == "function" then
+                local values = table.pack(response:await())
+                if not values[1] then return false, tostring(values[2]) end
+                return table.unpack(values, 2, values.n)
+            end
+            return response
+        end)
+        if not ok then return false, tostring(result) end
+        return result, extra
+    end
+
+    local function plantBatch(maximum, automatic)
+        if plantBusy then return false end
+        plantBusy = true
+        local ok, err = pcall(function()
+            plantStatus.Text = "Calculating placement..."
+            local snapshot, why = getMinionPlan()
+            if not snapshot then error(why, 0) end
+            if snapshot.free and snapshot.free <= 0 then
+                plantStatus.Text = "Village full (" .. tostring(snapshot.placed) .. "/" .. tostring(snapshot.capacity) .. ")"
+                return
+            end
+            local amount = math.min(#snapshot.plan, snapshot.free or #snapshot.plan, maximum)
+            if amount <= 0 then
+                plantStatus.Text = "No free placement cells"
+                return
+            end
+            local succeeded, failures = 0, 0
+            for i = 1, amount do
+                if not player.Parent or (automatic and not autoPlant) then break end
+                local entry = snapshot.plan[i]
+                local result, extra = callMinionService("placeMinion",
+                    entry.id, entry.x, entry.z)
+                if result == true then
+                    succeeded += 1
+                    failures = 0
+                    plantStatus.Text = "Planting " .. tostring(succeeded) .. "/" .. tostring(amount)
+                else
+                    failures += 1
+                    plantStatus.Text = "Place failed: " .. short(extra or result)
+                    warn("[BrawlEmpire RCU] placeMinion " .. tostring(entry.name)
+                        .. " @ " .. tostring(entry.x) .. "," .. tostring(entry.z)
+                        .. ": " .. tostring(extra or result))
+                    if failures >= 3 then break end
+                end
+                task.wait(0.6)
+            end
+            if failures >= 3 then
+                plantFailures += 1
+                if automatic then autoPlant = false end
+                plantStatus.Text = "Stopped after 3 consecutive errors"
+            else
+                plantFailures = 0
+                plantStatus.Text = "Batch complete: " .. tostring(succeeded) .. " planted"
+            end
+        end)
+        plantBusy = false
+        if not ok then
+            plantStatus.Text = "Error: " .. short(err)
+            warn("[BrawlEmpire RCU] Planting failed: " .. tostring(err))
+            if automatic then autoPlant = false end
+        end
+        return ok
+    end
+
+    local function previewPlanting()
+        plantStatus.Text = "Calculating..."
+        local snapshot, why = getMinionPlan()
+        if not snapshot then
+            plantStatus.Text = "Unavailable: " .. short(why)
+            ctx.notify("Plant Minions", short(why), "Error")
+            return
+        end
+        local count = math.min(#snapshot.plan, snapshot.free or #snapshot.plan)
+        plantStatus.Text = "Inventory " .. tostring(snapshot.total)
+            .. " | fits " .. tostring(count)
+            .. " | village " .. tostring(snapshot.placed) .. "/"
+            .. tostring(snapshot.capacity or "?")
+        ctx.notify("Plant Minions", tostring(count) .. " minions fit the current plot/capacity.", "Success")
+    end
+
+    local function toggleAutoPlant()
+        autoPlant = not autoPlant
+        if not autoPlant then
+            plantStatus.Text = "Auto planting OFF"
+            ctx.notify("Plant Minions", "Automatic planting stopped.", "Info")
+            return
+        end
+        ctx.notify("Plant Minions", "Automatic planting enabled; batches are limited to 50.", "Success")
+        task.spawn(function()
+            while autoPlant and player.Parent do
+                plantBatch(50, true)
+                for _ = 1, 60 do
+                    if not autoPlant then break end
+                    task.wait(1)
+                end
+            end
+        end)
+    end
+
+    local function planarDistance(a, b)
+        local x, z = a.X - b.X, a.Z - b.Z
+        return math.sqrt(x * x + z * z)
+    end
+
+    local function createFarmRoute()
+        local p1, p2, p3, p4 = farmCorners[1], farmCorners[2], farmCorners[3], farmCorners[4]
+        local length = math.max(planarDistance(p1, p4), planarDistance(p2, p3))
+        local rows = math.max(1, math.ceil(length / spacing))
+        local route = {}
+        for i = 0, rows do
+            local t = i / rows
+            local a, b = p1:Lerp(p4, t), p2:Lerp(p3, t)
+            if i % 2 == 1 then a, b = b, a end
+            route[#route + 1] = a
+            route[#route + 1] = b
+        end
+        return route
+    end
+
+    local function walkFarmPoint(destination, runId)
+        local humanoid, root = currentCharacter()
+        if not humanoid then return false, "Character unavailable" end
+        if planarDistance(root.Position, destination) > 300 then
+            return false, "Next corner/row is over 300 studs away"
+        end
+        local timeout = planarDistance(root.Position, destination)
+            / math.max(humanoid.WalkSpeed, 8) + 4
+        local elapsed, stuck, previous = 0, 0, root.Position
+        while farmActive and farmGeneration == runId and elapsed < timeout do
+            if planarDistance(root.Position, destination) <= 2.5 then return true end
+            humanoid:MoveTo(destination)
+            task.wait(0.2)
+            elapsed += 0.2
+            if planarDistance(root.Position, previous) < 0.3 then stuck += 0.2 else stuck = 0 end
+            previous = root.Position
+            if stuck >= 1 then
+                humanoid.Jump = true
+                stuck = 0
+            end
+        end
+        if not farmActive or farmGeneration ~= runId then return false, "Stopped" end
+        return planarDistance(root.Position, destination) <= 5, "Could not reach route point"
+    end
+
+    local function stopFarm()
+        farmActive = false
+        farmGeneration += 1
+        local humanoid, root = currentCharacter()
+        if humanoid and root then pcall(function() humanoid:MoveTo(root.Position) end) end
+        renderFarmStatus()
+        ctx.notify("Farm 4/4", "Route stopped.", "Info")
+    end
+
+    local function startFarm()
+        if farmActive then return end
+        if #farmCorners ~= 4 then
+            renderFarmStatus("Cannot start: corners " .. tostring(#farmCorners) .. "/4")
+            ctx.notify("Farm 4/4", "Mark all four corners first.", "Warning")
+            return
+        end
+        farmActive = true
+        farmGeneration += 1
+        local runId = farmGeneration
+        renderFarmStatus()
+        ctx.notify("Farm 4/4", "Zigzag collection route started.", "Success")
+        task.spawn(function()
+            while farmActive and farmGeneration == runId and player.Parent do
+                local route = createFarmRoute()
+                local completed = true
+                for index, point in ipairs(route) do
+                    if not farmActive or farmGeneration ~= runId then return end
+                    renderFarmStatus("RUNNING | pass " .. tostring(index) .. "/" .. tostring(#route))
+                    local reached, why = walkFarmPoint(point, runId)
+                    if not reached then
+                        completed = false
+                        if why ~= "Stopped" then
+                            farmActive = false
+                            renderFarmStatus("Stopped: " .. tostring(why))
+                            ctx.notify("Farm 4/4", tostring(why), "Warning")
+                        end
+                        break
+                    end
+                end
+                if not completed then break end
+                task.wait(1)
+            end
+            renderFarmStatus()
+        end)
+    end
+
+    loadCorners()
+    renderFarmStatus()
+    if #farmCorners > 0 then
+        farmStatus.Text = "STOPPED | Corners " .. tostring(#farmCorners) .. "/4 restored"
+    end
+
+    ui.action(left, "Toggle Auto Click", "Toggle", toggleAutoClick, {
+        icon = "mouse-pointer-click",
+        desc = "Restores RCU v13 ClickController flow: canClick, setLastClickType(1), setDebounce, doClick.",
+        width = 76,
+    })
+    ui.action(left, "Preview planting plan", "Preview", previewPlanting, {
+        icon = "scan", desc = "Calculates minion sizes, available cells and village capacity without placing anything.", width = 76,
+    })
+    ui.action(left, "Plant one minion (test)", "Plant 1", function()
+        task.spawn(function() plantBatch(1, false) end)
+    end, { icon = "sprout", desc = "Places only one minion using the original placeMinion(itemId, x, z) method.", width = 76 })
+    ui.action(left, "Plant a batch", "Plant", function()
+        task.spawn(function() plantBatch(50, false) end)
+    end, { icon = "sprout", desc = "Places up to 50 minions per manual batch, respecting available capacity.", width = 76 })
+    ui.action(left, "Toggle automatic planting", "Auto", toggleAutoPlant, {
+        icon = "repeat", desc = "Checks the inventory once per minute and plants in batches of up to 50. Starts OFF.", width = 76,
+    })
+    ui.action(left, "Mark next farm corner", "Mark", function()
+        if #farmCorners >= 4 then
+            ctx.notify("Farm 4/4", "All four corners are already marked. Clear them to mark again.", "Warning")
+            return
+        end
+        local _, root = currentCharacter()
+        if not root then ctx.notify("Farm 4/4", "Character unavailable.", "Error") return end
+        farmCorners[#farmCorners + 1] = root.Position
+        saveCorners()
+        renderFarmStatus("Corners " .. tostring(#farmCorners) .. "/4 saved")
+        ctx.notify("Farm 4/4", "Corner " .. tostring(#farmCorners) .. "/4 marked.", "Success")
+    end, { icon = "map-pin", desc = "Stand on each plot corner and mark them in clockwise order.", width = 76 })
+    ui.action(left, "Farm spacing: " .. tostring(spacing) .. " studs", "Change", function()
+        local values = { 3, 4, 6, 8, 10 }
+        for _, value in ipairs(values) do
+            if value > spacing then spacing = value break end
+        end
+        if spacing == values[#values] then spacing = values[1] end
+        farmHelp.Text = "Four corners " .. tostring(#farmCorners) .. "/4 | spacing " .. tostring(spacing) .. " studs"
+        renderFarmStatus()
+    end, { icon = "sliders-horizontal", desc = "Changes the zigzag row spacing. Default is 6 studs, as in v13.", width = 76 })
+    ui.action(left, "Start Farm 4/4", "Start", startFarm, {
+        icon = "play", desc = "Walks the four-corner area in a continuous zigzag. The game collects by character contact; no pickup remote is invoked.", width = 76,
+    })
+    ui.action(left, "Stop Farm", "Stop", stopFarm, {
+        icon = "square", desc = "Cancels the current route and stops character movement.", width = 76,
+    })
+    ui.action(left, "Clear farm corners", "Clear", function()
+        if farmActive then stopFarm() end
+        farmCorners = {}
+        saveCorners()
+        renderFarmStatus("Corners cleared | 0/4")
+        ctx.notify("Farm 4/4", "Saved corners cleared.", "Info")
+    end, { icon = "trash-2", desc = "Deletes the saved four-corner route.", width = 76 })
+
+    ui.info(left, "Collection behavior", "Farm 4/4 walks over the marked plot in a zigzag. It relies on the game's touch collection behavior; it does not call pickUpMinion.", "shield")
+    ui.info(left, "Planting behavior", "Planting spends minions from inventory. Preview first; use Plant 1 to verify the first placement before a batch.", "alert-triangle")
+    ui.action(right, "Refresh minion data", "Refresh", function()
+        local data, why = readData()
+        if not data then
+            addStatus(ui, right, "Minion data", short(why), "database")
+            ctx.notify("Minions", short(why), "Error")
+            return
+        end
+        local inventoryCount, placedCount = 0, 0
+        for _, item in pairs((data.inventory or {}).minion or {}) do
+            inventoryCount += tonumber(item.am) or 1
+        end
+        for _ in pairs(data.minionVillagePlaced or {}) do placedCount += 1 end
+        addStatus(ui, right, "Inventory minions", tostring(inventoryCount), "package")
+        addStatus(ui, right, "Placed minions", tostring(placedCount), "users")
+        addStatus(ui, right, "Farm corners", tostring(#farmCorners) .. "/4", "map")
+        addStatus(ui, right, "Auto Click", clickActive and "ON" or "OFF", "mouse-pointer-click")
+        copyDiagnosticsNow(ctx, right, "Minions & Farm")
+        ctx.notify("Minions", "Minion data refreshed.", "Success")
+    end, { icon = "refresh_cw", desc = "Read-only refresh of minion inventory and placed count.", width = 76 })
+end
+
 -- Lucide icons: official SVG artwork rasterized to white 64x64 PNG for Roblox ImageLabels.
 -- Source catalog: https://lucide.dev/icons/ (embedded locally; no runtime fetch).
 local RCUIconData = {
@@ -1987,7 +2488,7 @@ local RCUIconData = {
 local definition = {
     Id = "rebirth-champions-ultimate",
     Name = "Rebirth Champions: Ultimate",
-    Version = "0.2.21-test",
+    Version = "0.2.22-test",
     Api = 1,
     Tier = "premium",
     PlaceIds = { PLACE_ID },
@@ -2003,6 +2504,7 @@ local definition = {
         { Name = "RCU Dungeons", Icon = "castle", Build = buildDungeon },
         { Name = "RCU Events", Icon = "calendar_days", Build = buildEvents },
         { Name = "RCU Market", Icon = "store", Build = buildMarket },
+        { Name = "RCU Minions", Icon = "hand", Build = buildMinions },
     },
 }
 local ok, result = Core.Modules.register(definition)
