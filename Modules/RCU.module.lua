@@ -1151,8 +1151,8 @@ local function buildEggs(ctx, page)
         if eggName then showSelected(eggName, eggs) end
     end)
 
-    local travelApiStatus = ui.info(left, "World / map travel APIs", "Press Inspect world/map travel to scan available game controllers.", "map")
-    ui.action(left, "Inspect world/map travel", "Inspect", function()
+    local travelApiStatus = ui.info(left, "Inspect Travel APIs", "Scans MapController and available world/map travel APIs without invoking them.", "map")
+    ui.action(left, "Inspect Travel APIs", "Inspect", function()
         travelApiStatus.Text = "Scanning controllers..."
         task.spawn(function()
             local ok, result = pcall(travelApiDiscoverySummary)
