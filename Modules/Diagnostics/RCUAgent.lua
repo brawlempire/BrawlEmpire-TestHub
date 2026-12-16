@@ -1,9 +1,9 @@
--- BRAWL EMPIRE | Diagnostic Lab Agent v0.2.0-test
+-- BRAWL EMPIRE | Diagnostic Lab Agent v0.3.0-test
 -- TEST only. Passive observation: never fires remotes or invokes game methods.
 -- Snapshot data is split into bounded events to stay below the API payload limit.
 
 local ENDPOINT = "https://brawl-empire-api-test.brawlempire26.workers.dev"
-local VERSION = "0.2.0-test"
+local VERSION = "0.3.0-test"
 local MAX_CHUNK_BYTES = 3600
 local HttpService = game:GetService("HttpService")
 local Players = game:GetService("Players")
@@ -90,7 +90,7 @@ local function collectSnapshot()
     local snapshot = {
         placeId = tostring(game.PlaceId), universeId = tostring(game.GameId),
         placeVersion = game.PlaceVersion, services = {}, playerGui = {},
-        remotes = {}, eggUi = {}
+        remoteSummary = {}, eggUi = {}, uiTree = {}
     }
 
     pcall(function()
@@ -121,34 +121,51 @@ local function collectSnapshot()
         end
     end)
 
-    -- Search across ReplicatedStorage instead of assuming remotes live in folders named Remote/Network.
+    -- Passive inventory only: counts remote classes without exposing remote names or paths.
     pcall(function()
-        local visited = 0
+        local visited, events, functions = 0, 0, 0
         for _, item in ipairs(ReplicatedStorage:GetDescendants()) do
             visited = visited + 1
-            if visited > 3000 or #snapshot.remotes >= 180 then break end
-            if item:IsA("RemoteEvent") or item:IsA("RemoteFunction") then
-                snapshot.remotes[#snapshot.remotes + 1] = {
-                    name = tostring(item.Name):sub(1, 80),
-                    class = item.ClassName,
-                    path = item:GetFullName():sub(1, 180)
-                }
-            end
+            if visited > 5000 then break end
+            if item:IsA("RemoteEvent") then events = events + 1 end
+            if item:IsA("RemoteFunction") then functions = functions + 1 end
         end
-        snapshot.remoteScanVisited = visited
+        snapshot.remoteSummary = { descendantsVisited = visited, remoteEvents = events, remoteFunctions = functions, scanCapped = visited > 5000 }
+    end)
+
+    -- Read-only UI inventory; no remotes are invoked and no player identifiers are collected.
+    pcall(function()
+        local gui = LocalPlayer:FindFirstChildOfClass("PlayerGui")
+        if not gui then return end
+        local visited = 0
+        for _, item in ipairs(gui:GetDescendants()) do
+            visited = visited + 1
+            if visited > 250 then break end
+            local entry = { name = tostring(item.Name):sub(1, 60), class = item.ClassName, path = item:GetFullName():gsub("^.*PlayerGui", "PlayerGui"):sub(1, 180) }
+            if item:IsA("GuiObject") then entry.visible = item.Visible end
+            if item:IsA("ScreenGui") then entry.enabled = item.Enabled end
+            if item:IsA("TextLabel") or item:IsA("TextButton") or item:IsA("TextBox") then
+                pcall(function() entry.text = tostring(item.Text):sub(1, 80) end)
+            end
+            snapshot.uiTree[#snapshot.uiTree + 1] = entry
+        end
+        snapshot.uiTreeVisited = visited
+        snapshot.uiTreeCapped = visited > 250
     end)
     return snapshot
 end
 
 local function sendSnapshot(label, snapshot)
-    local sections = { "services", "playerGui", "remotes", "eggUi" }
+    local sections = { "services", "playerGui", "remoteSummary", "eggUi", "uiTree" }
     local counts = {}
     for _, section in ipairs(sections) do counts[section] = #(snapshot[section] or {}) end
 
     local okStart = send("snapshot", label .. "_begin", {
         placeId = snapshot.placeId, universeId = snapshot.universeId,
         placeVersion = snapshot.placeVersion, counts = counts,
-        remoteScanVisited = snapshot.remoteScanVisited or 0,
+        remoteSummary = snapshot.remoteSummary or {},
+        uiTreeVisited = snapshot.uiTreeVisited or 0,
+        uiTreeCapped = snapshot.uiTreeCapped or false,
         agentVersion = VERSION
     })
     if not okStart then return false end
@@ -188,6 +205,7 @@ end
 send("note", "agent_started", {
     agentVersion = VERSION, captureMode = "passive",
     snapshotMode = "chunked", maxChunkBytes = MAX_CHUNK_BYTES,
+    uiTreeLimit = 250, remoteDetails = "counts_only",
     screenshotSupport = "manual UGPhone capture only"
 })
 
