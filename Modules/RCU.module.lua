@@ -2426,10 +2426,14 @@ local function buildMinions(ctx, page)
     end, { icon = "map", desc = "Stand on each plot corner and mark them in clockwise order.", width = 76 })
     ui.action(left, "Farm spacing: " .. tostring(spacing) .. " studs", "Change", function()
         local values = { 3, 4, 6, 8, 10 }
-        for _, value in ipairs(values) do
-            if value > spacing then spacing = value break end
+        local nextSpacing = values[1]
+        for index, value in ipairs(values) do
+            if value == spacing then
+                nextSpacing = values[index % #values + 1]
+                break
+            end
         end
-        if spacing == values[#values] then spacing = values[1] end
+        spacing = nextSpacing
         farmHelp.Text = "Four corners " .. tostring(#farmCorners) .. "/4 | spacing " .. tostring(spacing) .. " studs"
         renderFarmStatus()
     end, { icon = "list", desc = "Changes the zigzag row spacing. Default is 6 studs, as in v13.", width = 76 })
