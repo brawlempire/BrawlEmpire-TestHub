@@ -2985,7 +2985,7 @@ refreshBrand()
 -- RCU MODULE (TEST): register before Core.Modules.boot so the normal selector/auth gate handles it.
 if game.PlaceId == 74260430392611 then
 	task.spawn(function()
-		local url = "https://raw.githubusercontent.com/brawlempire/BrawlEmpire-TestHub/1408c73eda5717269b1291ef36f126f008c132ba/Modules/RCU.module.lua"
+		local url = "https://raw.githubusercontent.com/brawlempire/BrawlEmpire-TestHub/d037f8044c82eecde1816e47719a7da25300cacf/Modules/RCU.module.lua"
 		local ok, err = pcall(function()
 			local source = game:HttpGet(url)
 			local chunk, compileError = loadstring(source)
