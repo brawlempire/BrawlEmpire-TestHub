@@ -201,7 +201,8 @@ local function collectExposedControllerMethods(snapshot)
     end
 end
 
-local function collectEggUi(snapshot)
+local function collectEggUi(snapshot, maxItems)
+    local itemLimit = math.min(tonumber(maxItems) or MAX_EGG_UI, MAX_EGG_UI)
     local gui = LocalPlayer:FindFirstChildOfClass("PlayerGui")
     if not gui then return end
     local descendants = gui:GetDescendants()
@@ -213,7 +214,7 @@ local function collectEggUi(snapshot)
     end
     local selected = {}
     local function capture(item, force)
-        if #snapshot.eggUi >= MAX_EGG_UI then return end
+        if #snapshot.eggUi >= itemLimit then return end
         local isButton = item:IsA("TextButton") or item:IsA("ImageButton")
         local isText = item:IsA("TextLabel") or item:IsA("TextBox")
         local name = tostring(item.Name)
@@ -227,17 +228,17 @@ local function collectEggUi(snapshot)
         snapshot.eggUi[#snapshot.eggUi + 1] = entry
     end
     for _, container in ipairs(eggContainers) do
-        if #snapshot.eggUi >= MAX_EGG_UI then break end
+        if #snapshot.eggUi >= itemLimit then break end
         capture(container, true)
         pcall(function()
             for _, item in ipairs(container:GetDescendants()) do
-                if #snapshot.eggUi >= MAX_EGG_UI then break end
+                if #snapshot.eggUi >= itemLimit then break end
                 capture(item, true)
             end
         end)
     end
     for _, item in ipairs(descendants) do
-        if #snapshot.eggUi >= MAX_EGG_UI then break end
+        if #snapshot.eggUi >= itemLimit then break end
         capture(item, false)
     end
 end
@@ -341,19 +342,39 @@ end
 warn("[BE Diagnostic] Inventario pasivo activo; no se ejecutan remotes ni metodos de juego.")
 
 task.spawn(function()
-    local lastSnapshot = os.clock()
+    local lastSnapshot, lastHeartbeat, lastEggScan = os.clock(), 0, 0
+    local lastEggSignature = ""
     while not stopped do
-        task.wait(30)
+        task.wait(5)
         if stopped then break end
-        send("heartbeat", "agent_heartbeat", {
-            placeId = tostring(game.PlaceId), placeVersion = game.PlaceVersion,
-            elapsedSeconds = math.floor(os.clock())
-        })
-        if os.clock() - lastSnapshot >= 180 then
+        local now = os.clock()
+        if now - lastHeartbeat >= 30 then
+            send("heartbeat", "agent_heartbeat", {
+                placeId = tostring(game.PlaceId), placeVersion = game.PlaceVersion,
+                elapsedSeconds = math.floor(now)
+            })
+            lastHeartbeat = now
+        end
+        -- Muestreo ligero cada 5 s; solo registra cuando cambia el estado visible de huevos/hatch.
+        if now - lastEggScan >= 5 then
+            local state = { eggUi = {} }
+            local okEgg = pcall(function() collectEggUi(state, 20) end)
+            if okEgg then
+                local signature = HttpService:JSONEncode(state.eggUi)
+                if signature ~= lastEggSignature then
+                    send("snapshot", "egg_ui_state_changed", {
+                        elapsedSeconds = math.floor(now), items = state.eggUi
+                    })
+                    lastEggSignature = signature
+                end
+            end
+            lastEggScan = now
+        end
+        if now - lastSnapshot >= 180 then
             local okSnapshot, data = pcall(collectSnapshot)
             if okSnapshot then sendSnapshot("periodic_game_snapshot", data)
             else send("error", "snapshot_failed", { error = tostring(data):sub(1, 220) }) end
-            lastSnapshot = os.clock()
+            lastSnapshot = now
         end
     end
 end)
