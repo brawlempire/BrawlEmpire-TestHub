@@ -978,7 +978,7 @@ local function buildEggs(ctx, page)
     local left, right = makeTab(ctx, page, "Egg Automation", "egg")
     local status = ui.info(left, "Current egg", "Checking...", "egg")
     local hatchState = ui.info(left, "Auto hatch", "Unknown", "activity")
-    local nativeControl = ui.info(left, "Native Auto control", "Not inspected", "mouse-pointer-click")
+    local nativeControl = ui.info(left, "Native Auto control", "Not inspected", "activity")
     local selectedName = ui.info(left, "Selected egg", "Choose an egg", "list")
     local selectedMap = ui.info(left, "Required map", "—", "map")
     local selectedPets = ui.info(left, "Pets in egg", "—", "paw-print")
@@ -1395,7 +1395,7 @@ local function buildEggs(ctx, page)
         eggOptions, eggOptionLookup = eggOptionsWithCosts(eggs)
         renderEggs(E, eggs)
         nativeControl.Text = nativeAutoButtonSummary()
-        addStatus(ui, right, "Native Auto button candidates", nativeControl.Text, "mouse-pointer-click")
+        addStatus(ui, right, "Native Auto button candidates", nativeControl.Text, "activity")
         if not fresh then addStatus(ui, right, "Egg definitions error", short(eggWhy), "alert-circle") end
         addStatus(ui, right, "openEgg internals", functionConstantSummary(E, "openEgg"), "code")
 
@@ -1405,7 +1405,7 @@ local function buildEggs(ctx, page)
         addStatus(ui, right, "teleportToEgg expanded constants / protos", expandedFunctionInternals(E, "teleportToEgg"), "code")
         addStatus(ui, right, "getEggModel expanded constants / protos", expandedFunctionInternals(E, "getEggModel"), "code")
         addStatus(ui, right, "Egg definition schema sample", eggDefinitionSample(eggs), "database")
-        addStatus(ui, right, "Native button connection counts", eggButtonConnectionSummary(), "mouse-pointer-click")
+        addStatus(ui, right, "Native button connection counts", eggButtonConnectionSummary(), "activity")
         addStatus(ui, right, "Egg network object names", eggOpenRemoteSummary(), "network")
         addStatus(ui, right, "World / map travel API discovery", travelApiDiscoverySummary(), "map")
         addStatus(ui, right, "autoHatch internals", functionConstantSummary(E, "autoHatch"), "code")
@@ -1420,7 +1420,7 @@ local function buildEggs(ctx, page)
         addStatus(ui, right, "inputs internals", functionConstantSummary(E, "inputs"), "code")
         addStatus(ui, right, "isAutoHatching internals", functionConstantSummary(E, "isAutoHatching"), "code")
         addStatus(ui, right, "getCurrentEgg internals", functionConstantSummary(E, "getCurrentEgg"), "code")
-        addStatus(ui, right, "Native egg UI candidates", nativeControl.Text, "mouse-pointer-click")
+        addStatus(ui, right, "Native egg UI candidates", nativeControl.Text, "activity")
         addStatus(ui, right, "teleportToEgg signature", methodSignature(E, "teleportToEgg"), "code")
         addStatus(ui, right, "teleportToEgg internals", functionConstantSummary(E, "teleportToEgg"), "code")
         addStatus(ui, right, "teleportToEgg dependencies", functionUpvalueSummary(E, "teleportToEgg"), "code")
@@ -1435,8 +1435,8 @@ local function buildEggs(ctx, page)
         addStatus(ui, right, "inputs dependency structure", functionUpvalueShapeSummary(E, "inputs"), "code")
         addStatus(ui, right, "teleport dependency structure", functionUpvalueShapeSummary(E, "teleportToEgg"), "code")
         addStatus(ui, right, "getEggModel dependency structure", functionUpvalueShapeSummary(E, "getEggModel"), "code")
-        addStatus(ui, right, "Native EggDisplay controls", nativeEggControlsSummary(), "mouse-pointer-click")
-        addStatus(ui, right, "Native Egg Buttons tree", nativeEggButtonsSummary(), "mouse-pointer-click")
+        addStatus(ui, right, "Native EggDisplay controls", nativeEggControlsSummary(), "activity")
+        addStatus(ui, right, "Native Egg Buttons tree", nativeEggButtonsSummary(), "activity")
         addStatus(ui, right, "Auto button callback internals", nativeAutoConnectionSummary(), "code")
         addStatus(ui, right, "Egg / hatch network objects", scanEggNetworkObjects(), "network")
         addStatus(ui, right, "EggController KnitStart constants", functionConstantSummary(E, "KnitStart"), "code")
@@ -1690,7 +1690,7 @@ local function buildMining(ctx, page)
         copyDiagnosticsNow(ctx, right, "Mining")
         ctx.notify("Mining", "Interface scan complete", "Success")
     end, { icon = "scan", desc = "Read-only interface discovery; no mining actions are sent.", width = 76 })
-    addStatus(ui, left, "Status", "Waiting for verified mining controller, resources, and task schema.", "info")
+    addStatus(ui, left, "Status", "Waiting for verified mining controller, resources, and task schema.", "activity")
 end
 
 local function buildDungeon(ctx, page)
@@ -1707,7 +1707,7 @@ local function buildDungeon(ctx, page)
         copyDiagnosticsNow(ctx, right, "Dungeons")
         ctx.notify("Dungeon Assistant", "Interface scan complete", "Success")
     end, { icon = "scan", desc = "Read-only interface discovery; no dungeon actions are sent.", width = 76 })
-    addStatus(ui, left, "Status", "Waiting for verified dungeon activities, cooldowns, and rewards.", "info")
+    addStatus(ui, left, "Status", "Waiting for verified dungeon activities, cooldowns, and rewards.", "activity")
 end
 
 local function buildEvents(ctx, page)
@@ -1734,7 +1734,7 @@ local function buildEvents(ctx, page)
         copyDiagnosticsNow(ctx, right, "Events")
         ctx.notify("Events", "Read-only event scan complete", "Success")
     end, { icon = "scan", desc = "Reads game variables only; does not claim or spend event rewards.", width = 76 })
-    addStatus(ui, left, "Status", "Event eggs and rewards will be enabled after live event schema verification.", "info")
+    addStatus(ui, left, "Status", "Event eggs and rewards will be enabled after live event schema verification.", "activity")
 end
 
 local function buildMarket(ctx, page)
@@ -1978,10 +1978,10 @@ end
 local function buildMinions(ctx, page)
     local ui = ctx.ui
     local left, right = makeTab(ctx, page, "Minions & Farm", "hand")
-    local clickStatus = ui.info(left, "Auto Click", "OFF", "mouse-pointer-click")
-    local plantStatus = ui.info(left, "Planting", "Ready", "sprout")
+    local clickStatus = ui.info(left, "Auto Click", "OFF", "activity")
+    local plantStatus = ui.info(left, "Planting", "Ready", "hand")
     local farmStatus = ui.info(left, "Farm route", "Corners 0/4", "map")
-    local farmHelp = ui.info(left, "Corner order", "Mark the four plot corners clockwise, without crossing the order.", "info")
+    local farmHelp = ui.info(left, "Corner order", "Mark the four plot corners clockwise, without crossing the order.", "activity")
     local clickController, clickActive, clickGeneration = nil, false, 0
     local plantBusy, autoPlant, plantFailures = false, false, 0
     local farmCorners, farmActive, farmGeneration = {}, false, 0
@@ -2396,7 +2396,7 @@ local function buildMinions(ctx, page)
     end
 
     ui.action(left, "Toggle Auto Click", "Toggle", toggleAutoClick, {
-        icon = "mouse-pointer-click",
+        icon = "activity",
         desc = "Restores RCU v13 ClickController flow: canClick, setLastClickType(1), setDebounce, doClick.",
         width = 76,
     })
@@ -2405,10 +2405,10 @@ local function buildMinions(ctx, page)
     })
     ui.action(left, "Plant one minion (test)", "Plant 1", function()
         task.spawn(function() plantBatch(1, false) end)
-    end, { icon = "sprout", desc = "Places only one minion using the original placeMinion(itemId, x, z) method.", width = 76 })
+    end, { icon = "hand", desc = "Places only one minion using the original placeMinion(itemId, x, z) method.", width = 76 })
     ui.action(left, "Plant a batch", "Plant", function()
         task.spawn(function() plantBatch(50, false) end)
-    end, { icon = "sprout", desc = "Places up to 50 minions per manual batch, respecting available capacity.", width = 76 })
+    end, { icon = "hand", desc = "Places up to 50 minions per manual batch, respecting available capacity.", width = 76 })
     ui.action(left, "Toggle automatic planting", "Auto", toggleAutoPlant, {
         icon = "repeat", desc = "Checks the inventory once per minute and plants in batches of up to 50. Starts OFF.", width = 76,
     })
@@ -2423,7 +2423,7 @@ local function buildMinions(ctx, page)
         saveCorners()
         renderFarmStatus("Corners " .. tostring(#farmCorners) .. "/4 saved")
         ctx.notify("Farm 4/4", "Corner " .. tostring(#farmCorners) .. "/4 marked.", "Success")
-    end, { icon = "map-pin", desc = "Stand on each plot corner and mark them in clockwise order.", width = 76 })
+    end, { icon = "map", desc = "Stand on each plot corner and mark them in clockwise order.", width = 76 })
     ui.action(left, "Farm spacing: " .. tostring(spacing) .. " studs", "Change", function()
         local values = { 3, 4, 6, 8, 10 }
         for _, value in ipairs(values) do
@@ -2432,7 +2432,7 @@ local function buildMinions(ctx, page)
         if spacing == values[#values] then spacing = values[1] end
         farmHelp.Text = "Four corners " .. tostring(#farmCorners) .. "/4 | spacing " .. tostring(spacing) .. " studs"
         renderFarmStatus()
-    end, { icon = "sliders-horizontal", desc = "Changes the zigzag row spacing. Default is 6 studs, as in v13.", width = 76 })
+    end, { icon = "list", desc = "Changes the zigzag row spacing. Default is 6 studs, as in v13.", width = 76 })
     ui.action(left, "Start Farm 4/4", "Start", startFarm, {
         icon = "play", desc = "Walks the four-corner area in a continuous zigzag. The game collects by character contact; no pickup remote is invoked.", width = 76,
     })
@@ -2445,10 +2445,10 @@ local function buildMinions(ctx, page)
         saveCorners()
         renderFarmStatus("Corners cleared | 0/4")
         ctx.notify("Farm 4/4", "Saved corners cleared.", "Info")
-    end, { icon = "trash-2", desc = "Deletes the saved four-corner route.", width = 76 })
+    end, { icon = "hand", desc = "Deletes the saved four-corner route.", width = 76 })
 
     ui.info(left, "Collection behavior", "Farm 4/4 walks over the marked plot in a zigzag. It relies on the game's touch collection behavior; it does not call pickUpMinion.", "shield")
-    ui.info(left, "Planting behavior", "Planting spends minions from inventory. Preview first; use Plant 1 to verify the first placement before a batch.", "alert-triangle")
+    ui.info(left, "Planting behavior", "Planting spends minions from inventory. Preview first; use Plant 1 to verify the first placement before a batch.", "shield")
     ui.action(right, "Refresh minion data", "Refresh", function()
         local data, why = readData()
         if not data then
@@ -2464,7 +2464,7 @@ local function buildMinions(ctx, page)
         addStatus(ui, right, "Inventory minions", tostring(inventoryCount), "package")
         addStatus(ui, right, "Placed minions", tostring(placedCount), "users")
         addStatus(ui, right, "Farm corners", tostring(#farmCorners) .. "/4", "map")
-        addStatus(ui, right, "Auto Click", clickActive and "ON" or "OFF", "mouse-pointer-click")
+        addStatus(ui, right, "Auto Click", clickActive and "ON" or "OFF", "activity")
         copyDiagnosticsNow(ctx, right, "Minions & Farm")
         ctx.notify("Minions", "Minion data refreshed.", "Success")
     end, { icon = "refresh_cw", desc = "Read-only refresh of minion inventory and placed count.", width = 76 })
