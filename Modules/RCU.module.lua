@@ -974,71 +974,79 @@ end
 local function nativeTeleportMenuSummary()
     local gui = player:FindFirstChildOfClass("PlayerGui")
     if not gui then return "PlayerGui unavailable" end
-    local keywords = { "teleport", "teletransport", "map", "world", "travel", "destination" }
-    local function matches(value)
-        local low = tostring(value or ""):lower()
-        for _, word in ipairs(keywords) do
-            if low:find(word, 1, true) then return true end
-        end
-        return false
+    local frame = gui:FindFirstChild("TeleportFrame", true)
+    local rows = {}
+    local function add(s)
+        if #rows < 95 then rows[#rows + 1] = tostring(s) end
     end
-    local rows, buttonCount = {}, 0
-    local ok, descendants = pcall(function() return gui:GetDescendants() end)
-    if not ok then return "PlayerGui scan failed: " .. short(descendants) end
-    for _, item in ipairs(descendants) do
-        local name, textValue, fullName = "", "", ""
-        pcall(function()
-            name = item.Name
-            fullName = item:GetFullName()
-            if item:IsA("TextLabel") or item:IsA("TextButton") or item:IsA("TextBox") then
-                textValue = item.Text
-            end
-        end)
-        if matches(name) or matches(textValue) then
-            local visible, active = "n/a", "n/a"
-            pcall(function()
-                if item:IsA("GuiObject") then
-                    visible = tostring(item.Visible)
-                    active = tostring(item.Active)
-                end
-            end)
-            local row = item.ClassName .. " " .. fullName
-                .. " [name=" .. short(name) .. ", text=" .. short(textValue)
-                .. ", visible=" .. visible .. ", active=" .. active .. "]"
-            if item:IsA("GuiButton") then
-                buttonCount += 1
-                if type(getconnections) == "function" then
-                    for _, signalName in ipairs({"Activated", "MouseButton1Click"}) do
-                        local signalOk, signal = pcall(function() return item[signalName] end)
-                        if signalOk and signal then
-                            local connOk, connections = pcall(getconnections, signal)
-                            if connOk and type(connections) == "table" then
-                                row = row .. " " .. signalName .. "Connections=" .. tostring(#connections)
-                            end
-                        end
+    if not frame then return "TeleportFrame not found. Open the native Teletransportarse menu and inspect again." end
+    add("MENU=" .. frame:GetFullName() .. " [" .. frame.ClassName .. "]")
+    local holder = frame:FindFirstChild("Holder", true)
+    if holder then
+        add("HOLDER=" .. holder:GetFullName())
+        for _, mapRow in ipairs(holder:GetChildren()) do
+            local bits = {mapRow.Name .. ":" .. mapRow.ClassName}
+            for _, child in ipairs(mapRow:GetDescendants()) do
+                if child:IsA("GuiObject") then
+                    local label = child.Name .. ":" .. child.ClassName
+                    if child:IsA("TextLabel") or child:IsA("TextButton") then
+                        label = label .. "=" .. short(child.Text)
                     end
+                    bits[#bits + 1] = label
                 end
             end
-            rows[#rows + 1] = row
-            if #rows >= 55 then break end
+            add("MAPROW " .. table.concat(bits, " | "))
+        end
+    else
+        add("Holder not found under TeleportFrame")
+    end
+    local function connectionInfo(object, signalName)
+        if type(getconnections) ~= "function" then return signalName .. "=getconnections unavailable" end
+        local ok, signal = pcall(function() return object[signalName] end)
+        if not ok or not signal then return nil end
+        local got, connections = pcall(getconnections, signal)
+        if not got or type(connections) ~= "table" then return signalName .. "=unreadable" end
+        local parts = {signalName .. "=" .. tostring(#connections)}
+        for index, connection in ipairs(connections) do
+            if index > 4 then break end
+            local fn = connection.Function or connection.Callback
+            if type(fn) == "function" and debug and type(debug.info) == "function" then
+                local infoOk, source, name, line = pcall(debug.info, fn, "sln")
+                if infoOk then
+                    parts[#parts + 1] = "cb" .. index .. "[" .. short(source) .. ":" .. short(name) .. ":" .. tostring(line) .. "]"
+                end
+            end
+        end
+        return table.concat(parts, " ")
+    end
+    local inspectCount = 0
+    for _, object in ipairs(frame:GetDescendants()) do
+        if object:IsA("GuiObject") then
+            local path = object:GetFullName()
+            local signals = {}
+            for _, signalName in ipairs({"InputBegan", "InputEnded", "Activated"}) do
+                local info = connectionInfo(object, signalName)
+                if info then signals[#signals + 1] = info end
+            end
+            if #signals > 0 then
+                add("EVENT " .. path .. " [" .. table.concat(signals, " ") .. "]")
+                inspectCount += 1
+            end
         end
     end
-    local controllerRows = {}
+    local modules = {}
     local folder
     pcall(function() folder = player.PlayerScripts.Client.Controllers end)
     if folder then
         for _, module in ipairs(folder:GetChildren()) do
-            if matches(module.Name) then
-                controllerRows[#controllerRows + 1] = module.Name .. " (" .. module.ClassName .. ")"
-            end
+            if module:IsA("ModuleScript") then modules[#modules + 1] = module.Name end
         end
     end
-    table.sort(controllerRows)
-    return "GUI matches=" .. tostring(#rows) .. ", buttons=" .. tostring(buttonCount)
-        .. " || " .. (#rows > 0 and table.concat(rows, " || ") or "No matching GUI controls found")
-        .. " || controller module names: " .. (#controllerRows > 0 and table.concat(controllerRows, ", ") or "none")
+    table.sort(modules)
+    add("GUIOBJECTS_WITH_EVENTS=" .. tostring(inspectCount))
+    add("CONTROLLER_MODULES=" .. table.concat(modules, ","))
+    return table.concat(rows, " || ")
 end
-
 local scanEggNetworkObjects
 
 local function buildEggs(ctx, page)
