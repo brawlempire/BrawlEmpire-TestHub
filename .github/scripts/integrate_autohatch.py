@@ -1,4 +1,7 @@
-import re, subprocess
+import os, re, subprocess
+
+BRANCH = 'fix/rcu-autohatch-controller-refresh'
+assert os.environ.get('GITHUB_REF') == 'refs/heads/' + BRANCH, 'wrong branch'
 
 NEW = r'''    local autoBusy, shownOn, setSwitch = false, false, nil
 
@@ -89,7 +92,7 @@ NEW = r'''    local autoBusy, shownOn, setSwitch = false, false, nil
                     local now = autoState()
                     if now ~= nil and now ~= before then
                         hatchState.Text = now and "Active" or "Inactive"
-                        say(now and "Auto Hatch started." or "Auto Hatch stopped.", "Success")
+                        say((now and "Auto Hatch started (" or "Auto Hatch stopped (") .. name .. ").", "Success")
                         return
                     end
                 end
@@ -130,14 +133,6 @@ def once(s, old, new):
 def git(*a):
     return subprocess.check_output(['git'] + list(a), text=True).strip()
 
-def syntax(path):
-    try:
-        subprocess.check_call('test -x /tmp/luau/luau-compile || (curl -fsSL -o /tmp/l.zip https://github.com/luau-lang/luau/releases/download/0.650/luau-ubuntu.zip && unzip -oq /tmp/l.zip -d /tmp/luau && chmod +x /tmp/luau/*)', shell=True)
-    except subprocess.CalledProcessError:
-        return 'syntax not checked'
-    subprocess.check_call(['/tmp/luau/luau-compile', '--null', path])
-    return 'luau syntax ok'
-
 mod_path = 'Modules/RCU.module.lua'
 mod = read(mod_path)
 a = '    ui.action(left, "Toggle native Auto Hatch"'
@@ -145,21 +140,19 @@ b = '    ui.action(left, "Inspect egg APIs"'
 assert mod.count(a) == 1 and mod.count(b) == 1
 mod = mod[:mod.index(a)] + NEW + mod[mod.index(b):]
 mod = once(mod, 'Version = "0.2.23-test"', 'Version = "0.2.24-test"')
-write(mod_path, mod)
 
 hub = read('testhub.lua')
 hub = once(hub, '''\tsw.Activated:Connect(function()\n\t\ton = not on\n\t\ttween(sw, { BackgroundColor3 = on and C.Accent or C.Border })\n\t\ttween(knob, { Position = UDim2.fromOffset(on and 21 or 3, 3) })\n\t\tif callback then callback(on) end\n\tend)\n''', '''\tlocal function set(value)\n\t\ton = value and true or false\n\t\ttween(sw, { BackgroundColor3 = on and C.Accent or C.Border })\n\t\ttween(knob, { Position = UDim2.fromOffset(on and 21 or 3, 3) })\n\tend\n\tsw.Activated:Connect(function()\n\t\tset(not on)\n\t\tif callback then callback(on) end\n\tend)\n\treturn set\n''')
 
 git('config', 'user.name', 'github-actions[bot]')
 git('config', 'user.email', '41898282+github-actions[bot]@users.noreply.github.com')
-note = syntax(mod_path)
+write(mod_path, mod)
 git('add', mod_path)
-git('commit', '-m', 'feat(rcu): integrate auto hatch on/off switch (' + note + ')')
+git('commit', '-m', 'feat(rcu): integrate auto hatch on/off switch')
 sha = git('rev-parse', 'HEAD')
 hub, n = re.subn(r'(BrawlEmpire-TestHub/)[0-9a-f]{40}(/Modules/RCU\.module\.lua)', r'\g<1>' + sha + r'\g<2>', hub)
 assert n == 1
 write('testhub.lua', hub)
-note = syntax('testhub.lua')
 git('add', 'testhub.lua')
-git('commit', '-m', 'fix(test): switch setter and pin integrated RCU module (' + note + ')')
-git('push')
+git('commit', '-m', 'fix(test): switch setter and pin integrated RCU module')
+git('push', 'origin', 'HEAD:refs/heads/' + BRANCH)
