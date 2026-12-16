@@ -1,9 +1,10 @@
--- BRAWL EMPIRE | Diagnostic Lab Agent
--- TEST only. Passive telemetry: does not fire remotes, invoke game methods, or alter gameplay.
--- Session data is scoped to one game run and expires automatically.
+-- BRAWL EMPIRE | Diagnostic Lab Agent v0.2.0-test
+-- TEST only. Passive observation: never fires remotes or invokes game methods.
+-- Snapshot data is split into bounded events to stay below the API payload limit.
 
 local ENDPOINT = "https://brawl-empire-api-test.brawlempire26.workers.dev"
-local VERSION = "0.1.0-test"
+local VERSION = "0.2.0-test"
+local MAX_CHUNK_BYTES = 3600
 local HttpService = game:GetService("HttpService")
 local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
@@ -20,24 +21,24 @@ end
 
 local httpRequest = getRequest()
 if not httpRequest then
-    warn("[BE Diagnostic] This Delta build does not expose request/http_request. No data was sent.")
+    warn("[BE Diagnostic] Delta no expone request/http_request; no se enviaron datos.")
     return
 end
 
 local function post(path, body)
-    local encoded = HttpService:JSONEncode(body)
     local response = httpRequest({
         Url = ENDPOINT .. path,
         Method = "POST",
         Headers = { ["Content-Type"] = "application/json" },
-        Body = encoded
+        Body = HttpService:JSONEncode(body)
     })
-    if type(response) ~= "table" then error("HTTP executor returned an invalid response") end
+    if type(response) ~= "table" then error("Respuesta HTTP invalida del executor") end
     local status = tonumber(response.StatusCode or response.Status or 0) or 0
     local responseBody = response.Body or response.body or ""
     if status < 200 or status >= 300 then
-        error("HTTP " .. tostring(status) .. ": " .. tostring(responseBody):sub(1, 180))
+        error("HTTP " .. tostring(status) .. ": " .. tostring(responseBody):sub(1, 160))
     end
+    if responseBody == "" then return {} end
     return HttpService:JSONDecode(responseBody)
 end
 
@@ -47,41 +48,30 @@ pcall(function()
     if info and type(info.Name) == "string" then gameName = info.Name end
 end)
 
-local session
 local ok, result = pcall(function()
     return post("/diagnostics/ingest/start", {
-        gameId = gameName,
-        placeId = tostring(game.PlaceId),
-        universeId = tostring(game.GameId),
-        version = VERSION,
-        executor = "Delta"
+        gameId = gameName, placeId = tostring(game.PlaceId),
+        universeId = tostring(game.GameId), version = VERSION, executor = "Delta"
     })
 end)
-
 if not ok or type(result) ~= "table" or not result.sessionId or not result.token then
-    warn("[BE Diagnostic] Could not open a session: " .. tostring(result))
+    warn("[BE Diagnostic] No se pudo abrir sesion: " .. tostring(result))
     return
 end
 
-session = {
-    id = result.sessionId,
-    token = result.token
-}
-
+local session = { id = result.sessionId, token = result.token }
 local stopped = false
+
 local function send(kind, name, payload)
     if stopped then return false end
     local success, err = pcall(function()
         post("/diagnostics/ingest/event", {
-            sessionId = session.id,
-            token = session.token,
-            kind = kind,
-            name = name,
-            payload = payload or {}
+            sessionId = session.id, token = session.token,
+            kind = kind, name = name, payload = payload or {}
         })
     end)
     if not success then
-        warn("[BE Diagnostic] Upload failed: " .. tostring(err):sub(1, 180))
+        warn("[BE Diagnostic] Fallo " .. tostring(name) .. ": " .. tostring(err):sub(1, 170))
         return false
     end
     return true
@@ -91,104 +81,130 @@ local function safeNames(instances, limit)
     local out = {}
     for _, item in ipairs(instances) do
         if #out >= limit then break end
-        out[#out + 1] = {
-            name = tostring(item.Name):sub(1, 80),
-            class = item.ClassName
-        }
+        out[#out + 1] = { name = tostring(item.Name):sub(1, 70), class = item.ClassName }
     end
     return out
 end
 
 local function collectSnapshot()
     local snapshot = {
-        placeId = tostring(game.PlaceId),
-        universeId = tostring(game.GameId),
-        placeVersion = game.PlaceVersion,
-        services = {},
-        playerGui = {},
-        remotes = {},
-        eggUi = {}
+        placeId = tostring(game.PlaceId), universeId = tostring(game.GameId),
+        placeVersion = game.PlaceVersion, services = {}, playerGui = {},
+        remotes = {}, eggUi = {}
     }
 
-    local roots = {}
     pcall(function()
         snapshot.services = safeNames(ReplicatedStorage:GetChildren(), 100)
     end)
 
     pcall(function()
         local gui = LocalPlayer:FindFirstChildOfClass("PlayerGui")
-        if gui then
-            snapshot.playerGui = safeNames(gui:GetChildren(), 80)
-            local main = gui:FindFirstChild("MainUI")
-            if main then
-                local menus = main:FindFirstChild("Menus")
-                local egg = menus and menus:FindFirstChild("EggDisplayFrame")
-                if egg then
-                    local count = 0
-                    for _, item in ipairs(egg:GetDescendants()) do
-                        if item:IsA("TextButton") or item:IsA("ImageButton") then
-                            count = count + 1
-                            if count > 35 then break end
-                            local textValue = ""
-                            pcall(function()
-                                if item:IsA("TextButton") then textValue = item.Text end
-                            end)
-                            snapshot.eggUi[#snapshot.eggUi + 1] = {
-                                name = tostring(item.Name):sub(1, 70),
-                                class = item.ClassName,
-                                text = tostring(textValue):sub(1, 80),
-                                visible = item.Visible
-                            }
-                        end
-                    end
-                end
-            end
-        end
-    end)
-
-    pcall(function()
-        for _, child in ipairs(ReplicatedStorage:GetChildren()) do
-            local lower = string.lower(child.Name)
-            if string.find(lower, "remote") or string.find(lower, "network") or string.find(lower, "event") then
-                roots[#roots + 1] = child
-            end
-        end
-        local count = 0
-        for _, root in ipairs(roots) do
-            local descendants = root:GetDescendants()
-            for _, item in ipairs(descendants) do
-                if item:IsA("RemoteEvent") or item:IsA("RemoteFunction") then
-                    count = count + 1
-                    if count > 120 then break end
-                    snapshot.remotes[#snapshot.remotes + 1] = {
-                        name = tostring(item.Name):sub(1, 90),
-                        class = item.ClassName,
-                        path = tostring(item.Parent and item.Parent.Name or ""):sub(1, 70)
+        if not gui then return end
+        snapshot.playerGui = safeNames(gui:GetChildren(), 80)
+        local main = gui:FindFirstChild("MainUI")
+        local menus = main and main:FindFirstChild("Menus")
+        local egg = menus and menus:FindFirstChild("EggDisplayFrame")
+        if egg then
+            for _, item in ipairs(egg:GetDescendants()) do
+                if #snapshot.eggUi >= 60 then break end
+                if item:IsA("TextButton") or item:IsA("ImageButton") then
+                    local textValue = ""
+                    pcall(function()
+                        if item:IsA("TextButton") then textValue = item.Text end
+                    end)
+                    snapshot.eggUi[#snapshot.eggUi + 1] = {
+                        name = tostring(item.Name):sub(1, 60), class = item.ClassName,
+                        text = tostring(textValue):sub(1, 60), visible = item.Visible
                     }
                 end
             end
-            if count > 120 then break end
         end
     end)
 
+    -- Search across ReplicatedStorage instead of assuming remotes live in folders named Remote/Network.
+    pcall(function()
+        local visited = 0
+        for _, item in ipairs(ReplicatedStorage:GetDescendants()) do
+            visited = visited + 1
+            if visited > 3000 or #snapshot.remotes >= 180 then break end
+            if item:IsA("RemoteEvent") or item:IsA("RemoteFunction") then
+                snapshot.remotes[#snapshot.remotes + 1] = {
+                    name = tostring(item.Name):sub(1, 80),
+                    class = item.ClassName,
+                    path = item:GetFullName():sub(1, 180)
+                }
+            end
+        end
+        snapshot.remoteScanVisited = visited
+    end)
     return snapshot
 end
 
+local function sendSnapshot(label, snapshot)
+    local sections = { "services", "playerGui", "remotes", "eggUi" }
+    local counts = {}
+    for _, section in ipairs(sections) do counts[section] = #(snapshot[section] or {}) end
+
+    local okStart = send("snapshot", label .. "_begin", {
+        placeId = snapshot.placeId, universeId = snapshot.universeId,
+        placeVersion = snapshot.placeVersion, counts = counts,
+        remoteScanVisited = snapshot.remoteScanVisited or 0,
+        agentVersion = VERSION
+    })
+    if not okStart then return false end
+
+    local totalSent = 0
+    for _, section in ipairs(sections) do
+        local items = snapshot[section] or {}
+        local chunks, current = {}, {}
+        for _, item in ipairs(items) do
+            local candidate = {}
+            for i, old in ipairs(current) do candidate[i] = old end
+            candidate[#candidate + 1] = item
+            local testPayload = { section = section, index = 999, total = 999, items = candidate }
+            if #HttpService:JSONEncode(testPayload) > MAX_CHUNK_BYTES and #current > 0 then
+                chunks[#chunks + 1] = current
+                current = { item }
+            else
+                current = candidate
+            end
+        end
+        if #current > 0 then chunks[#chunks + 1] = current end
+
+        for index, chunk in ipairs(chunks) do
+            local sent = send("snapshot", label .. "_chunk", {
+                section = section, index = index, total = #chunks, items = chunk
+            })
+            if not sent then return false end
+            totalSent = totalSent + #chunk
+        end
+    end
+
+    return send("snapshot", label .. "_complete", {
+        itemCount = totalSent, counts = counts, complete = true
+    })
+end
+
 send("note", "agent_started", {
-    agentVersion = VERSION,
-    captureMode = "passive",
-    screenshotSupport = "not exposed to Lua agent; UGPhone manual captures remain separate"
+    agentVersion = VERSION, captureMode = "passive",
+    snapshotMode = "chunked", maxChunkBytes = MAX_CHUNK_BYTES,
+    screenshotSupport = "manual UGPhone capture only"
 })
 
 local snapshotOk, snapshot = pcall(collectSnapshot)
 if snapshotOk then
-    send("snapshot", "initial_game_snapshot", snapshot)
+    local sent = sendSnapshot("initial_game_snapshot", snapshot)
+    if sent then
+        warn("[BE Diagnostic] Snapshot enviado por bloques. Session: " .. session.id)
+    else
+        warn("[BE Diagnostic] Sesion conectada, pero uno o mas bloques del snapshot fallaron.")
+    end
 else
-    send("error", "snapshot_failed", { error = tostring(snapshot):sub(1, 240) })
+    send("error", "snapshot_failed", { error = tostring(snapshot):sub(1, 220) })
+    warn("[BE Diagnostic] Fallo al recopilar snapshot: " .. tostring(snapshot):sub(1, 160))
 end
 
-warn("[BE Diagnostic] Connected. Session: " .. session.id)
-warn("[BE Diagnostic] Passive telemetry active; no remotes or game methods will be invoked.")
+warn("[BE Diagnostic] Telemetria pasiva activa; no se ejecutan remotes.")
 
 task.spawn(function()
     local lastSnapshot = os.clock()
@@ -196,19 +212,17 @@ task.spawn(function()
         task.wait(30)
         if stopped then break end
         send("heartbeat", "agent_heartbeat", {
-            placeId = tostring(game.PlaceId),
-            placeVersion = game.PlaceVersion,
+            placeId = tostring(game.PlaceId), placeVersion = game.PlaceVersion,
             elapsedSeconds = math.floor(os.clock())
         })
         if os.clock() - lastSnapshot >= 180 then
             local okSnapshot, data = pcall(collectSnapshot)
             if okSnapshot then
-                send("snapshot", "periodic_game_snapshot", data)
+                sendSnapshot("periodic_game_snapshot", data)
             else
-                send("error", "snapshot_failed", { error = tostring(data):sub(1, 240) })
+                send("error", "snapshot_failed", { error = tostring(data):sub(1, 220) })
             end
             lastSnapshot = os.clock()
         end
     end
 end)
-
