@@ -715,6 +715,49 @@ local function travelApiDiscoverySummary()
     else
         rows[#rows+1] = "Client.Controllers folder unavailable"
     end
+    -- Read-only cross-controller call-site scan for native map travel.
+    local callSites, scannedMethods = {}, 0
+    if controllers and debug and type(debug.getconstants) == "function" then
+        local tokens = { "setCurrentMap", "TeleportFrame", "Teleport", "MapController", "currentMap", "mapId" }
+        for _, moduleScript in ipairs(controllers:GetChildren()) do
+            if moduleScript:IsA("ModuleScript") then
+                local moduleOk, moduleObject = pcall(require, moduleScript)
+                if moduleOk and type(moduleObject) == "table" then
+                    for methodName, methodValue in pairs(moduleObject) do
+                        if type(methodName) == "string" and type(methodValue) == "function" then
+                            scannedMethods += 1
+                            local constOk, constants = pcall(debug.getconstants, methodValue)
+                            if constOk and type(constants) == "table" then
+                                local matches, seenTokens = {}, {}
+                                for _, constant in ipairs(constants) do
+                                    if type(constant) == "string" then
+                                        for _, token in ipairs(tokens) do
+                                            if constant == token and not seenTokens[token] then
+                                                seenTokens[token] = true
+                                                matches[#matches + 1] = token
+                                            end
+                                        end
+                                    end
+                                end
+                                if #matches > 0 then
+                                    table.sort(matches)
+                                    callSites[#callSites + 1] = moduleScript.Name .. "." .. methodName
+                                        .. " constants={" .. table.concat(matches, ",") .. "}"
+                                end
+                            end
+                        end
+                    end
+                end
+            end
+        end
+    end
+    table.sort(callSites)
+    local callSitePreview = {}
+    for i = 1, math.min(#callSites, 35) do callSitePreview[#callSitePreview + 1] = callSites[i] end
+    rows[#rows+1] = "Map/teleport call-site candidates: " .. tostring(#callSites)
+        .. " matches across " .. tostring(scannedMethods) .. " methods: "
+        .. (#callSitePreview > 0 and table.concat(callSitePreview, " | ") or "No exact constant matches")
+
     local data, dataWhy = readData()
     if type(data) == "table" then
         local keys = {}
