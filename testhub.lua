@@ -2982,7 +2982,12 @@ relayout()
 applyTheme(Settings.Theme)
 refreshBrand()
 
--- RCU MODULE (TEST): register before Core.Modules.boot so the normal selector/auth gate handles it.
+-- RCU MODULE (TEST): wait for registration before booting modules; otherwise a fast key restore can race the HTTP download.
+local rcuModuleReady = game.PlaceId ~= 74260430392611
+local function bootModulesWhenReady()
+	while not rcuModuleReady and not Core.closed do task.wait() end
+	if not Core.closed then Core.Modules.boot() end
+end
 if game.PlaceId == 74260430392611 then
 	task.spawn(function()
 		local url = "https://raw.githubusercontent.com/brawlempire/BrawlEmpire-TestHub/d037f8044c82eecde1816e47719a7da25300cacf/Modules/RCU.module.lua"
@@ -2997,6 +3002,7 @@ if game.PlaceId == 74260430392611 then
 			warn("[Brawl Empire] RCU module could not load: " .. tostring(err))
 			notify("RCU Module", "Could not load module. Check connection and TEST branch.", "Error", 8)
 		end
+		rcuModuleReady = true
 	end)
 end
 
@@ -3005,10 +3011,10 @@ if Config.KeySystem.ShowOnStart and Core.Auth.tier ~= "premium" then
 	-- Fase 7: el Key System es lo primero que se ve; el HUD principal sigue oculto hasta salir de el (Free nunca depende del servicio).
 	-- Al salir: pantalla de carga (aqui se cargan los modulos) y despues aparece el HUD.
 	main.Visible = false
-	Core.KeySystem.gate(function() Core.Modules.boot() end)
+	Core.KeySystem.gate(bootModulesWhenReady)
 	Core.KeySystem.open()
 else
-	Core.Modules.boot() -- carga los modulos registrados que coincidan con esta experiencia
+	bootModulesWhenReady() -- espera el registro RCU antes de cargar los modulos compatibles
 	main.Visible = false
 	notify("Brawl Empire", "notify.loaded", "Success")
 	task.defer(function()
