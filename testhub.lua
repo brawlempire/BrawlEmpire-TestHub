@@ -357,7 +357,7 @@ Loc.add("es", {
 	["ks.detail.nobackend"] = "Servicio de claves no configurado: Premium aún no está disponible. Free funciona igual.",
 	["ks.detail.format"] = "Formato no válido (8-128 caracteres: letras, números, - y _). No se envió nada.",
 	["ks.detail.demo"] = "Vista de demostración: no es un resultado real.", ["ks.demo"] = "DEMO",
-	["ks.detail.creating"] = "Creando sesión de clave...", ["ks.detail.mismatch"] = "Esta clave pertenece a otra cuenta.", ["ks.detail.revoked"] = "La clave fue revocada o reemplazada por otra más nueva.",
+	["ks.detail.creating"] = "Creando sesión de clave...", ["ks.detail.mismatch"] = "Esta clave pertenece a otra cuenta.", ["ks.detail.revoked"] = "La clave fue revocada.", ["ks.detail.sessionrevoked"] = "La sesión guardada fue reemplazada o revocada. Vuelve a introducir tu clave; puede seguir activa.",
 	["ks.detail.ratelimited"] = "Demasiados intentos. Espera un momento.", ["ks.detail.provider"] = "Este proveedor aún no está disponible.", ["ks.detail.nohttp"] = "Tu executor no permite peticiones HTTP. Free funciona igual.",
 	["ks.detail.badresponse"] = "Respuesta no válida del servicio. Free funciona igual.", ["ks.detail.timeout"] = "El servicio tardó demasiado en responder.", ["ks.detail.sessionexpired"] = "La sesión caducó antes de completar las tareas. Pulsa Obtener clave otra vez.",
 	["ks.link.copied"] = "Enlace copiado. Pégalo en tu navegador y completa las tareas: Premium se activa solo.", ["ks.link.manual"] = "No se pudo copiar el enlace. Cópialo a mano:", ["ks.session.ended"] = "Tu sesión Premium terminó. Vuelves a Free.",
@@ -438,7 +438,7 @@ Loc.add("en", {
 	["ks.detail.nobackend"] = "Key service not configured: Premium is not available yet. Free works as usual.",
 	["ks.detail.format"] = "Invalid format (8-128 characters: letters, numbers, - and _). Nothing was sent.",
 	["ks.detail.demo"] = "Demo preview: not a real result.", ["ks.demo"] = "DEMO",
-	["ks.detail.creating"] = "Creating key session...", ["ks.detail.mismatch"] = "This key belongs to another account.", ["ks.detail.revoked"] = "The key was revoked or replaced by a newer one.",
+	["ks.detail.creating"] = "Creating key session...", ["ks.detail.mismatch"] = "This key belongs to another account.", ["ks.detail.revoked"] = "The key was revoked.", ["ks.detail.sessionrevoked"] = "The saved session was revoked or replaced. Re-enter your key; it may still be active.",
 	["ks.detail.ratelimited"] = "Too many attempts. Wait a moment.", ["ks.detail.provider"] = "This provider is not available yet.", ["ks.detail.nohttp"] = "Your executor does not allow HTTP requests. Free works as usual.",
 	["ks.detail.badresponse"] = "Invalid response from the service. Free works as usual.", ["ks.detail.timeout"] = "The service took too long to respond.", ["ks.detail.sessionexpired"] = "The session expired before the tasks were completed. Press Get Key again.",
 	["ks.link.copied"] = "Link copied. Paste it in your browser and complete the tasks: Premium activates by itself.", ["ks.link.manual"] = "Could not copy the link. Copy it by hand:", ["ks.session.ended"] = "Your Premium session ended. Back to Free.",
@@ -2191,7 +2191,7 @@ do
 		return hit
 	end
 	-- <TIMER:END>
-	net.FINAL = { expired = true, revoked = true, invalid = true, mismatch = true } -- negativas definitivas: se borra el token guardado
+	net.FINAL = { expired = true, revoked = true, sessionrevoked = true, invalid = true, mismatch = true } -- negativas definitivas: se borra el token guardado
 	function net.file() return "BrawlEmpire_session_" .. tostring(player.UserId) .. ".txt" end
 	function net.store(token)
 		if cfg.Remember and writefile then pcall(writefile, net.file(), token or "") end
@@ -2277,7 +2277,7 @@ do
 		default = { "ConnectionError", "ks.detail.connection" }, nobackend = { "ConnectionError", "ks.detail.nobackend" }, nohttp = { "ConnectionError", "ks.detail.nohttp" },
 		timeout = { "ConnectionError", "ks.detail.timeout" }, badresponse = { "ConnectionError", "ks.detail.badresponse" }, badnonce = { "ConnectionError", "ks.detail.badresponse" },
 		rate_limited = { "ConnectionError", "ks.detail.ratelimited" }, provider = { "ConnectionError", "ks.detail.provider" },
-		invalid = { "InvalidKey", "ks.detail.invalid" }, mismatch = { "InvalidKey", "ks.detail.mismatch" }, revoked = { "InvalidKey", "ks.detail.revoked" },
+		invalid = { "InvalidKey", "ks.detail.invalid" }, mismatch = { "InvalidKey", "ks.detail.mismatch" }, revoked = { "InvalidKey", "ks.detail.revoked" }, sessionrevoked = { "ConnectionError", "ks.detail.sessionrevoked" },
 		expired = { "ExpiredKey", "ks.detail.expired" }, sessionexpired = { "ExpiredKey", "ks.detail.sessionexpired" },
 	}
 	function net.fail(code)
@@ -2310,7 +2310,9 @@ do
 					net.sync(d.expiresAt, env.serverNow)
 				else
 					local ended = d and env.serverNow and type(d.expiresAt) == "number" and d.expiresAt <= env.serverNow
-					deactivate(ended and "expired" or env and (env.ok and "badresponse" or net.code(env)) or code or "default")
+					local failure = ended and "expired" or env and (env.ok and "badresponse" or net.code(env)) or code or "default"
+					if failure == "revoked" then failure = "sessionrevoked" end
+					deactivate(failure)
 					return
 				end
 			end
@@ -2562,6 +2564,7 @@ do
 		if my ~= net.seq then return false end
 		local d = env and env.ok and env.status == "ok" and env.data
 		local why = env and (env.ok and "badresponse" or net.code(env)) or code
+		if why == "revoked" then why = "sessionrevoked" end -- token revocado no significa que la key esté revocada
 		if type(d) == "table" and d.tier == "premium" and type(d.expiresAt) == "number" then
 			if not env.serverNow or d.expiresAt > env.serverNow then
 				activate(token, d.expiresAt, env.serverNow)
