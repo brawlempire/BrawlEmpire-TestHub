@@ -1631,124 +1631,108 @@ local function buildEggs(ctx, page)
         return #out > 0 and table.concat(out, " || ") or "No callbacks found"
     end
 
+    local autoBusy = false
     ui.action(left, "Toggle native Auto Hatch", "Toggle", function()
-        -- Resolve the controller at click time. The tab can be built before
-        -- the game's client controllers finish initializing, so the cached
-        -- currentController may be stale or nil.
-        local E, controllerWhy = controller("EggController")
-        if not E then
-            currentController, controllerError = nil, controllerWhy
-            ctx.notify("Egg Automation", "EggController unavailable: " .. short(controllerWhy or "not initialized"), "Error")
-            return
-        end
-        currentController, controllerError = E, nil
-        local currentOk, currentEgg = pcall(function() return E:getCurrentEgg() end)
-        if not currentOk or type(currentEgg) ~= "string" or currentEgg == "" then
-            ctx.notify("Egg Automation", "Open an egg in-game and stand near it first.", "Warning")
-            return
-        end
-        local button = findNativeAutoButton()
-        if not button then
-            ctx.notify("Egg Automation", "Native Auto button is not currently available. Open the in-game Egg Display first.", "Warning")
-            return
-        end
-        local beforeOk, before = pcall(function() return E:isAutoHatching() end)
-        local fired, fireMethod, fireError = false, nil, nil
-        -- Delta may expose the GuiButton but reject GuiButton:Activate().
-        -- Prefer firing the game's own Activated connection; this does not call remotes.
-        if type(getconnections) == "function" then
-            local signals = { "Activated", "MouseButton1Click" }
-            for _, signalName in ipairs(signals) do
-                local signalOk, signal = pcall(function() return button[signalName] end)
-                if signalOk and signal then
-                    local listOk, connections = pcall(getconnections, signal)
-                    if listOk and type(connections) == "table" then
-                        for _, connection in ipairs(connections) do
-                            if connection and connection.Enabled ~= false and type(connection.Fire) == "function" then
-                                local fireOk, fireErr = pcall(function() connection:Fire() end)
-                                if fireOk then
-                                    fired, fireMethod = true, signalName
-                                    break
-                                else
-                                    fireError = fireErr
-                                end
+        if autoBusy then return end
+        autoBusy = true
+        task.spawn(function()
+            local done, problem = pcall(function()
+                local function say(msg, kind) ctx.notify("Egg Automation", msg, kind) end
+                local E, why = controller("EggController")
+                if not E then say("EggController unavailable: " .. short(why), "Error") return end
+                currentController, controllerError = E, nil
+
+                local function state()
+                    local good, value = pcall(function() return E:isAutoHatching() end)
+                    if good then return value and true or false end
+                    return nil
+                end
+                local before = state()
+                if before == nil then say("Cannot read Auto Hatch state.", "Error") return end
+
+                local egg
+                pcall(function() egg = E:getCurrentEgg() end)
+                if not before and (type(egg) ~= "string" or egg == "") then
+                    say("Stand near an egg first.", "Warning")
+                    return
+                end
+
+                local function onScreen(object)
+                    while object do
+                        if object:IsA("GuiObject") and not object.Visible then return false end
+                        if object:IsA("ScreenGui") then return object.Enabled end
+                        object = object.Parent
+                    end
+                    return false
+                end
+
+                local button
+                if before then
+                    -- The game may show a separate stop control while hatching.
+                    for _, object in ipairs(player.PlayerGui:GetDescendants()) do
+                        if object:IsA("GuiButton")
+                            and (object.Name:lower():find("stopautohatch", 1, true)
+                                or object.Parent.Name:lower():find("stopautohatch", 1, true))
+                            and onScreen(object) then
+                            button = object
+                            break
+                        end
+                    end
+                end
+                button = button or findNativeAutoButton()
+                if not button then say("Open the in-game Egg Display first.", "Warning") return end
+
+                local function connectionsOf(name)
+                    if type(getconnections) ~= "function" then return nil end
+                    local good, list = pcall(function() return getconnections(button[name]) end)
+                    if good and type(list) == "table" then return list end
+                    return nil
+                end
+
+                local function fire(name)
+                    if type(firesignal) == "function" then
+                        if pcall(function() firesignal(button[name]) end) then return true end
+                    end
+                    local sent = false
+                    for _, connection in ipairs(connectionsOf(name) or {}) do
+                        local good = pcall(function() connection:Fire() end)
+                        if not good then good = pcall(function() connection.Function() end) end
+                        sent = sent or good
+                    end
+                    return sent
+                end
+
+                -- One signal at a time, checking the real state, to avoid double toggles.
+                local report = {}
+                for _, name in ipairs({ "Activated", "MouseButton1Click", "MouseButton1Down", "TouchTap" }) do
+                    local list = connectionsOf(name)
+                    report[#report + 1] = name .. "=" .. (list and tostring(#list) or "?")
+                    if (not list or #list > 0) and fire(name) then
+                        if name == "MouseButton1Down" then
+                            task.wait(0.1)
+                            fire("MouseButton1Up")
+                        end
+                        for _ = 1, 15 do
+                            task.wait(0.1)
+                            local now = state()
+                            if now ~= nil and now ~= before then
+                                hatchState.Text = now and "Active" or "Inactive"
+                                say(now and ("Auto Hatch started (" .. name .. ").") or ("Auto Hatch stopped (" .. name .. ")."), "Success")
+                                return
                             end
                         end
                     end
                 end
-                if fired then break end
-            end
-        end
-        if not fired then
-            local activated, activationError = pcall(function() button:Activate() end)
-            if activated then
-                fired, fireMethod = true, "Activate"
-            else
-                fireError = activationError or fireError
-            end
-        end
-        if not fired then
-            ctx.notify("Egg Automation", "Could not trigger the native Auto button. Executor UI-event support unavailable" .. (fireError and (": " .. short(fireError)) or "."), "Error")
-            return
-        end
-        task.spawn(function()
-            task.wait(0.45)
-            local afterOk, after = pcall(function() return E:isAutoHatching() end)
-            if afterOk and beforeOk and after ~= before then
-                hatchState.Text = after and "Active" or "Inactive"
-                ctx.notify("Egg Automation", after and ("Auto Hatch started for " .. currentEgg) or "Auto Hatch stopped.", "Success")
-            elseif afterOk then
-                -- Some Delta builds report GuiButton:Activate() as successful
-                -- without delivering a real pointer input to the game's UI.
-                -- Retry once through Roblox's native VirtualInputManager path.
-                local pointerSent, pointerError = false, nil
-                if button and button.Parent and button.Visible and button.Active then
-                    local vimOk, vim = pcall(function()
-                        return game:GetService("VirtualInputManager")
-                    end)
-                    if vimOk and vim then
-                        local position = button.AbsolutePosition + (button.AbsoluteSize / 2)
-                        local downOk, downError = pcall(function()
-                            vim:SendMouseButtonEvent(position.X, position.Y, 0, true, game, 1)
-                        end)
-                        if downOk then
-                            task.wait(0.06)
-                            local upOk, upError = pcall(function()
-                                vim:SendMouseButtonEvent(position.X, position.Y, 0, false, game, 1)
-                            end)
-                            pointerSent = upOk
-                            if not upOk then pointerError = upError end
-                        else
-                            pointerError = downError
-                        end
-                    else
-                        pointerError = vim
-                    end
-                else
-                    pointerError = "native Auto button is no longer visible/active"
-                end
-                if pointerSent then
-                    task.wait(0.5)
-                    local pointerStateOk, pointerState = pcall(function() return E:isAutoHatching() end)
-                    if pointerStateOk then
-                        hatchState.Text = pointerState and "Active" or "Inactive"
-                        if pointerState ~= before then
-                            ctx.notify("Egg Automation", pointerState and ("Auto Hatch started for " .. currentEgg) or "Auto Hatch stopped.", "Success")
-                        else
-                            ctx.notify("Egg Automation", "Native input was sent, but Auto Hatch stayed " .. (pointerState and "active" or "inactive") .. ". Check the game's own Auto button, egg range, group membership and currency.", "Warning")
-                        end
-                    else
-                        ctx.notify("Egg Automation", "Native pointer input was sent, but Auto Hatch state could not be verified.", "Warning")
-                    end
-                else
-                    hatchState.Text = after and "Active" or "Inactive"
-                    ctx.notify("Egg Automation", "Auto Hatch did not change after the native event. Pointer fallback unavailable: " .. short(pointerError or "unknown reason"), "Error")
-                end
-            else
-                ctx.notify("Egg Automation", "Native event sent; Auto Hatch state could not be verified.", "Warning")
-            end
+                local began = connectionsOf("InputBegan")
+                report[#report + 1] = "InputBegan=" .. (began and tostring(#began) or "?")
+                report[#report + 1] = "firesignal=" .. tostring(type(firesignal) == "function")
+                say("No change. " .. table.concat(report, ", "), "Warning")
+            end)
+            autoBusy = false
+            if not done then ctx.notify("Egg Automation", "Auto Hatch error: " .. short(problem), "Error") end
         end)
-    end, { icon = "play", desc = "Activates the game's own Auto button for the currently opened egg. No direct remotes or purchases.", width = 76 })
+    end, { icon = "play", desc = "Uses the game's own Auto button. No direct remotes.", width = 76 })
+
     ui.action(left, "Inspect egg APIs", "Inspect", function()
         local E, why = controller("EggController")
         local fresh, eggWhy = eggList()
