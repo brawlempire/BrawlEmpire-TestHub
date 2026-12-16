@@ -882,7 +882,9 @@ local function travelApiDiscoverySummary()
                     if method.relevant and #shown < 24 then
                         shown[#shown+1] = method.detail
                         rows[#rows+1] = "Target " .. moduleScript.Name .. "." .. method.name
+                            .. " || " .. functionConstantSummary(object, method.name)
                             .. " || " .. functionUpvalueSummary(object, method.name)
+                            .. " || " .. functionUpvalueTableDetails(object, method.name, 24)
                             .. " || " .. functionSourceSummary(object, method.name)
                     end
                 end
