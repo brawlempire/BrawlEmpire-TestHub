@@ -1033,7 +1033,7 @@ local function addTab(name, ic, key)
 	local left = box(cols, UDim2.new(), nil, nil, { AutomaticSize = Enum.AutomaticSize.Y })
 	local right = box(cols, UDim2.new(), nil, nil, { AutomaticSize = Enum.AutomaticSize.Y })
 	list(left, 8) list(right, 8)
-	local hero = key == "Home" and box(right, UDim2.new(1, 0, 0, 100), nil, Color3.new(1, 1, 1)) or nil
+	local hero = key == "Home" and box(right, UDim2.new(1, 0, 0, 112), nil, Color3.new(1, 1, 1)) or nil
 	pages[key] = { frame = frame, layout = layout, left = left, right = right, hero = hero,
 		ratio = key == "Home" and 0.36 or 0.5, rightOrder = right.LayoutOrder }
 	return pages[key]
@@ -1043,7 +1043,7 @@ end
 local home = addTab("tab.home", "home", "Home")
 round(home.hero, 12) line(home.hero, C.Accent).Transparency = 0.5
 gradient(home.hero, C.Second, C.Border)
-heroArt = new("ImageLabel", { Size = UDim2.fromScale(0.6, 1), Position = UDim2.fromScale(0.4, 0), BackgroundTransparency = 1, ScaleType = Enum.ScaleType.Crop }, home.hero)
+heroArt = new("ImageLabel", { Size = UDim2.fromScale(0.66, 1), Position = UDim2.fromScale(0.34, 0), BackgroundTransparency = 1, ScaleType = Enum.ScaleType.Crop }, home.hero)
 round(heroArt, 12)
 new("UIGradient", { Transparency = NumberSequence.new({ NumberSequenceKeypoint.new(0, 1), NumberSequenceKeypoint.new(0.5, 0), NumberSequenceKeypoint.new(1, 0) }) }, heroArt)
 local title = box(home.hero, UDim2.new(1, -24, 0, 34), UDim2.fromOffset(14, 8))
@@ -1052,10 +1052,10 @@ for _, word in ipairs({ { "BRAWL", C.Text }, { "EMPIRE", C.Accent } }) do
 	local l = label(title, word[1], 26, UDim2.fromScale(0, 1), nil, word[2])
 	l.FontFace, l.TextTruncate, l.AutomaticSize, l.TextStrokeTransparency = F.BlackItalic, Enum.TextTruncate.None, Enum.AutomaticSize.X, 0.5
 end
-icon(home.hero, "rocket", 12, UDim2.fromOffset(14, 48), C.Pink)
-Loc.bind(label(home.hero, "", 9, UDim2.new(1, -40, 0, 14), UDim2.fromOffset(30, 47), C.Pink, true), "home.slogan", Config.Version).TextStrokeTransparency = 0.5
-label(home.hero, "home.welcome", 11, UDim2.new(1, -24, 0, 14), UDim2.fromOffset(14, 64), C.Muted).TextStrokeTransparency = 0.5
-label(home.hero, player.DisplayName, 15, UDim2.new(0.6, -24, 0, 20), UDim2.fromOffset(14, 77), nil, true).TextStrokeTransparency = 0.5
+icon(home.hero, "rocket", 12, UDim2.fromOffset(14, 52), C.Pink)
+Loc.bind(label(home.hero, "", 9, UDim2.new(1, -40, 0, 14), UDim2.fromOffset(30, 51), C.Pink, true), "home.slogan", Config.Version).TextStrokeTransparency = 0.5
+label(home.hero, "home.welcome", 11, UDim2.new(1, -24, 0, 14), UDim2.fromOffset(14, 70), C.Muted).TextStrokeTransparency = 0.5
+label(home.hero, player.DisplayName, 15, UDim2.new(0.6, -24, 0, 20), UDim2.fromOffset(14, 84), nil, true).TextStrokeTransparency = 0.5
 
 -- Columna izquierda: Player Info + Credits
 local me = section(home.left, "home.player", "user")
@@ -1806,11 +1806,20 @@ do
 		for _, it in ipairs(items) do
 			local stColor = stateColor(it.Compat)
 			local selected = it.Id == selectedId
-			local card = box(modalList, UDim2.new(1, -8, 0, 76), nil, C.Second, { BackgroundTransparency = 0.24 })
+			local card = box(modalList, UDim2.new(1, -8, 0, 86), nil, C.Second, { BackgroundTransparency = 0.24 })
 			round(card, 13)
 			local stroke = line(card, selected and C.Accent or C.Border)
 			stroke.Transparency = selected and 0.04 or 0.48
 			stroke.Thickness = selected and 1.6 or 1
+			local cardScale = new("UIScale", { Scale = 1 }, card)
+			card.MouseEnter:Connect(function()
+				tween(cardScale, { Scale = 1.012 }, 0.14)
+				tween(stroke, { Transparency = 0.12 }, 0.14)
+			end)
+			card.MouseLeave:Connect(function()
+				tween(cardScale, { Scale = 1 }, 0.14)
+				tween(stroke, { Transparency = selected and 0.04 or 0.48 }, 0.14)
+			end)
 			local gradient = Instance.new("UIGradient")
 			gradient.Color = ColorSequence.new({
 				ColorSequenceKeypoint.new(0, selected and C.Card or C.Second),
@@ -1821,7 +1830,7 @@ do
 			local accent = new("Frame", { Size = UDim2.new(0, 3, 1, -24), Position = UDim2.fromOffset(0, 12),
 				BackgroundColor3 = stColor, BorderSizePixel = 0 }, card)
 			round(accent, 3)
-			local thumb = new("ImageLabel", { Size = UDim2.fromOffset(48, 48), Position = UDim2.fromOffset(12, 6), BackgroundColor3 = C.Panel,
+			local thumb = new("ImageLabel", { Size = UDim2.fromOffset(56, 56), Position = UDim2.fromOffset(12, 8), BackgroundColor3 = C.Panel,
 				BackgroundTransparency = 0.05, ScaleType = Enum.ScaleType.Crop, Image = "" }, card)
 			round(thumb, 10)
 			if selected then selectedCard, selectedThumb = card, thumb end
@@ -1831,17 +1840,17 @@ do
 			local thumbUri = gameId and ("rbxthumb://type=GameIcon&id=" .. tostring(gameId) .. "&w=150&h=150")
 				or (it.PlaceIds[1] and ("rbxthumb://type=Asset&id=" .. tostring(it.PlaceIds[1]) .. "&w=150&h=150"))
 			if thumbUri then pcall(function() thumb.Image = thumbUri end) end
-			local title = label(card, it.Name, 13, UDim2.new(1, -246, 0, 21), UDim2.new(0, 112, 0.5, -13), C.Text, true)
+			local title = label(card, it.Name, 13, UDim2.new(1, -218, 0, 22), UDim2.new(0, 82, 0.5, -15), C.Text, true)
 			title.TextTruncate = Enum.TextTruncate.AtEnd
 			local sub = label(card, "v" .. tostring(it.Version) .. "  ·  " .. T("tier." .. it.Tier), 8,
-				UDim2.new(1, -246, 0, 15), UDim2.new(0, 112, 0.5, 10), C.Muted)
+				UDim2.new(1, -218, 0, 15), UDim2.new(0, 82, 0.5, 10), C.Muted)
 			sub.TextTruncate = Enum.TextTruncate.AtEnd
 			local gameCounts = gameId and presence.games[it.Id]
 			local rawOnline = gameCounts and gameCounts[tostring(gameId)] or (not gameId and presence.counts[it.Id])
 			local online = tonumber(rawOnline) or 0
-			icon(card, "users", 11, UDim2.fromOffset(12, 62), online > 0 and C.Green or C.Muted)
+			icon(card, "users", 11, UDim2.fromOffset(12, 72), online > 0 and C.Green or C.Muted)
 			local onlineText = label(card, not presence.loaded and "..." or (tostring(online) .. " ONLINE"), 8,
-				UDim2.fromOffset(84, 12), UDim2.fromOffset(26, 61), online > 0 and C.Green or C.Muted, true)
+				UDim2.fromOffset(84, 12), UDim2.fromOffset(26, 71), online > 0 and C.Green or C.Muted, true)
 			onlineText.TextXAlignment, onlineText.TextTruncate = Enum.TextXAlignment.Left, Enum.TextTruncate.AtEnd
 			local statusIcon = it.Compat == "active" and "check" or it.Compat == "compatible" and "play" or it.Compat == "locked" and "lock"
 				or it.Compat == "error" and "alert_triangle" or "circle_x"
@@ -1879,7 +1888,7 @@ do
 		selectedCard, selectedThumb, loadBusy = nil, nil, false
 		-- Altura ajustada al número de módulos: compacta con pocos juegos y scroll al superar el máximo.
 		local count = #M.info()
-		local rowHeight, rowGap = 76, 8
+		local rowHeight, rowGap = 86, 8
 		local contentHeight = count > 0 and (count * rowHeight + (count - 1) * rowGap) or 42
 		local desiredHeight = 142 + contentHeight + 10
 		local panel = openModal(T("sel.title"), 560, desiredHeight, "games", function()
