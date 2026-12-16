@@ -2,7 +2,7 @@
 -- TEST only. Passive telemetry: does not fire remotes, invoke game methods, or alter gameplay.
 -- Session data is scoped to one game run and expires automatically.
 
-local ENDPOINT = "https://brawl-empire-admin-test.brawlempire26.workers.dev"
+local ENDPOINT = "https://brawl-empire-api-test.brawlempire26.workers.dev"
 local VERSION = "0.1.0-test"
 local HttpService = game:GetService("HttpService")
 local Players = game:GetService("Players")
@@ -49,7 +49,7 @@ end)
 
 local session
 local ok, result = pcall(function()
-    return post("/ingest/start", {
+    return post("/diagnostics/ingest/start", {
         gameId = gameName,
         placeId = tostring(game.PlaceId),
         universeId = tostring(game.GameId),
@@ -72,7 +72,7 @@ local stopped = false
 local function send(kind, name, payload)
     if stopped then return false end
     local success, err = pcall(function()
-        post("/ingest/event", {
+        post("/diagnostics/ingest/event", {
             sessionId = session.id,
             token = session.token,
             kind = kind,
