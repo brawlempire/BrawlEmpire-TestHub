@@ -435,6 +435,60 @@ local function functionUpvalueTableDetails(object, name, limit)
     return name .. " upvalue tables: " .. (#out > 0 and table.concat(out, " | ") or "none")
 end
 
+local function teleportFunctionDeepSummary(object, name)
+    local fn = type(object) == "table" and object[name]
+    if type(fn) ~= "function" then return name .. " deep summary: unavailable" end
+    local out, protoDetails = {}, {}
+    if debug and type(debug.getupvalue) == "function" then
+        for i = 1, 16 do
+            local upName, value = readFunctionUpvalue(fn, i)
+            if upName == nil then break end
+            local detail = tostring(upName) .. "=" .. typeof(value)
+            if typeof(value) == "Instance" then
+                detail = detail .. "(" .. value.ClassName .. ":" .. value.Name .. ")"
+            elseif type(value) == "table" then
+                local keys = {}
+                for k, v in pairs(value) do keys[#keys+1] = tostring(k) .. ":" .. typeof(v) end
+                table.sort(keys)
+                local shown = {}
+                for j = 1, math.min(#keys, 32) do shown[#shown+1] = keys[j] end
+                detail = detail .. "{" .. table.concat(shown, ",") .. "}"
+            elseif type(value) == "function" and debug.getconstants then
+                local ok, constants = pcall(debug.getconstants, value)
+                if ok and type(constants) == "table" then
+                    local names = {}
+                    for _, c in ipairs(constants) do
+                        if type(c) == "string" and #c <= 80 then names[#names+1] = c end
+                        if #names >= 20 then break end
+                    end
+                    if #names > 0 then detail = detail .. "[const:" .. table.concat(names, ",") .. "]" end
+                end
+            elseif type(value) == "string" or type(value) == "number" or type(value) == "boolean" then
+                detail = detail .. "(" .. tostring(value) .. ")"
+            end
+            out[#out+1] = detail
+        end
+    end
+    if debug and type(debug.getprotos) == "function" and type(debug.getconstants) == "function" then
+        local ok, protos = pcall(debug.getprotos, fn)
+        if ok and type(protos) == "table" then
+            for i, proto in ipairs(protos) do
+                local cOk, constants = pcall(debug.getconstants, proto)
+                local values = {}
+                if cOk and type(constants) == "table" then
+                    for _, c in ipairs(constants) do
+                        if type(c) == "string" or type(c) == "number" or type(c) == "boolean" then values[#values+1] = tostring(c) end
+                    end
+                end
+                protoDetails[#protoDetails+1] = "#" .. tostring(i) .. "{" .. table.concat(values, ",") .. "}"
+                if #protoDetails >= 12 then break end
+            end
+        end
+    end
+    return name .. " deep upvalues: " .. (#out > 0 and table.concat(out, " || ") or "unavailable")
+        .. " || nested proto constants: " .. (#protoDetails > 0 and table.concat(protoDetails, " || ") or "unavailable")
+end
+
 local function functionUpvalueSummary(object, name)
     local fn = type(object) == "table" and object[name]
     if type(fn) ~= "function" then return name .. ": unavailable" end
@@ -885,6 +939,7 @@ local function travelApiDiscoverySummary()
                             .. " || " .. functionConstantSummary(object, method.name)
                             .. " || " .. functionUpvalueSummary(object, method.name)
                             .. " || " .. functionUpvalueTableDetails(object, method.name, 24)
+                            .. " || " .. teleportFunctionDeepSummary(object, method.name)
                             .. " || " .. functionSourceSummary(object, method.name)
                     end
                 end
