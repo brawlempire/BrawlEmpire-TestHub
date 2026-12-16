@@ -715,48 +715,106 @@ local function travelApiDiscoverySummary()
     else
         rows[#rows+1] = "Client.Controllers folder unavailable"
     end
-    -- Read-only cross-controller call-site scan for native map travel.
-    local callSites, scannedMethods = {}, 0
-    if controllers and debug and type(debug.getconstants) == "function" then
-        local tokens = { "setCurrentMap", "TeleportFrame", "Teleport", "MapController", "currentMap", "mapId" }
-        for _, moduleScript in ipairs(controllers:GetChildren()) do
-            if moduleScript:IsA("ModuleScript") then
-                local moduleOk, moduleObject = pcall(require, moduleScript)
-                if moduleOk and type(moduleObject) == "table" then
-                    for methodName, methodValue in pairs(moduleObject) do
-                        if type(methodName) == "string" and type(methodValue) == "function" then
-                            scannedMethods += 1
-                            local constOk, constants = pcall(debug.getconstants, methodValue)
-                            if constOk and type(constants) == "table" then
-                                local matches, seenTokens = {}, {}
-                                for _, constant in ipairs(constants) do
-                                    if type(constant) == "string" then
-                                        for _, token in ipairs(tokens) do
-                                            if constant == token and not seenTokens[token] then
-                                                seenTokens[token] = true
-                                                matches[#matches + 1] = token
-                                            end
-                                        end
-                                    end
-                                end
-                                if #matches > 0 then
-                                    table.sort(matches)
-                                    callSites[#callSites + 1] = moduleScript.Name .. "." .. methodName
-                                        .. " constants={" .. table.concat(matches, ",") .. "}"
-                                end
+    -- Read-only prioritized scan: identify real call-sites, not every controller
+    -- that merely receives MapController during KnitInit.
+    local strongHits, initHits, scannedMethods = {}, {}, 0
+    local clientRoot = player:FindFirstChild("PlayerScripts")
+    clientRoot = clientRoot and clientRoot:FindFirstChild("Client")
+    local function inspectCallSite(moduleScript, moduleObject)
+        for methodName, methodValue in pairs(moduleObject) do
+            if type(methodName) == "string" and type(methodValue) == "function" then
+                scannedMethods += 1
+                local constOk, constants = pcall(debug.getconstants, methodValue)
+                if constOk and type(constants) == "table" then
+                    local flags, readable = {}, {}
+                    for _, constant in ipairs(constants) do
+                        if type(constant) == "string" then
+                            if constant == "setCurrentMap" or constant == "TeleportFrame"
+                                or constant == "Teleport" or constant == "MapController"
+                                or constant == "currentMap" or constant == "mapId" then
+                                flags[constant] = true
+                            end
+                            if constant:lower():find("teleport", 1, true)
+                                or constant:lower():find("map", 1, true)
+                                or constant == "setCurrentMap" then
+                                if #readable < 18 then readable[#readable+1] = constant:sub(1, 64) end
                             end
                         end
+                    end
+                    local exactSetter = flags.setCurrentMap == true
+                    local uiFrame = flags.TeleportFrame == true
+                    local teleportMapPair = flags.Teleport == true and flags.MapController == true
+                    local mapInit = methodName == "KnitInit" and flags.MapController == true
+                    if exactSetter or uiFrame or teleportMapPair then
+                        local argText = "args=?"
+                        if debug and type(debug.info) == "function" then
+                            local sigOk, count, variadic = pcall(debug.info, methodValue, "a")
+                            if sigOk then argText = "args=" .. tostring(count) .. (variadic and ",vararg" or "") end
+                        end
+                        local rank = exactSetter and "SETTER-REFERENCE"
+                            or uiFrame and "TELEPORT-UI"
+                            or "TELEPORT+MAP"
+                        local detail = rank .. " " .. moduleScript.Name .. "." .. methodName
+                            .. " [" .. argText .. "] constants={" .. table.concat(readable, " | ") .. "}"
+                        if exactSetter or uiFrame then
+                            detail = detail .. " || " .. functionUpvalueSummary(moduleObject, methodName)
+                            detail = detail .. " || " .. functionSourceSummary(moduleObject, methodName)
+                        end
+                        strongHits[#strongHits+1] = detail
+                    elseif mapInit then
+                        initHits[#initHits+1] = moduleScript.Name .. ".KnitInit"
                     end
                 end
             end
         end
     end
-    table.sort(callSites)
-    local callSitePreview = {}
-    for i = 1, math.min(#callSites, 35) do callSitePreview[#callSitePreview + 1] = callSites[i] end
-    rows[#rows+1] = "Map/teleport call-site candidates: " .. tostring(#callSites)
+    if clientRoot and debug and type(debug.getconstants) == "function" then
+        local seenModules = {}
+        for _, moduleScript in ipairs(clientRoot:GetDescendants()) do
+            if moduleScript:IsA("ModuleScript") then
+                local pathOk, fullName = pcall(function() return moduleScript:GetFullName() end)
+                fullName = pathOk and fullName or moduleScript.Name
+                -- Only inspect controller modules already used by the previous diagnostic.
+                if fullName:find(".Controllers.", 1, true) then
+                    local moduleOk, moduleObject = pcall(require, moduleScript)
+                    if moduleOk and type(moduleObject) == "table" and not seenModules[fullName] then
+                        seenModules[fullName] = true
+                        inspectCallSite(moduleScript, moduleObject)
+                    end
+                end
+            end
+        end
+    end
+    table.sort(strongHits)
+    table.sort(initHits)
+    local strongPreview = {}
+    for i = 1, math.min(#strongHits, 32) do strongPreview[#strongPreview+1] = strongHits[i] end
+    local initPreview = {}
+    for i = 1, math.min(#initHits, 18) do initPreview[#initPreview+1] = initHits[i] end
+    rows[#rows+1] = "Prioritized teleport call-sites: " .. tostring(#strongHits)
         .. " matches across " .. tostring(scannedMethods) .. " methods: "
-        .. (#callSitePreview > 0 and table.concat(callSitePreview, " | ") or "No exact constant matches")
+        .. (#strongPreview > 0 and table.concat(strongPreview, " || ") or "No exact setter/UI call-sites found")
+    rows[#rows+1] = "MapController KnitInit-only references (not call-sites): "
+        .. tostring(#initHits) .. ": " .. (#initPreview > 0 and table.concat(initPreview, ", ") or "none")
+    local moduleCandidates = {}
+    if clientRoot then
+        for _, item in ipairs(clientRoot:GetDescendants()) do
+            if item:IsA("ModuleScript") then
+                local low = item.Name:lower()
+                if low:find("teleport",1,true) or low:find("map",1,true)
+                    or low:find("menu",1,true) or low:find("interface",1,true) then
+                    local ok, fullName = pcall(function() return item:GetFullName() end)
+                    moduleCandidates[#moduleCandidates+1] = ok and fullName or item.Name
+                end
+            end
+        end
+    end
+    table.sort(moduleCandidates)
+    local modulePreview = {}
+    for i = 1, math.min(#moduleCandidates, 24) do modulePreview[#modulePreview+1] = moduleCandidates[i] end
+    rows[#rows+1] = "Unrequired UI/map module candidates (names only): "
+        .. tostring(#moduleCandidates) .. ": "
+        .. (#modulePreview > 0 and table.concat(modulePreview, " | ") or "none")
 
     local data, dataWhy = readData()
     if type(data) == "table" then
