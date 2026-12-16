@@ -1505,6 +1505,41 @@ end
 
 local scanProgressionNetworkObjects
 
+local function eggIndexCompletionSummary(data, definitions)
+    if type(data) ~= "table" or type(data.index) ~= "table" then return "Player Index unavailable", "No Index data" end
+    if type(definitions) ~= "table" then return "Egg catalog unavailable", "No egg definitions" end
+    local index = data.index
+    local catalog, seen = {}, {}
+    for eggName, definition in pairs(definitions) do
+        if type(definition) == "table" and type(definition.pets) == "table" then
+            for key, value in pairs(definition.pets) do
+                local petName = type(key) == "string" and key or (type(value) == "string" and value or nil)
+                if petName and petName ~= "" and not seen[petName:lower()] then
+                    seen[petName:lower()] = true
+                    catalog[#catalog + 1] = { name = petName, egg = tostring(eggName) }
+                end
+            end
+        end
+    end
+    table.sort(catalog, function(a, b) return a.name:lower() < b.name:lower() end)
+    local owned, missing = 0, {}
+    for _, pet in ipairs(catalog) do
+        local prefix, found = pet.name:lower(), false
+        for indexKey, value in pairs(index) do
+            if value ~= nil and value ~= false and type(indexKey) == "string" then
+                local key = indexKey:lower()
+                if key == prefix or key:sub(1, #prefix + 1) == prefix .. ":" then found = true break end
+            end
+        end
+        if found then owned += 1 else missing[#missing + 1] = pet.name end
+    end
+    local total = #catalog
+    local percent = total > 0 and math.floor((owned / total) * 100 + 0.5) or 0
+    local headline = tostring(owned) .. "/" .. tostring(total) .. " catalog pets registered (" .. tostring(percent) .. "%)"
+    local preview = #missing > 0 and table.concat(missing, ", ", 1, math.min(#missing, 35)) or "None — egg catalog fully matched"
+    if #missing > 35 then preview = preview .. " ... +" .. tostring(#missing - 35) .. " more" end
+    return headline, preview
+end
 local function buildIndex(ctx, page)
     local ui = ctx.ui
     local left, right = makeTab(ctx, page, "Index Assistant", "book_open")
@@ -1544,6 +1579,10 @@ local function buildIndex(ctx, page)
             end
         end
         addStatus(ui, right, "Index-related fields", table.concat(matched, ", "), "book_open")
+        local definitions = eggList()
+        local coverage, missing = eggIndexCompletionSummary(fresh, definitions)
+        addStatus(ui, right, "Egg catalog coverage", coverage, "book_open")
+        addStatus(ui, right, "Missing catalog pets (first 35)", missing, "list")
         addStatus(ui, right, "Index controller APIs", scanControllerMethods({ "index", "pet", "collection", "reward" }), "code")
         addStatus(ui, right, "Index reward remotes / modules", scanProgressionNetworkObjects(), "network")
     end
