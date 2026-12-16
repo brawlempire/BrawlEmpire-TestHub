@@ -130,7 +130,7 @@ local function collectSnapshot()
             if item:IsA("RemoteEvent") then events = events + 1 end
             if item:IsA("RemoteFunction") then functions = functions + 1 end
         end
-        snapshot.remoteSummary = { descendantsVisited = visited, remoteEvents = events, remoteFunctions = functions, scanCapped = visited > 5000 }
+        snapshot.remoteSummary = {{ descendantsVisited = visited, remoteEvents = events, remoteFunctions = functions, scanCapped = visited > 5000 }}
     end)
 
     -- Read-only UI inventory; no remotes are invoked and no player identifiers are collected.
