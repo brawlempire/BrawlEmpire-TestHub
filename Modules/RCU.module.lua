@@ -971,6 +971,74 @@ local function methodSignature(object, name)
     return name .. "(args=" .. tostring(count) .. (variadic and ", vararg" or "") .. ")"
 end
 
+local function nativeTeleportMenuSummary()
+    local gui = player:FindFirstChildOfClass("PlayerGui")
+    if not gui then return "PlayerGui unavailable" end
+    local keywords = { "teleport", "teletransport", "map", "world", "travel", "destination" }
+    local function matches(value)
+        local low = tostring(value or ""):lower()
+        for _, word in ipairs(keywords) do
+            if low:find(word, 1, true) then return true end
+        end
+        return false
+    end
+    local rows, buttonCount = {}, 0
+    local ok, descendants = pcall(function() return gui:GetDescendants() end)
+    if not ok then return "PlayerGui scan failed: " .. short(descendants) end
+    for _, item in ipairs(descendants) do
+        local name, textValue, fullName = "", "", ""
+        pcall(function()
+            name = item.Name
+            fullName = item:GetFullName()
+            if item:IsA("TextLabel") or item:IsA("TextButton") or item:IsA("TextBox") then
+                textValue = item.Text
+            end
+        end)
+        if matches(name) or matches(textValue) then
+            local visible, active = "n/a", "n/a"
+            pcall(function()
+                if item:IsA("GuiObject") then
+                    visible = tostring(item.Visible)
+                    active = tostring(item.Active)
+                end
+            end)
+            local row = item.ClassName .. " " .. fullName
+                .. " [name=" .. short(name) .. ", text=" .. short(textValue)
+                .. ", visible=" .. visible .. ", active=" .. active .. "]"
+            if item:IsA("GuiButton") then
+                buttonCount += 1
+                if type(getconnections) == "function" then
+                    for _, signalName in ipairs({"Activated", "MouseButton1Click"}) do
+                        local signalOk, signal = pcall(function() return item[signalName] end)
+                        if signalOk and signal then
+                            local connOk, connections = pcall(getconnections, signal)
+                            if connOk and type(connections) == "table" then
+                                row = row .. " " .. signalName .. "Connections=" .. tostring(#connections)
+                            end
+                        end
+                    end
+                end
+            end
+            rows[#rows + 1] = row
+            if #rows >= 55 then break end
+        end
+    end
+    local controllerRows = {}
+    local folder
+    pcall(function() folder = player.PlayerScripts.Client.Controllers end)
+    if folder then
+        for _, module in ipairs(folder:GetChildren()) do
+            if matches(module.Name) then
+                controllerRows[#controllerRows + 1] = module.Name .. " (" .. module.ClassName .. ")"
+            end
+        end
+    end
+    table.sort(controllerRows)
+    return "GUI matches=" .. tostring(#rows) .. ", buttons=" .. tostring(buttonCount)
+        .. " || " .. (#rows > 0 and table.concat(rows, " || ") or "No matching GUI controls found")
+        .. " || controller module names: " .. (#controllerRows > 0 and table.concat(controllerRows, ", ") or "none")
+end
+
 local scanEggNetworkObjects
 
 local function buildEggs(ctx, page)
@@ -1104,6 +1172,36 @@ local function buildEggs(ctx, page)
             end
         end)
     end, { icon = "map", desc = "Scans exposed map/world/zone controllers, shows the result and copies the full report. Does not invoke them.", width = 76 })
+
+    local teleportMenuStatus = ui.info(left, "Native teleport menu", "Open the game's Teletransportarse menu, then run the inspector.", "map")
+    ui.action(left, "Inspect native teleport menu", "Inspect", function()
+        teleportMenuStatus.Text = "Scanning PlayerGui..."
+        task.spawn(function()
+            local ok, report = pcall(nativeTeleportMenuSummary)
+            report = ok and tostring(report) or ("Inspection failed: " .. short(report))
+            teleportMenuStatus.Text = short(report, 1800)
+            local clipboard = clipboardFunction()
+            if not clipboard then
+                ctx.notify("Native teleport", "Inspection finished, but clipboard is unsupported.", "Warning")
+                return
+            end
+            local payload = table.concat({
+                "BRAWL EMPIRE | Native teleport menu inspection",
+                "Version: " .. tostring(ctx.version or "unknown"),
+                "PlaceId: " .. tostring(game.PlaceId),
+                "UniverseId: " .. tostring(game.GameId),
+                "Timestamp UTC: " .. os.date("!%Y-%m-%dT%H:%M:%SZ"),
+                "--- Read-only UI inspection ---",
+                report,
+            }, "\\n")
+            local copied, copyResult = pcall(clipboard, payload)
+            if copied and copyResult ~= false then
+                ctx.notify("Native teleport", "Inspection copied. Paste the report here.", "Success")
+            else
+                ctx.notify("Native teleport", "Inspection finished, but clipboard copy failed: " .. short(copyResult), "Error")
+            end
+        end)
+    end, { icon = "scan", desc = "Read-only scan of visible teleport/map controls and matching controller names. Does not press buttons or teleport.", width = 76 })
 
     local travelStatus = ui.info(left, "Egg travel", "Ready", "navigation")
     local travelRun = 0
