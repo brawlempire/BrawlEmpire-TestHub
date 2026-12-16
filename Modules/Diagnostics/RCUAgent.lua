@@ -1,9 +1,9 @@
--- BRAWL EMPIRE | Diagnostic Lab Agent v0.5.0-test
+-- BRAWL EMPIRE | Diagnostic Lab Agent v0.5.1-test
 -- TEST only. Passive inventory: never fires remotes, invokes controller methods, or requires game modules.
 -- Captures remote names/paths, controller module names, exposed controller method names, egg UI and bounded GUI state.
 
 local ENDPOINT = "https://brawl-empire-api-test.brawlempire26.workers.dev"
-local VERSION = "0.5.0-test"
+local VERSION = "0.5.1-test"
 local MAX_CHUNK_BYTES = 3600
 local MAX_SCAN_DESCENDANTS = 20000
 local MAX_REMOTES = 700
@@ -129,7 +129,7 @@ local function collectControllerModules(snapshot)
     end)
     for _, root in ipairs(roots) do
         for _, item in ipairs(root:GetDescendants()) do
-            if item:IsA("ModuleScript") and hasTerm(item.Name .. " " .. safePath(item), {"controller", "egg"}) then
+            if item:IsA("ModuleScript") and hasTerm(item.Name .. " " .. safePath(item), {"controller", "egg", "hatch", "teleport", "travel", "map"}) then
                 local path = safePath(item)
                 if not seen[path] and #snapshot.controllerModules < MAX_MODULES then
                     seen[path] = true
@@ -407,7 +407,7 @@ pcall(function()
 end)
 
 send("note", "agent_started", {
-    agentVersion = VERSION, captureMode = "passive_live_read_only", controls = "stop_continue_new_session",
+    agentVersion = VERSION, captureMode = "passive_live_read_only", controls = "stop_continue_new_session", liveEventDedup = true,
     snapshotMode = "chunked", maxChunkBytes = MAX_CHUNK_BYTES,
     remoteDetails = "names_paths", remoteScanLimit = MAX_SCAN_DESCENDANTS,
     remoteCaptureLimit = MAX_REMOTES, uiTreeLimit = 350,
@@ -419,7 +419,7 @@ send("note", "agent_started", {
 local snapshotOk, snapshot = pcall(collectSnapshot)
 if snapshotOk then
     if sendSnapshot("initial_game_snapshot", snapshot) then
-        warn("[BE Diagnostic] Snapshot v0.5 enviado. Remotes: " .. tostring(#snapshot.remoteInventory) .. " | Session: " .. session.id)
+        warn("[BE Diagnostic] Snapshot v0.5.1 enviado. Remotes: " .. tostring(#snapshot.remoteInventory) .. " | Session: " .. session.id)
     else
         warn("[BE Diagnostic] Sesion conectada, pero fallaron bloques del snapshot.")
     end
@@ -427,26 +427,36 @@ else
     send("error", "snapshot_failed", { error = tostring(snapshot):sub(1, 220) })
     warn("[BE Diagnostic] Fallo al recopilar snapshot: " .. tostring(snapshot):sub(1, 160))
 end
-warn("[BE Diagnostic] v0.5 activo con STOP / CONTINUE / NEW SESSION. Solo observacion; no intercepta ni ejecuta remotes.")
+warn("[BE Diagnostic] v0.5.1 activo con STOP / CONTINUE / NEW SESSION. Solo observacion; no intercepta ni ejecuta remotes.")
 
 
--- Live structural discovery: newly replicated remotes/modules and newly created egg-related UI.
+-- Live structural discovery with path-based de-duplication to avoid repeated UI noise.
 -- Names and paths only; never hooks, listens to, or invokes remote traffic.
+local seenLiveRemotes, seenLiveModules, seenLiveUi = {}, {}, {}
 pcall(function()
     ReplicatedStorage.DescendantAdded:Connect(function(item)
         if paused or stopped then return end
+        local path = safePath(item)
         if item:IsA("RemoteEvent") or item:IsA("RemoteFunction") then
-            send("snapshot", "remote_discovered_live", {
-                name = tostring(item.Name):sub(1, 90),
-                class = item.ClassName, path = safePath(item),
-                observedAt = os.time()
-            })
-        elseif item:IsA("ModuleScript") and hasTerm(item.Name .. " " .. safePath(item), {"egg", "controller"}) then
-            send("snapshot", "controller_module_discovered_live", {
-                name = tostring(item.Name):sub(1, 90),
-                class = item.ClassName, path = safePath(item),
-                observedAt = os.time()
-            })
+            local key = item.ClassName .. "|" .. path
+            if not seenLiveRemotes[key] then
+                seenLiveRemotes[key] = true
+                send("snapshot", "remote_discovered_live", {
+                    name = tostring(item.Name):sub(1, 90),
+                    class = item.ClassName, path = path,
+                    observedAt = os.time()
+                })
+            end
+        elseif item:IsA("ModuleScript") and hasTerm(item.Name .. " " .. path, {"egg", "controller", "hatch", "teleport", "travel", "map"}) then
+            local key = item.ClassName .. "|" .. path
+            if not seenLiveModules[key] then
+                seenLiveModules[key] = true
+                send("snapshot", "controller_module_discovered_live", {
+                    name = tostring(item.Name):sub(1, 90),
+                    class = item.ClassName, path = path,
+                    observedAt = os.time()
+                })
+            end
         end
     end)
 end)
@@ -456,14 +466,24 @@ pcall(function()
         gui.DescendantAdded:Connect(function(item)
             if paused or stopped then return end
             local name = tostring(item.Name)
-            if item:IsA("TextButton") or item:IsA("ImageButton") or hasTerm(name, {"egg", "hatch", "teleport", "travel"}) then
-                local textValue = ""
-                pcall(function() if item:IsA("TextButton") then textValue = tostring(item.Text) end end)
-                send("snapshot", "game_ui_element_added_live", {
-                    name = name:sub(1, 80), class = item.ClassName,
-                    path = safePath(item), text = textValue:sub(1, 100),
-                    observedAt = os.time()
-                })
+            if item:IsA("TextButton") or item:IsA("ImageButton") or hasTerm(name, {"egg", "hatch", "teleport", "travel", "map"}) then
+                local path = safePath(item)
+                local key = item.ClassName .. "|" .. path
+                if not seenLiveUi[key] then
+                    seenLiveUi[key] = true
+                    local textValue, visible, enabled = "", nil, nil
+                    pcall(function()
+                        if item:IsA("TextButton") then textValue = tostring(item.Text) end
+                        if item:IsA("GuiObject") then visible = item.Visible end
+                        if item:IsA("ScreenGui") then enabled = item.Enabled end
+                    end)
+                    send("snapshot", "game_ui_element_added_live", {
+                        name = name:sub(1, 80), class = item.ClassName,
+                        path = path, text = textValue:sub(1, 100),
+                        visible = visible, enabled = enabled,
+                        observedAt = os.time()
+                    })
+                end
             end
         end)
     end
