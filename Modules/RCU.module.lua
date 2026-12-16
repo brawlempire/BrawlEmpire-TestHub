@@ -816,6 +816,82 @@ local function travelApiDiscoverySummary()
         .. tostring(#moduleCandidates) .. ": "
         .. (#modulePreview > 0 and table.concat(modulePreview, " | ") or "none")
 
+    -- Inspect only the two concrete native teleport components discovered above.
+    -- Requiring these components is diagnostic only; no methods are invoked.
+    local targetPaths = {
+        "Components.UI.Frames.TeleportFrame",
+        "Components.World.TeleportToDestination",
+    }
+    local function findClientModule(relativePath)
+        local node = clientRoot
+        for part in string.gmatch(relativePath, "[^%.]+") do
+            node = node and node:FindFirstChild(part)
+        end
+        return node
+    end
+    for _, relativePath in ipairs(targetPaths) do
+        local moduleScript = findClientModule(relativePath)
+        if not moduleScript or not moduleScript:IsA("ModuleScript") then
+            rows[#rows+1] = "Target module " .. relativePath .. ": not found"
+        else
+            local moduleOk, object = pcall(require, moduleScript)
+            if not moduleOk then
+                rows[#rows+1] = "Target module " .. relativePath .. ": require failed (" .. short(object) .. ")"
+            elseif type(object) ~= "table" then
+                rows[#rows+1] = "Target module " .. relativePath .. ": returned " .. type(object)
+            else
+                local methods = {}
+                for key, fn in pairs(object) do
+                    if type(key) == "string" and type(fn) == "function" then
+                        local argText = "args=?"
+                        if debug and type(debug.info) == "function" then
+                            local sigOk, count, variadic = pcall(debug.info, fn, "a")
+                            if sigOk then argText = "args=" .. tostring(count) .. (variadic and ",vararg" or "") end
+                        end
+                        local constants = {}
+                        if debug and type(debug.getconstants) == "function" then
+                            local constOk, values = pcall(debug.getconstants, fn)
+                            if constOk and type(values) == "table" then
+                                for _, value in ipairs(values) do
+                                    if type(value) == "string" and (
+                                        value:lower():find("teleport",1,true)
+                                        or value:lower():find("map",1,true)
+                                        or value:lower():find("world",1,true)
+                                        or value:lower():find("unlock",1,true)
+                                        or value:lower():find("purchase",1,true)
+                                        or value == "Fire"
+                                    ) then
+                                        constants[#constants+1] = value:sub(1,64)
+                                    end
+                                end
+                            end
+                        end
+                        methods[#methods+1] = {
+                            name = key,
+                            detail = key .. "[" .. argText .. "]"
+                                .. (#constants > 0 and " constants={" .. table.concat(constants, ",") .. "}" or ""),
+                            relevant = #constants > 0 or key:lower():find("teleport",1,true)
+                                or key:lower():find("map",1,true) or key:lower():find("click",1,true)
+                                or key:lower():find("select",1,true) or key:lower():find("open",1,true)
+                        }
+                    end
+                end
+                table.sort(methods, function(a,b) return a.name < b.name end)
+                local shown = {}
+                for _, method in ipairs(methods) do
+                    if method.relevant and #shown < 24 then
+                        shown[#shown+1] = method.detail
+                        rows[#rows+1] = "Target " .. moduleScript.Name .. "." .. method.name
+                            .. " || " .. functionUpvalueSummary(object, method.name)
+                            .. " || " .. functionSourceSummary(object, method.name)
+                    end
+                end
+                rows[#rows+1] = "Target module " .. relativePath .. " methods: "
+                    .. tostring(#methods) .. " total; " .. (#shown > 0 and table.concat(shown, " | ") or "no relevant exported methods")
+            end
+        end
+    end
+
     local data, dataWhy = readData()
     if type(data) == "table" then
         local keys = {}
