@@ -233,7 +233,8 @@ local function collectEggUi(snapshot, maxItems)
         pcall(function()
             for _, item in ipairs(container:GetDescendants()) do
                 if #snapshot.eggUi >= itemLimit then break end
-                capture(item, true)
+                -- Prioriza botones y textos; omite frames decorativos para que entren los controles reales.
+                capture(item, false)
             end
         end)
     end
