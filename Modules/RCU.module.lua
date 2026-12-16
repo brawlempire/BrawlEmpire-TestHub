@@ -1319,11 +1319,16 @@ local function buildEggs(ctx, page)
     end
 
     ui.action(left, "Toggle native Auto Hatch", "Toggle", function()
-        local E = currentController
+        -- Resolve the controller at click time. The tab can be built before
+        -- the game's client controllers finish initializing, so the cached
+        -- currentController may be stale or nil.
+        local E, controllerWhy = controller("EggController")
         if not E then
-            ctx.notify("Egg Automation", "EggController unavailable.", "Error")
+            currentController, controllerError = nil, controllerWhy
+            ctx.notify("Egg Automation", "EggController unavailable: " .. short(controllerWhy or "not initialized"), "Error")
             return
         end
+        currentController, controllerError = E, nil
         local currentOk, currentEgg = pcall(function() return E:getCurrentEgg() end)
         if not currentOk or type(currentEgg) ~= "string" or currentEgg == "" then
             ctx.notify("Egg Automation", "Open an egg in-game and stand near it first.", "Warning")
@@ -1391,6 +1396,7 @@ local function buildEggs(ctx, page)
         local E, why = controller("EggController")
         local fresh, eggWhy = eggList()
         if not E then ctx.notify("Egg Automation", short(why), "Error") return end
+        currentController, controllerError = E, nil
         eggs = fresh or eggs
         eggOptions, eggOptionLookup = eggOptionsWithCosts(eggs)
         renderEggs(E, eggs)
