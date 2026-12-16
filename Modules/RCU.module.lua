@@ -2140,8 +2140,6 @@ local function buildMinions(ctx, page)
             end
             return a.name < b.name
         end)
-        if total == 0 then return nil, "No minions in inventory" end
-
         local placed = {}
         for id, entry in pairs(data.minionVillagePlaced or {}) do placed[id] = entry end
         local virtual = setmetatable({ minionVillagePlaced = placed }, { __index = data })
@@ -2216,6 +2214,10 @@ local function buildMinions(ctx, page)
             plantStatus.Text = "Calculating placement..."
             local snapshot, why = getMinionPlan()
             if not snapshot then error(why, 0) end
+            if snapshot.total == 0 then
+                plantStatus.Text = "No minions in inventory"
+                return
+            end
             if snapshot.free and snapshot.free <= 0 then
                 plantStatus.Text = "Village full (" .. tostring(snapshot.placed) .. "/" .. tostring(snapshot.capacity) .. ")"
                 return
