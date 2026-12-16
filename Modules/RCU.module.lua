@@ -1151,42 +1151,15 @@ local function buildEggs(ctx, page)
         if eggName then showSelected(eggName, eggs) end
     end)
 
-    local travelApiStatus = ui.info(left, "Inspect Travel APIs", "Scans MapController and available world/map travel APIs without invoking them.", "map")
-    ui.action(left, "Inspect Travel APIs", "Inspect", function()
-        travelApiStatus.Text = "Scanning controllers..."
-        task.spawn(function()
-            local ok, result = pcall(travelApiDiscoverySummary)
-            local report = ok and tostring(result) or ("Discovery failed: " .. tostring(result))
-            travelApiStatus.Text = short(report, 1800)
-            local clipboard = clipboardFunction()
-            if not clipboard then
-                ctx.notify("World/map travel", "Scan finished, but this executor has no clipboard function.", "Warning")
-                return
-            end
-            local payload = table.concat({
-                "BRAWL EMPIRE | World/map travel API discovery",
-                "Version: " .. tostring(ctx.version or "unknown"),
-                "PlaceId: " .. tostring(game.PlaceId),
-                "UniverseId: " .. tostring(game.GameId),
-                "Timestamp UTC: " .. os.date("!%Y-%m-%dT%H:%M:%SZ"),
-                "--- Discovery results ---",
-                report,
-            }, "\\n")
-            local copied, copyResult = pcall(clipboard, payload)
-            if copied and copyResult ~= false then
-                ctx.notify("World/map travel", "Scan complete; full report copied. Paste it here.", "Success")
-            else
-                ctx.notify("World/map travel", "Scan complete, but clipboard copy failed: " .. short(copyResult), "Error")
-            end
-        end)
-    end, { icon = "map", desc = "Scans exposed map/world/zone controllers, shows the result and copies the full report. Does not invoke them.", width = 76 })
-
     local teleportMenuStatus = ui.info(left, "Native teleport menu", "Open the game's Teletransportarse menu, then run the inspector.", "map")
-    ui.action(left, "Inspect native teleport menu", "Inspect", function()
-        teleportMenuStatus.Text = "Scanning PlayerGui..."
+    ui.action(left, "Inspect native teleport menu + travel APIs", "Inspect", function()
+        teleportMenuStatus.Text = "Scanning teleport menu and MapController..."
         task.spawn(function()
-            local ok, report = pcall(nativeTeleportMenuSummary)
-            report = ok and tostring(report) or ("Inspection failed: " .. short(report))
+            local menuOk, menuResult = pcall(nativeTeleportMenuSummary)
+            local apiOk, apiResult = pcall(travelApiDiscoverySummary)
+            local report = (menuOk and tostring(menuResult) or ("Menu inspection failed: " .. short(menuResult)))
+                .. "\\n--- WORLD / MAP TRAVEL APIs ---\\n"
+                .. (apiOk and tostring(apiResult) or ("Travel API discovery failed: " .. short(apiResult)))
             teleportMenuStatus.Text = short(report, 1800)
             local clipboard = clipboardFunction()
             if not clipboard then
@@ -1194,22 +1167,22 @@ local function buildEggs(ctx, page)
                 return
             end
             local payload = table.concat({
-                "BRAWL EMPIRE | Native teleport menu inspection",
+                "BRAWL EMPIRE | Native teleport menu + travel API inspection",
                 "Version: " .. tostring(ctx.version or "unknown"),
                 "PlaceId: " .. tostring(game.PlaceId),
                 "UniverseId: " .. tostring(game.GameId),
                 "Timestamp UTC: " .. os.date("!%Y-%m-%dT%H:%M:%SZ"),
-                "--- Read-only UI inspection ---",
+                "--- Read-only menu + controller inspection ---",
                 report,
             }, "\\n")
             local copied, copyResult = pcall(clipboard, payload)
             if copied and copyResult ~= false then
-                ctx.notify("Native teleport", "Inspection copied. Paste the report here.", "Success")
+                ctx.notify("Native teleport", "Menu and travel API inspection copied. Paste the report here.", "Success")
             else
                 ctx.notify("Native teleport", "Inspection finished, but clipboard copy failed: " .. short(copyResult), "Error")
             end
         end)
-    end, { icon = "scan", desc = "Read-only scan of visible teleport/map controls and matching controller names. Does not press buttons or teleport.", width = 76 })
+    end, { icon = "scan", desc = "Read-only scan of the native teleport menu and MapController/world travel APIs. Does not press buttons or teleport.", width = 76 })
 
     local travelStatus = ui.info(left, "Egg travel", "Ready", "navigation")
     local travelRun = 0
