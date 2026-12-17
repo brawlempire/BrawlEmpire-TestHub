@@ -514,9 +514,62 @@ local function teleportFunctionDeepSummary(object, name)
                         protoSource = " source=" .. source
                     end
                 end
+                -- Some executors expose getprotos as constant-only prototypes. Try
+                -- getproto as a separate, read-only route to the actual nested closure.
+                local closureDetail = ""
+                if debug and type(debug.getproto) == "function" then
+                    local gOk, closure = pcall(debug.getproto, fn, i)
+                    if gOk and type(closure) == "function" then
+                        local cArgs = "args=?"
+                        if type(debug.info) == "function" then
+                            local aOk, count, variadic = pcall(debug.info, closure, "a")
+                            if aOk then cArgs = "args=" .. tostring(count) .. (variadic and ",vararg" or "") end
+                        end
+                        local cConstants = ""
+                        if type(debug.getconstants) == "function" then
+                            local cOk, list = pcall(debug.getconstants, closure)
+                            if cOk and type(list) == "table" then
+                                local readable = {}
+                                for _, item in ipairs(list) do
+                                    if type(item) == "string" or type(item) == "number" or type(item) == "boolean" then
+                                        readable[#readable+1] = tostring(item)
+                                    end
+                                    if #readable >= 48 then break end
+                                end
+                                cConstants = " constants={" .. table.concat(readable, "|") .. "}"
+                            end
+                        end
+                        local cUps = {}
+                        if type(debug.getupvalue) == "function" then
+                            for u = 1, 12 do
+                                local upName, upValue = readFunctionUpvalue(closure, u)
+                                if upName == nil then break end
+                                cUps[#cUps+1] = tostring(upName) .. "=" .. valueSummary(upValue)
+                            end
+                        end
+                        local cSource = ""
+                        if type(decompile) == "function" then
+                            local dOk, source = pcall(decompile, closure)
+                            if dOk and type(source) == "string" and source ~= "" then
+                                source = source:gsub("%s+", " ")
+                                if #source > 1000 then source = source:sub(1,997) .. "..." end
+                                cSource = " source=" .. source
+                            end
+                        end
+                        closureDetail = " getproto={" .. cArgs .. cConstants
+                            .. (#cUps > 0 and " upvalues={" .. table.concat(cUps, ";") .. "}" or "")
+                            .. cSource .. "}"
+                    elseif not gOk then
+                        closureDetail = " getproto-error=" .. short(closure)
+                    else
+                        closureDetail = " getproto-type=" .. typeof(closure)
+                    end
+                else
+                    closureDetail = " getproto=unsupported"
+                end
                 protoDetails[#protoDetails+1] = "#" .. tostring(i) .. "[" .. argInfo .. "]{" .. table.concat(values, ",") .. "}"
                     .. ( #protoUps > 0 and " upvalues=" .. table.concat(protoUps, ";") or "")
-                    .. protoSource
+                    .. protoSource .. closureDetail
                 if #protoDetails >= 12 then break end
             end
         end
