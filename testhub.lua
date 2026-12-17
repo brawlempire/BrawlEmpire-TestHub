@@ -360,6 +360,7 @@ Loc.add("es", {
 	["ks.detail.creating"] = "Creando sesión de clave...", ["ks.detail.mismatch"] = "Esta clave pertenece a otra cuenta.", ["ks.detail.revoked"] = "La clave fue revocada.", ["ks.detail.sessionrevoked"] = "La sesión guardada fue reemplazada o revocada. Vuelve a introducir tu clave; puede seguir activa.",
 	["ks.detail.ratelimited"] = "Demasiados intentos. Espera un momento.", ["ks.detail.provider"] = "Este proveedor aún no está disponible.", ["ks.detail.nohttp"] = "Tu executor no permite peticiones HTTP. Free funciona igual.",
 	["ks.detail.badresponse"] = "Respuesta no válida del servicio. Free funciona igual.", ["ks.detail.timeout"] = "El servicio tardó demasiado en responder.", ["ks.detail.sessionexpired"] = "La sesión caducó antes de completar las tareas. Pulsa Obtener clave otra vez.",
+	["ks.detail.badresponse"] = "Respuesta no válida del servicio. Free funciona igual.", ["ks.detail.timeout"] = "El servicio tardó demasiado en responder.", ["ks.detail.sessionexpired"] = "La sesión caducó antes de completar las tareas. Pulsa Obtener clave otra vez.", ["ks.detail.suspicious"] = "Posible bypass detectado: no se verificó la IP de LootLabs. Completa las tareas de nuevo e inténtalo otra vez.",
 	["ks.link.copied"] = "Enlace copiado. Pégalo en tu navegador y completa las tareas: Premium se activa solo.", ["ks.link.manual"] = "No se pudo copiar el enlace. Cópialo a mano:", ["ks.session.ended"] = "Tu sesión Premium terminó. Vuelves a Free.",
 	["ks.input.placeholder"] = "Introduce tu clave premium...", ["ks.input.copied"] = "Clave copiada", ["ks.clipboard.none"] = "Tu executor no permite usar el portapapeles",
 	["ks.privacy"] = "La IP de conexión se compara con la que reporta LootLabs para prevenir bypass; solo se conserva una huella HMAC, nunca la IP en claro. No se recopilan HWID ni datos del executor. El token de sesión se guarda en este dispositivo.",
@@ -441,6 +442,7 @@ Loc.add("en", {
 	["ks.detail.creating"] = "Creating key session...", ["ks.detail.mismatch"] = "This key belongs to another account.", ["ks.detail.revoked"] = "The key was revoked.", ["ks.detail.sessionrevoked"] = "The saved session was revoked or replaced. Re-enter your key; it may still be active.",
 	["ks.detail.ratelimited"] = "Too many attempts. Wait a moment.", ["ks.detail.provider"] = "This provider is not available yet.", ["ks.detail.nohttp"] = "Your executor does not allow HTTP requests. Free works as usual.",
 	["ks.detail.badresponse"] = "Invalid response from the service. Free works as usual.", ["ks.detail.timeout"] = "The service took too long to respond.", ["ks.detail.sessionexpired"] = "The session expired before the tasks were completed. Press Get Key again.",
+	["ks.detail.badresponse"] = "Invalid response from the service. Free works as usual.", ["ks.detail.timeout"] = "The service took too long to respond.", ["ks.detail.sessionexpired"] = "The session expired before the tasks were completed. Press Get Key again.", ["ks.detail.suspicious"] = "Possible bypass detected: LootLabs IP verification failed. Complete the tasks again and retry.",
 	["ks.link.copied"] = "Link copied. Paste it in your browser and complete the tasks: Premium activates by itself.", ["ks.link.manual"] = "Could not copy the link. Copy it by hand:", ["ks.session.ended"] = "Your Premium session ended. Back to Free.",
 	["ks.input.placeholder"] = "Enter your premium key...", ["ks.input.copied"] = "Key copied", ["ks.clipboard.none"] = "Your executor does not support the clipboard",
 	["ks.privacy"] = "Your connection IP is compared with the IP reported by LootLabs to prevent bypass; only an HMAC fingerprint is stored, never the raw IP. No HWID or executor data is collected. The session token stays on this device.",
@@ -2275,8 +2277,9 @@ do
 		return d
 	end
 	function net.code(env) -- codigo de fallo de un envoltorio ok=false
+		local c = type(env.error) == "table" and env.error.code
+		if c == "suspicious_bypass" then return "suspicious_bypass" end
 		if env.status == "unavailable" then
-			local c = type(env.error) == "table" and env.error.code
 			return (c == "not_implemented" or c == "not_configured") and "provider" or "unavailable"
 		end
 		return env.status
@@ -2287,6 +2290,7 @@ do
 		timeout = { "ConnectionError", "ks.detail.timeout" }, badresponse = { "ConnectionError", "ks.detail.badresponse" }, badnonce = { "ConnectionError", "ks.detail.badresponse" },
 		rate_limited = { "ConnectionError", "ks.detail.ratelimited" }, provider = { "ConnectionError", "ks.detail.provider" },
 		invalid = { "InvalidKey", "ks.detail.invalid" }, mismatch = { "InvalidKey", "ks.detail.mismatch" }, revoked = { "InvalidKey", "ks.detail.revoked" }, sessionrevoked = { "ConnectionError", "ks.detail.sessionrevoked" },
+		suspicious_bypass = { "InvalidKey", "ks.detail.suspicious" },
 		expired = { "ExpiredKey", "ks.detail.expired" }, sessionexpired = { "ExpiredKey", "ks.detail.sessionexpired" },
 	}
 	function net.fail(code)
