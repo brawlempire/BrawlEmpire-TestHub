@@ -1617,6 +1617,15 @@ local function buildEggs(ctx, page)
             ctx.notify("Egg Automation", "MapController is unavailable.", "Error")
             return
         end
+        -- The active Christmas 2026 event egg has no requiredMap field in
+        -- List.Pets.Eggs. Resolve it to the game's dedicated Christmas Event map.
+        local normalizedEggName = tostring(eggName):lower()
+        local isChristmas2026 = normalizedEggName:find("christmas", 1, true)
+            and normalizedEggName:find("2026", 1, true)
+        if not mapId and isChristmas2026 then
+            local eventMapId = MapNav.findMapId(mapController, "Christmas Event")
+            if eventMapId ~= nil then mapId = eventMapId end
+        end
         if not mapId then
             local resolvedId, reason = MapNav.findMapId(mapController, eggName)
             if resolvedId then
