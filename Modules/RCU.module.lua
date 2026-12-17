@@ -1314,6 +1314,35 @@ function MapNav.info(mapController, mapId)
     return info
 end
 
+function MapNav.findMapId(mapController, mapName)
+    if type(mapController) ~= "table" or type(mapController.getCurrentMap) ~= "function"
+        or type(mapName) ~= "string" then
+        return nil, "Map catalogue unavailable"
+    end
+    local wanted = mapName:lower():gsub("^%s+", ""):gsub("%s+$", "")
+    local foundId = nil
+    for index = 1, 12 do
+        local upName, catalogue = readFunctionUpvalue(mapController.getCurrentMap, index)
+        if upName == nil then break end
+        if type(catalogue) == "table" then
+            for id, entry in pairs(catalogue) do
+                if type(entry) == "table" and type(entry.name) == "string" then
+                    local candidate = entry.name:lower():gsub("^%s+", ""):gsub("%s+$", "")
+                    if candidate == wanted then
+                        local numericId = tonumber(id)
+                        if not numericId then return nil, "Matching map has a non-numeric ID" end
+                        if foundId and foundId ~= numericId then
+                            return nil, "More than one map matches this egg name"
+                        end
+                        foundId = numericId
+                    end
+                end
+            end
+        end
+    end
+    return foundId, foundId and "Exact map-name match" or "No exact map-name match"
+end
+
 function MapNav.clear()
     if MapNav.stroke then MapNav.stroke:Destroy() MapNav.stroke = nil end
 end
@@ -1543,18 +1572,25 @@ local function buildEggs(ctx, page)
         local definition = eggName and eggs and eggs[eggName]
         local rawRequiredMap = type(definition) == "table" and definition.requiredMap or nil
         local mapId = tonumber(rawRequiredMap)
-        if not mapId then
-            local detail = "Selected=" .. tostring(eggName)
-                .. " | definition=" .. type(definition)
-                .. " | requiredMap=" .. tostring(rawRequiredMap)
-            travelStatus.Text = "Invalid egg mapping: " .. detail
-            ctx.notify("Egg Automation", detail, "Warning")
-            return
-        end
         local mapController = controller("MapController")
         if not mapController then
             ctx.notify("Egg Automation", "MapController is unavailable.", "Error")
             return
+        end
+        if not mapId then
+            local resolvedId, reason = MapNav.findMapId(mapController, eggName)
+            if resolvedId then
+                mapId = resolvedId
+                travelStatus.Text = "Resolved by exact map name: " .. tostring(eggName) .. " (" .. tostring(mapId) .. ")"
+            else
+                local detail = "Selected=" .. tostring(eggName)
+                    .. " | definition=" .. type(definition)
+                    .. " | requiredMap=" .. tostring(rawRequiredMap)
+                    .. " | map lookup=" .. tostring(reason)
+                travelStatus.Text = "Invalid egg mapping: " .. detail
+                ctx.notify("Egg Automation", detail, "Warning")
+                return
+            end
         end
         travelRun += 1
         local thisRun = travelRun
