@@ -1347,6 +1347,42 @@ function MapNav.clear()
     if MapNav.stroke then MapNav.stroke:Destroy() MapNav.stroke = nil end
 end
 
+function MapNav.activate(info)
+    -- Use the actual native GuiButton so the game's own Activated callback
+    -- performs the teleport. Never call MapController remotes directly.
+    local ok, holder = pcall(function()
+        return player.PlayerGui.MainUI.Menus.TeleportFrame.Main.List.Holder
+    end)
+    if not ok or not holder then return false, "Native teleport list unavailable" end
+    local wanted = tostring(info.name):lower()
+    local matchedRow
+    for _, row in ipairs(holder:GetChildren()) do
+        if row:IsA("GuiObject") then
+            local match = row.Name:lower() == wanted
+            for _, child in ipairs(row:GetDescendants()) do
+                if (child:IsA("TextLabel") or child:IsA("TextButton")) and child.Text:lower() == wanted then
+                    match = true
+                end
+            end
+            if match then matchedRow = row break end
+        end
+    end
+    if not matchedRow then return false, "Native row not found: " .. tostring(info.name) end
+    local click = matchedRow:FindFirstChild("Click", true)
+    if not click or not click:IsA("GuiButton") then
+        if matchedRow:IsA("GuiButton") then click = matchedRow end
+    end
+    if not click or not click:IsA("GuiButton") then
+        return false, "Native row has no GuiButton named Click"
+    end
+    if not click.Visible or not click.Active then
+        return false, "Native teleport button is hidden or inactive; open Teletransportarse"
+    end
+    local activated, activateError = pcall(function() click:Activate() end)
+    if not activated then return false, "Native button activation failed: " .. short(activateError) end
+    return true, "Activated native teleport row"
+end
+
 function MapNav.highlight(info)
     MapNav.clear()
     local ok, holder = pcall(function()
@@ -1567,9 +1603,13 @@ local function buildEggs(ctx, page)
         return nil, "The egg model has no usable world position."
     end
 
-    ui.action(left, "Go to egg's map", "Show", function()
+    ui.action(left, "Go to egg's map", "Go", function()
         local eggName = selectedEgg
-        local definition = eggName and eggs and eggs[eggName]
+        if not eggName then
+            ctx.notify("Egg Automation", "Select an egg first.", "Warning")
+            return
+        end
+        local definition = eggs and eggs[eggName]
         local rawRequiredMap = type(definition) == "table" and definition.requiredMap or nil
         local mapId = tonumber(rawRequiredMap)
         local mapController = controller("MapController")
@@ -1581,13 +1621,11 @@ local function buildEggs(ctx, page)
             local resolvedId, reason = MapNav.findMapId(mapController, eggName)
             if resolvedId then
                 mapId = resolvedId
-                travelStatus.Text = "Resolved by exact map name: " .. tostring(eggName) .. " (" .. tostring(mapId) .. ")"
             else
                 local detail = "Selected=" .. tostring(eggName)
-                    .. " | definition=" .. type(definition)
                     .. " | requiredMap=" .. tostring(rawRequiredMap)
                     .. " | map lookup=" .. tostring(reason)
-                travelStatus.Text = "Invalid egg mapping: " .. detail
+                travelStatus.Text = "Invalid egg mapping"
                 ctx.notify("Egg Automation", detail, "Warning")
                 return
             end
@@ -1601,38 +1639,33 @@ local function buildEggs(ctx, page)
             if not info.current then
                 if info.available == false then
                     travelStatus.Text = "Map locked"
-                    ctx.notify("Egg Automation", info.name .. " is not available on your account yet.", "Warning")
+                    ctx.notify("Egg Automation", info.name .. " is not unlocked on your account.", "Warning")
                     return
                 end
-                ctx.notify("Egg Automation", "Open Teleport (Teletransportarse) and choose " .. info.name .. ".", "Info")
-                local deadline = os.clock() + 60
+                travelStatus.Text = "Activating native teleport: " .. info.name
+                local activated, activationMessage = MapNav.activate(info)
+                if not activated then
+                    travelStatus.Text = "Native teleport unavailable"
+                    ctx.notify("Egg Automation", activationMessage, "Warning")
+                    return
+                end
+                ctx.notify("Egg Automation", "Native teleport requested: " .. info.name, "Info")
+                local deadline = os.clock() + 25
                 repeat
-                    if not (MapNav.stroke and MapNav.stroke.Parent) then MapNav.highlight(info) end
-                    travelStatus.Text = MapNav.stroke and ("Tap the highlighted row: " .. info.name)
-                        or ("Choose in Teleport menu: " .. info.name)
-                    task.wait(0.5)
+                    task.wait(0.25)
                     if thisRun ~= travelRun then return end
                     info = MapNav.info(mapController, mapId)
                 until info.current or os.clock() > deadline
-                MapNav.clear()
                 if not info.current then
-                    travelStatus.Text = "Map change not detected"
-                    ctx.notify("Egg Automation", "Still not detected on " .. info.name .. ". Try again.", "Warning")
+                    travelStatus.Text = "Teleport not confirmed"
+                    ctx.notify("Egg Automation", "The game's native button was activated, but the map did not change. Check whether " .. info.name .. " is unlocked and try again.", "Warning")
                     return
                 end
             end
-            local model
-            for _ = 1, 20 do
-                model = findSelectedEggModel(eggName)
-                if model then break end
-                task.wait(0.5)
-                if thisRun ~= travelRun then return end
-            end
-            travelStatus.Text = model and ("On map; found " .. eggName) or "On map; egg not loaded"
-            ctx.notify("Egg Automation", model and ("Press Travel to walk to " .. eggName .. ", then use Auto Hatch.")
-                or (eggName .. " was not found on this map yet."), model and "Success" or "Warning")
+            travelStatus.Text = "On map: " .. info.name
+            ctx.notify("Egg Automation", "You are on " .. info.name .. ". Now press Travel to selected egg.", "Success")
         end)
-    end, { icon = "map", desc = "Highlights the selected egg's map in the native Teleport menu and waits for you to choose it.", width = 76 })
+    end, { icon = "map", desc = "Activates the selected map's real native Teletransportarse button, then verifies the map change.", width = 76 })
 
     ui.action(left, "Travel to selected egg", "Travel", function()
         local eggName = selectedEgg
