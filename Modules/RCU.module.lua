@@ -1281,6 +1281,79 @@ local function nativeTeleportMenuSummary()
     add("CONTROLLER_MODULES=" .. table.concat(modules, ","))
     return table.concat(rows, " || ")
 end
+-- Map navigation helper: reads map state and highlights the native menu row.
+-- It never teleports or presses buttons; the player confirms in the native menu.
+local MapNav = {}
+
+function MapNav.info(mapController, mapId)
+    local info = { id = mapId, name = "Map " .. tostring(mapId), current = false, available = nil }
+    if type(mapController) ~= "table" then return info end
+    for index = 1, 12 do
+        local ok, upName, value = pcall(readFunctionUpvalue, mapController.getCurrentMap, index)
+        if not ok or upName == nil then break end
+        local entry = type(value) == "table" and (value[mapId] or value[tostring(mapId)])
+        if type(entry) == "table" and type(entry.name) == "string" then
+            info.name = entry.name
+            if entry.alwaysUnlocked then info.available = true end
+            break
+        end
+    end
+    local ok, current = pcall(function() return mapController:getCurrentMap() end)
+    if ok then
+        if type(current) == "table" then current = current.id or current.mapId or current.name end
+        info.current = current ~= nil and (tonumber(current) == mapId or current == info.name)
+    end
+    local data = readData()
+    if data and type(data.maps) == "table" and (data.maps[mapId] or data.maps[tostring(mapId)]) then
+        info.available = true
+    end
+    if not info.available then
+        local okVisit, visited = pcall(function() return mapController:hasVisitedMap(mapId) end)
+        if okVisit and type(visited) == "boolean" then info.available = visited end
+    end
+    return info
+end
+
+function MapNav.clear()
+    if MapNav.stroke then MapNav.stroke:Destroy() MapNav.stroke = nil end
+end
+
+function MapNav.highlight(info)
+    MapNav.clear()
+    local ok, holder = pcall(function()
+        return player.PlayerGui.MainUI.Menus.TeleportFrame.Main.List.Holder
+    end)
+    if not ok then return false end
+    local wanted = info.name:lower()
+    for _, row in ipairs(holder:GetChildren()) do
+        if row:IsA("GuiObject") then
+            local match = row.Name:lower() == wanted
+            for _, child in ipairs(row:GetDescendants()) do
+                if (child:IsA("TextLabel") or child:IsA("TextButton")) and child.Text:lower() == wanted then
+                    match = true
+                end
+            end
+            if match then
+                local stroke = Instance.new("UIStroke")
+                stroke.Name = "BEMapHighlight"
+                stroke.Color = Color3.fromRGB(255, 200, 40)
+                stroke.Thickness = 4
+                stroke.Parent = row
+                MapNav.stroke = stroke
+                pcall(function()
+                    local list = holder.Parent
+                    if list:IsA("ScrollingFrame") then
+                        local y = row.AbsolutePosition.Y - list.AbsolutePosition.Y + list.CanvasPosition.Y
+                        list.CanvasPosition = Vector2.new(list.CanvasPosition.X, math.max(0, y))
+                    end
+                end)
+                return true
+            end
+        end
+    end
+    return false
+end
+
 local scanEggNetworkObjects
 
 local function buildEggs(ctx, page)
@@ -1465,6 +1538,61 @@ local function buildEggs(ctx, page)
         return nil, "The egg model has no usable world position."
     end
 
+    ui.action(left, "Go to egg's map", "Show", function()
+        local eggName = selectedEgg
+        local definition = eggName and eggs and eggs[eggName]
+        local mapId = type(definition) == "table" and tonumber(definition.requiredMap)
+        if not mapId then
+            ctx.notify("Egg Automation", "Select an egg that has a known map.", "Warning")
+            return
+        end
+        local mapController = controller("MapController")
+        if not mapController then
+            ctx.notify("Egg Automation", "MapController is unavailable.", "Error")
+            return
+        end
+        travelRun += 1
+        local thisRun = travelRun
+        MapNav.clear()
+        task.spawn(function()
+            local info = MapNav.info(mapController, mapId)
+            selectedMap.Text = tostring(mapId) .. " · " .. info.name
+            if not info.current then
+                if info.available == false then
+                    travelStatus.Text = "Map locked"
+                    ctx.notify("Egg Automation", info.name .. " is not available on your account yet.", "Warning")
+                    return
+                end
+                ctx.notify("Egg Automation", "Open Teleport (Teletransportarse) and choose " .. info.name .. ".", "Info")
+                local deadline = os.clock() + 60
+                repeat
+                    if not (MapNav.stroke and MapNav.stroke.Parent) then MapNav.highlight(info) end
+                    travelStatus.Text = MapNav.stroke and ("Tap the highlighted row: " .. info.name)
+                        or ("Choose in Teleport menu: " .. info.name)
+                    task.wait(0.5)
+                    if thisRun ~= travelRun then return end
+                    info = MapNav.info(mapController, mapId)
+                until info.current or os.clock() > deadline
+                MapNav.clear()
+                if not info.current then
+                    travelStatus.Text = "Map change not detected"
+                    ctx.notify("Egg Automation", "Still not detected on " .. info.name .. ". Try again.", "Warning")
+                    return
+                end
+            end
+            local model
+            for _ = 1, 20 do
+                model = findSelectedEggModel(eggName)
+                if model then break end
+                task.wait(0.5)
+                if thisRun ~= travelRun then return end
+            end
+            travelStatus.Text = model and ("On map; found " .. eggName) or "On map; egg not loaded"
+            ctx.notify("Egg Automation", model and ("Press Travel to walk to " .. eggName .. ", then use Auto Hatch.")
+                or (eggName .. " was not found on this map yet."), model and "Success" or "Warning")
+        end)
+    end, { icon = "map", desc = "Highlights the selected egg's map in the native Teleport menu and waits for you to choose it.", width = 76 })
+
     ui.action(left, "Travel to selected egg", "Travel", function()
         local eggName = selectedEgg
         if not eggName then
@@ -1550,6 +1678,7 @@ local function buildEggs(ctx, page)
     end, { icon = "navigation", desc = "Finds the selected egg in the loaded world and walks to it using Roblox pathfinding. It does not teleport across maps.", width = 76 })
 
     ui.action(left, "Stop egg travel", "Stop", function()
+        MapNav.clear()
         travelRun += 1
         local character = player.Character
         local humanoid = character and character:FindFirstChildOfClass("Humanoid")
@@ -2880,7 +3009,7 @@ local RCUIconData = {
 local definition = {
     Id = "rebirth-champions-ultimate",
     Name = "Rebirth Champions: Ultimate",
-    Version = "0.2.23-test",
+    Version = "0.2.24-test",
     Api = 1,
     Tier = "premium",
     PlaceIds = { PLACE_ID },
