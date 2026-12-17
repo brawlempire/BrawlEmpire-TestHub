@@ -1378,9 +1378,25 @@ function MapNav.activate(info)
     if not click.Visible or not click.Active then
         return false, "Native teleport button is hidden or inactive; open Teletransportarse"
     end
+    -- Delta may block GuiButton:Activate() with Roblox capability checks.
+    -- Fall back to firing the native button signals through the executor.
     local activated, activateError = pcall(function() click:Activate() end)
-    if not activated then return false, "Native button activation failed: " .. short(activateError) end
-    return true, "Activated native teleport row"
+    if activated then return true, "Activated native teleport row" end
+    local fireSignal = firesignal
+    if type(fireSignal) == "function" then
+        local signalAttempts = { "MouseButton1Click", "Activated" }
+        for _, signalName in ipairs(signalAttempts) do
+            local signalOk, signal = pcall(function() return click[signalName] end)
+            if signalOk and signal then
+                local fired, fireError = pcall(fireSignal, signal)
+                if fired then
+                    return true, "Fired native " .. signalName .. " signal (Activate blocked)"
+                end
+                activateError = fireError or activateError
+            end
+        end
+    end
+    return false, "Native Activate blocked and firesignal unavailable/failed: " .. short(activateError)
 end
 
 function MapNav.highlight(info)
