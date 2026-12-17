@@ -2303,26 +2303,39 @@ do
 	-- UNICO punto de control de Premium: solo estas dos funciones cambian Core.Auth.tier. activate solo se llama tras una respuesta
 	-- ok del backend (Auth.validate o Providers.checkStatus); deactivate al recibir una negativa definitiva o al caducar.
 	local activate, deactivate
-	function net.recheck(act) -- revalida el token EN MEMORIA cada RecheckSeconds; si no se confirma, Free (sin periodo de gracia)
+	function net.recheck(act) -- los fallos transitorios nunca revocan Premium; solo negativas definitivas o expiracion confirmada lo hacen
 		task.spawn(function()
-			local every = tonumber(cfg.RecheckSeconds) or 300
+			local every = math.max(30, tonumber(cfg.RecheckSeconds) or 300)
+			local nextDelay, retryDelay = every, 5
 			while act == net.act do
-				local waited = 0
-				while act == net.act and waited < every do task.wait(1) waited = waited + 1 end
+				task.wait(nextDelay)
 				if act ~= net.act then return end
 				local env, code = net.call("POST", "/v1/token/check", { token = net.token, userId = player.UserId })
-				if act ~= net.act then return end -- respuesta de una activacion anterior: no afecta a la actual
-				-- SOLO una respuesta valida mantiene Premium: ok, status ok, tier premium y expiresAt numerico y vigente.
-				-- Cualquier otra cosa (red, timeout, JSON invalido, nonce, estado desconocido, sin expiresAt, vencido) = Free.
+				if act ~= net.act then return end -- una respuesta de una activacion anterior nunca afecta a la actual
 				local d = env and env.ok and env.status == "ok" and type(env.data) == "table" and env.data or nil
-				if d and d.tier == "premium" and type(d.expiresAt) == "number" and (not env.serverNow or d.expiresAt > env.serverNow) then
-					net.sync(d.expiresAt, env.serverNow)
+				local failure
+				if d and d.tier == "premium" and type(d.expiresAt) == "number" and type(env.serverNow) == "number" then
+					if d.expiresAt <= env.serverNow then
+						deactivate("expired")
+						return
+					end
+					net.sync(d.expiresAt, env.serverNow) -- incorpora extensiones hechas desde el panel admin
+					nextDelay, retryDelay = every, 5
 				else
-					local ended = d and env.serverNow and type(d.expiresAt) == "number" and d.expiresAt <= env.serverNow
-					local failure = ended and "expired" or env and (env.ok and "badresponse" or net.code(env)) or code or "default"
+					if d and d.tier == "free" then
+						deactivate("invalid") -- respuesta autenticada y explicita: el servidor ya no reconoce Premium
+						return
+					end
+					failure = env and (env.ok and "badresponse" or net.code(env)) or code or "default"
 					if failure == "revoked" then failure = "sessionrevoked" end
-					deactivate(failure)
-					return
+					if net.FINAL[failure] then
+						deactivate(failure)
+						return
+					end
+					-- timeout, red, 429, 5xx, nonce/JSON invalido, respuesta vacia o desconocida:
+					-- conservar el ultimo vencimiento confirmado y reintentar con backoff.
+					nextDelay = retryDelay
+					retryDelay = math.min(retryDelay * 2, 300)
 				end
 			end
 		end)
@@ -2562,28 +2575,43 @@ do
 		if ui then ui.input.Text = "" end
 		if KS.gating then KS.finish() end
 	end
-	function KS.restore() -- al reejecutar o cambiar de servidor: el backend decide si el token guardado sigue vivo
+	function KS.restore() -- restaura solo tras confirmacion del backend; los errores transitorios se reintentan sin borrar el token
 		local token = net.load()
 		if not token or net.busy or Auth.tier == "premium" then return false end
-		local my = net.begin()
-		net.busy = my
-		setState("Authenticating")
-		local env, code = net.call("POST", "/v1/token/check", { token = token, userId = player.UserId })
-		if net.busy == my then net.busy = nil end
-		if my ~= net.seq then return false end
-		local d = env and env.ok and env.status == "ok" and env.data
-		local why = env and (env.ok and "badresponse" or net.code(env)) or code
-		if why == "revoked" then why = "sessionrevoked" end -- token revocado no significa que la key esté revocada
-		if type(d) == "table" and d.tier == "premium" and type(d.expiresAt) == "number" then
-			if not env.serverNow or d.expiresAt > env.serverNow then
-				activate(token, d.expiresAt, env.serverNow)
-				net.done()
-				return true
+		local my, retryDelay, notified = net.begin(), 5, false
+		while my == net.seq do
+			net.busy = my
+			setState("Authenticating")
+			local env, code = net.call("POST", "/v1/token/check", { token = token, userId = player.UserId })
+			if net.busy == my then net.busy = nil end
+			if my ~= net.seq then return false end
+			local d = env and env.ok and env.status == "ok" and type(env.data) == "table" and env.data or nil
+			local why
+			if d and d.tier == "premium" and type(d.expiresAt) == "number" and type(env.serverNow) == "number" then
+				if d.expiresAt > env.serverNow then
+					activate(token, d.expiresAt, env.serverNow)
+					net.done()
+					return true
+				end
+				why = "expired"
+			elseif d and d.tier == "free" then
+				why = "invalid"
+			else
+				why = env and (env.ok and "badresponse" or net.code(env)) or code or "default"
 			end
-			why = "expired"
+			if why == "revoked" then why = "sessionrevoked" end -- la revocacion explicita sigue siendo definitiva
+			if net.FINAL[why] then
+				net.store(nil)
+				net.fail(why)
+				return false
+			end
+			local view = net.view[why] or net.view.default
+			if not notified then net.fail(why or "default") notified = true else setState(view[1], view[2]) end
+			-- Liberar el bloqueo mientras espera: el usuario puede introducir otra key o elegir Free.
+			task.wait(retryDelay)
+			retryDelay = math.min(retryDelay * 2, 300)
 		end
-		if net.FINAL[why] then net.store(nil) end
-		net.fail(why or "default")
+		if net.busy == my then net.busy = nil end
 		return false
 	end
 	function KS.getKey(id)
@@ -2983,7 +3011,11 @@ connect(RunService.RenderStepped, function()
 	end
 	ping.value.Text = pingText
 	local t = math.floor(now - start)
-	playtime.Text = string.format("%02d:%02d", t // 60, t % 60)
+	if t >= 3600 then
+		playtime.Text = string.format("%dh %02dm %02ds", t // 3600, (t // 60) % 60, t % 60)
+	else
+		playtime.Text = string.format("%02d:%02d", t // 60, t % 60)
+	end
 	players.Text = Loc.T("home.players", #Players:GetPlayers(), Players.MaxPlayers)
 	status.Text = Core.Auth.timeText and Core.Auth.timeText() or (f .. " FPS | " .. pingText)
 	refreshBrand() -- sigue a Core.Auth.tier sin necesitar un evento
