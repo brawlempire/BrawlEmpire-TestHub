@@ -485,6 +485,26 @@ local function teleportFunctionDeepSummary(object, name)
                     local aOk, count, variadic = pcall(debug.info, proto, "a")
                     if aOk then argInfo = "args=" .. tostring(count) .. (variadic and ",vararg" or "") end
                 end
+                local protoUps = {}
+                if debug and type(debug.getupvalue) == "function" then
+                    for u = 1, 12 do
+                        local upName, upValue = readFunctionUpvalue(proto, u)
+                        if upName == nil then break end
+                        local upText = tostring(upName) .. "=" .. valueSummary(upValue)
+                        if type(upValue) == "function" and debug.getconstants then
+                            local uOk, uConstants = pcall(debug.getconstants, upValue)
+                            if uOk and type(uConstants) == "table" then
+                                local uNames = {}
+                                for _, uc in ipairs(uConstants) do
+                                    if type(uc) == "string" or type(uc) == "number" then uNames[#uNames+1] = tostring(uc) end
+                                    if #uNames >= 12 then break end
+                                end
+                                if #uNames > 0 then upText = upText .. "[const:" .. table.concat(uNames, ",") .. "]" end
+                            end
+                        end
+                        protoUps[#protoUps+1] = upText
+                    end
+                end
                 local protoSource = ""
                 if type(decompile) == "function" then
                     local dOk, source = pcall(decompile, proto)
@@ -494,7 +514,9 @@ local function teleportFunctionDeepSummary(object, name)
                         protoSource = " source=" .. source
                     end
                 end
-                protoDetails[#protoDetails+1] = "#" .. tostring(i) .. "[" .. argInfo .. "]{" .. table.concat(values, ",") .. "}" .. protoSource
+                protoDetails[#protoDetails+1] = "#" .. tostring(i) .. "[" .. argInfo .. "]{" .. table.concat(values, ",") .. "}"
+                    .. ( #protoUps > 0 and " upvalues=" .. table.concat(protoUps, ";") or "")
+                    .. protoSource
                 if #protoDetails >= 12 then break end
             end
         end
@@ -1513,6 +1535,7 @@ local function nativeTeleportCallbackSummary()
                     rows[#rows+1] = functionUpvalueSummary(object, name)
                     rows[#rows+1] = functionUpvalueTableDetails(object, name, 12)
                     rows[#rows+1] = functionSourceSummary(object, name)
+                    rows[#rows+1] = teleportFunctionDeepSummary(object, name)
                 end
             end
         else
