@@ -1347,9 +1347,10 @@ function MapNav.clear()
     if MapNav.stroke then MapNav.stroke:Destroy() MapNav.stroke = nil end
 end
 
-function MapNav.activate(info)
-    -- Use the actual native GuiButton so the game's own Activated callback
-    -- performs the teleport. Never call MapController remotes directly.
+function MapNav.activate(info, mapController, mapId)
+    -- Resolve the exact native row and prefer the same signals used by its GUI button.
+    -- If Delta reports a successful signal fire but the map does not change, invoke
+    -- the row's zero-argument native callback as a final fallback.
     local ok, holder = pcall(function()
         return player.PlayerGui.MainUI.Menus.TeleportFrame.Main.List.Holder
     end)
@@ -1378,25 +1379,67 @@ function MapNav.activate(info)
     if not click.Visible or not click.Active then
         return false, "Native teleport button is hidden or inactive; open Teletransportarse"
     end
-    -- Delta may block GuiButton:Activate() with Roblox capability checks.
-    -- Fall back to firing the native button signals through the executor.
+    local function confirmed()
+        if not mapController or mapId == nil then return false end
+        local state = MapNav.info(mapController, mapId)
+        return state.current == true
+    end
+    local failures = {}
     local activated, activateError = pcall(function() click:Activate() end)
-    if activated then return true, "Activated native teleport row" end
+    if activated then
+        task.wait(0.35)
+        if confirmed() then return true, "Native button activated and map change confirmed" end
+    else
+        failures[#failures + 1] = "Activate: " .. short(activateError)
+    end
+    local signalAttempts = { "MouseButton1Click", "Activated", "MouseButton1Down", "MouseButton1Up" }
     local fireSignal = firesignal
     if type(fireSignal) == "function" then
-        local signalAttempts = { "MouseButton1Click", "Activated" }
         for _, signalName in ipairs(signalAttempts) do
             local signalOk, signal = pcall(function() return click[signalName] end)
             if signalOk and signal then
                 local fired, fireError = pcall(fireSignal, signal)
                 if fired then
-                    return true, "Fired native " .. signalName .. " signal (Activate blocked)"
+                    task.wait(0.35)
+                    if confirmed() then
+                        return true, "Native " .. signalName .. " fired; map change confirmed"
+                    end
+                else
+                    failures[#failures + 1] = signalName .. ": " .. short(fireError)
                 end
-                activateError = fireError or activateError
+            end
+        end
+    else
+        failures[#failures + 1] = "firesignal unavailable"
+    end
+    if type(getconnections) == "function" then
+        for _, signalName in ipairs({"MouseButton1Click", "Activated"}) do
+            local signalOk, signal = pcall(function() return click[signalName] end)
+            if signalOk and signal then
+                local got, connections = pcall(getconnections, signal)
+                if got and type(connections) == "table" then
+                    for _, connection in ipairs(connections) do
+                        local callback = connection.Function or connection.Callback
+                        if type(callback) == "function" then
+                            local argOk, argCount = pcall(debug.info, callback, "a")
+                            if argOk and argCount == 0 then
+                                local called, callError = pcall(callback)
+                                if called then
+                                    task.wait(0.35)
+                                    if confirmed() then
+                                        return true, "Native button callback invoked; map change confirmed"
+                                    end
+                                else
+                                    failures[#failures + 1] = "callback: " .. short(callError)
+                                end
+                            end
+                        end
+                    end
+                end
             end
         end
     end
-    return false, "Native Activate blocked and firesignal unavailable/failed: " .. short(activateError)
+    return false, "Native button was found, but no activation changed the map. " .. table.concat(failures, " | ")
 end
 
 function MapNav.highlight(info)
@@ -1668,7 +1711,7 @@ local function buildEggs(ctx, page)
                     return
                 end
                 travelStatus.Text = "Activating native teleport: " .. info.name
-                local activated, activationMessage = MapNav.activate(info)
+                local activated, activationMessage = MapNav.activate(info, mapController, mapId)
                 if not activated then
                     travelStatus.Text = "Native teleport unavailable"
                     ctx.notify("Egg Automation", activationMessage, "Warning")
