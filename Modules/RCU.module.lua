@@ -1599,6 +1599,11 @@ local function nativeTeleportCallbackSummary()
                 if type(protoApi) == "function" then
                     for protoIndex = 1, 3 do
                         local protoOk, callback = pcall(protoApi, setup, protoIndex)
+                        local cloneOk, clonedCallback = pcall(protoApi, setup, protoIndex, true)
+                        if type(clonedCallback) == "function" then
+                            callback = clonedCallback
+                            protoOk = cloneOk
+                        end
                         if not protoOk then
                             rows[#rows+1] = "setupFrames proto #" .. protoIndex .. " getproto error: " .. short(callback)
                         elseif type(callback) == "function" then
