@@ -480,7 +480,21 @@ local function teleportFunctionDeepSummary(object, name)
                         if type(c) == "string" or type(c) == "number" or type(c) == "boolean" then values[#values+1] = tostring(c) end
                     end
                 end
-                protoDetails[#protoDetails+1] = "#" .. tostring(i) .. "{" .. table.concat(values, ",") .. "}"
+                local argInfo = "args=?"
+                if debug and type(debug.info) == "function" then
+                    local aOk, count, variadic = pcall(debug.info, proto, "a")
+                    if aOk then argInfo = "args=" .. tostring(count) .. (variadic and ",vararg" or "") end
+                end
+                local protoSource = ""
+                if type(decompile) == "function" then
+                    local dOk, source = pcall(decompile, proto)
+                    if dOk and type(source) == "string" and source ~= "" then
+                        source = source:gsub("%s+", " ")
+                        if #source > 700 then source = source:sub(1,697) .. "..." end
+                        protoSource = " source=" .. source
+                    end
+                end
+                protoDetails[#protoDetails+1] = "#" .. tostring(i) .. "[" .. argInfo .. "]{" .. table.concat(values, ",") .. "}" .. protoSource
                 if #protoDetails >= 12 then break end
             end
         end
