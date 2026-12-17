@@ -1492,6 +1492,98 @@ function MapNav.highlight(info)
     return false
 end
 
+
+local function nativeTeleportCallbackSummary()
+    local rows = {}
+    local ok, holder = pcall(function()
+        return player.PlayerGui.MainUI.Menus.TeleportFrame.Main.List.Holder
+    end)
+    if not ok or not holder then return "Holder unavailable" end
+    local node = player:FindFirstChild("PlayerScripts")
+    node = node and node:FindFirstChild("Client")
+    for _, part in ipairs({"Components", "UI", "Frames", "TeleportFrame"}) do
+        node = node and node:FindFirstChild(part)
+    end
+    if node and node:IsA("ModuleScript") then
+        local required, object = pcall(require, node)
+        if required and type(object) == "table" then
+            for _, name in ipairs({"setupFrames", "teleportToPosition"}) do
+                if type(object[name]) == "function" then
+                    rows[#rows+1] = functionConstantSummary(object, name)
+                    rows[#rows+1] = functionUpvalueSummary(object, name)
+                    rows[#rows+1] = functionUpvalueTableDetails(object, name, 12)
+                    rows[#rows+1] = functionSourceSummary(object, name)
+                end
+            end
+        else
+            rows[#rows+1] = "TeleportFrame require failed: " .. short(object)
+        end
+    else
+        rows[#rows+1] = "TeleportFrame module unavailable"
+    end
+    local count = 0
+    for _, row in ipairs(holder:GetChildren()) do
+        if row:IsA("GuiObject") then
+            count += 1
+            local details = {row.Name .. "<" .. row.ClassName .. ">"}
+            for _, item in ipairs(row:GetDescendants()) do
+                if #details >= 24 then break end
+                local desc = item.Name .. "<" .. item.ClassName .. ">"
+                if item:IsA("TextLabel") or item:IsA("TextButton") then
+                    desc = desc .. "=" .. tostring(item.Text):sub(1, 48)
+                end
+                details[#details+1] = desc
+                if item:IsA("GuiButton") and type(getconnections) == "function" then
+                    for _, signalName in ipairs({"Activated", "MouseButton1Click", "MouseButton1Down", "MouseButton1Up"}) do
+                        local signalOk, signal = pcall(function() return item[signalName] end)
+                        if signalOk and signal then
+                            local connOk, connections = pcall(getconnections, signal)
+                            if connOk and type(connections) == "table" then
+                                details[#details+1] = signalName .. " connections=" .. tostring(#connections)
+                                for j = 1, math.min(#connections, 2) do
+                                    local connection = connections[j]
+                                    local callback = connection and (connection.Function or connection.Callback)
+                                    if type(callback) == "function" then
+                                        local args = "?"
+                                        if debug and type(debug.info) == "function" then
+                                            local sigOk, n, variadic = pcall(debug.info, callback, "a")
+                                            if sigOk then args = tostring(n) .. (variadic and "+vararg" or "") end
+                                        end
+                                        details[#details+1] = "callback args=" .. args
+                                        if debug and type(debug.getconstants) == "function" then
+                                            local constOk, constants = pcall(debug.getconstants, callback)
+                                            if constOk and type(constants) == "table" then
+                                                local values = {}
+                                                for _, value in ipairs(constants) do
+                                                    if type(value) == "string" and #values < 10 then values[#values+1] = value:sub(1, 40) end
+                                                end
+                                                details[#details+1] = "callback constants={" .. table.concat(values, "|") .. "}"
+                                            end
+                                        end
+                                        if debug and type(debug.getupvalue) == "function" then
+                                            local ups = {}
+                                            for n = 1, 6 do
+                                                local upName, value = readFunctionUpvalue(callback, n)
+                                                if upName == nil then break end
+                                                ups[#ups+1] = tostring(upName) .. "=" .. valueSummary(value)
+                                            end
+                                            if #ups > 0 then details[#details+1] = "callback upvalues={" .. table.concat(ups, "|") .. "}" end
+                                        end
+                                    end
+                                end
+                            end
+                        end
+                    end
+                end
+            end
+            rows[#rows+1] = "ROW " .. tostring(count) .. ": " .. table.concat(details, " ; ")
+            if count >= 12 then break end
+        end
+    end
+    rows[#rows+1] = "Rows inspected=" .. tostring(count) .. "; callbacks inspected only, never invoked"
+    return table.concat(rows, "\n")
+end
+
 local scanEggNetworkObjects
 
 local function buildEggs(ctx, page)
@@ -1602,7 +1694,10 @@ local function buildEggs(ctx, page)
         task.spawn(function()
             local menuOk, menuResult = pcall(nativeTeleportMenuSummary)
             local apiOk, apiResult = pcall(travelApiDiscoverySummary)
+            local callbackOk, callbackResult = pcall(nativeTeleportCallbackSummary)
             local report = (menuOk and tostring(menuResult) or ("Menu inspection failed: " .. short(menuResult)))
+                .. "\\n--- NATIVE ROW CALLBACKS + TELEPORTFRAME INTERNALS (READ ONLY) ---\\n"
+                .. (callbackOk and tostring(callbackResult) or ("Callback inspection failed: " .. short(callbackResult)))
                 .. "\\n--- WORLD / MAP TRAVEL APIs ---\\n"
                 .. (apiOk and tostring(apiResult) or ("Travel API discovery failed: " .. short(apiResult)))
             teleportMenuStatus.Text = short(report, 1800)
