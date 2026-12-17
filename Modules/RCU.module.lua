@@ -1541,9 +1541,14 @@ local function buildEggs(ctx, page)
     ui.action(left, "Go to egg's map", "Show", function()
         local eggName = selectedEgg
         local definition = eggName and eggs and eggs[eggName]
-        local mapId = type(definition) == "table" and tonumber(definition.requiredMap)
+        local rawRequiredMap = type(definition) == "table" and definition.requiredMap or nil
+        local mapId = tonumber(rawRequiredMap)
         if not mapId then
-            ctx.notify("Egg Automation", "Select an egg that has a known map.", "Warning")
+            local detail = "Selected=" .. tostring(eggName)
+                .. " | definition=" .. type(definition)
+                .. " | requiredMap=" .. tostring(rawRequiredMap)
+            travelStatus.Text = "Invalid egg mapping: " .. detail
+            ctx.notify("Egg Automation", detail, "Warning")
             return
         end
         local mapController = controller("MapController")
