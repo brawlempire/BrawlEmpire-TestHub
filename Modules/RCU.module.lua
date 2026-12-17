@@ -1591,6 +1591,63 @@ local function nativeTeleportCallbackSummary()
                     rows[#rows+1] = teleportFunctionDeepSummary(object, name)
                 end
             end
+            -- Inspect (never invoke) the actual nested callback that builds each
+            -- map row. Its constants previously identified teleportToPosition.
+            local setup = object.setupFrames
+            if type(setup) == "function" then
+                local protoApi = debug and debug.getproto
+                if type(protoApi) == "function" then
+                    for protoIndex = 1, 3 do
+                        local protoOk, callback = pcall(protoApi, setup, protoIndex)
+                        if not protoOk then
+                            rows[#rows+1] = "setupFrames proto #" .. protoIndex .. " getproto error: " .. short(callback)
+                        elseif type(callback) == "function" then
+                            local parts = {"setupFrames nested callback #" .. protoIndex}
+                            if debug and type(debug.info) == "function" then
+                                local infoOk, argc, variadic = pcall(debug.info, callback, "a")
+                                if infoOk then parts[#parts+1] = "args=" .. tostring(argc) .. (variadic and "+vararg" or "") end
+                            end
+                            if debug and type(debug.getconstants) == "function" then
+                                local constOk, constants = pcall(debug.getconstants, callback)
+                                if constOk and type(constants) == "table" then
+                                    local values = {}
+                                    for _, value in ipairs(constants) do
+                                        if type(value) == "string" or type(value) == "number" or type(value) == "boolean" then
+                                            values[#values+1] = tostring(value)
+                                        end
+                                        if #values >= 64 then break end
+                                    end
+                                    parts[#parts+1] = "constants={" .. table.concat(values, "|") .. "}"
+                                end
+                            end
+                            if debug and type(debug.getupvalue) == "function" then
+                                local ups = {}
+                                for upIndex = 1, 16 do
+                                    local upName, value = readFunctionUpvalue(callback, upIndex)
+                                    if upName == nil then break end
+                                    ups[#ups+1] = tostring(upName) .. "=" .. valueSummary(value)
+                                end
+                                if #ups > 0 then parts[#parts+1] = "upvalues={" .. table.concat(ups, ";") .. "}" end
+                            end
+                            if type(decompile) == "function" then
+                                local sourceOk, source = pcall(decompile, callback)
+                                if sourceOk and type(source) == "string" and source ~= "" then
+                                    source = source:gsub("%s+", " ")
+                                    if #source > 2600 then source = source:sub(1, 2597) .. "..." end
+                                    parts[#parts+1] = "source=" .. source
+                                else
+                                    parts[#parts+1] = "source unavailable: " .. short(source)
+                                end
+                            end
+                            rows[#rows+1] = table.concat(parts, " || ")
+                        elseif callback ~= nil then
+                            rows[#rows+1] = "setupFrames proto #" .. protoIndex .. " type=" .. typeof(callback)
+                        end
+                    end
+                else
+                    rows[#rows+1] = "setupFrames nested callback inspection unsupported (debug.getproto unavailable)"
+                end
+            end
         else
             rows[#rows+1] = "TeleportFrame require failed: " .. short(object)
         end
