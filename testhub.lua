@@ -3030,29 +3030,30 @@ relayout()
 applyTheme(Settings.Theme)
 refreshBrand()
 
--- RCU MODULE (TEST): wait for registration before booting modules; otherwise a fast key restore can race the HTTP download.
-local rcuModuleReady = game.PlaceId ~= 74260430392611
+-- UNIVERSAL MODULE LOADER (TEST): register compatible modules before Core.Modules.boot().
+local modulesReady = false
 local function bootModulesWhenReady()
-	while not rcuModuleReady and not Core.closed do task.wait() end
+	while not modulesReady and not Core.closed do task.wait() end
 	if not Core.closed then Core.Modules.boot() end
 end
-if game.PlaceId == 74260430392611 then
-	task.spawn(function()
-		local url = "https://raw.githubusercontent.com/brawlempire/BrawlEmpire-TestHub/b01aa20eb8c6b226a36ce0f6208ca2e282ac3e26/Modules/RCU.loader.lua"
-		local ok, err = pcall(function()
-			local source = game:HttpGet(url)
-			local chunk, compileError = loadstring(source)
-			assert(chunk, compileError or "module compilation failed")
-			local loaded, reason = chunk()
-			assert(loaded ~= false, reason or "module registration failed")
-		end)
-		if not ok then
-			warn("[Brawl Empire] RCU module could not load: " .. tostring(err))
-			notify("RCU Module", "Could not load module. Check connection and TEST branch.", "Error", 8)
-		end
-		rcuModuleReady = true
+task.spawn(function()
+	local url = "https://raw.githubusercontent.com/brawlempire/BrawlEmpire-TestHub/36703c7c9d645830f788ceeab5efa590ccbbdeae/Modules/Universal.loader.lua"
+	local ok, err = pcall(function()
+		local source = game:HttpGet(url)
+		assert(type(source) == "string" and #source > 100, "universal loader download failed")
+		local chunk, compileError = loadstring(source)
+		assert(chunk, compileError or "universal loader compilation failed")
+		local loaded, summary = chunk()
+		assert(loaded ~= false, "universal module loader returned false")
+		assert(type(summary) == "table", "universal module loader returned no status summary")
+		assert((tonumber(summary.failed) or 0) == 0, "one or more compatible modules failed to register")
 	end)
-end
+	if not ok then
+		warn("[Brawl Empire] Universal module loader failed: " .. tostring(err))
+		notify("Modules", "Some game modules could not be loaded. Check connection.", "Warning", 8)
+	end
+	modulesReady = true
+end)
 
 showTab("Home")
 if Config.KeySystem.ShowOnStart and Core.Auth.tier ~= "premium" then
