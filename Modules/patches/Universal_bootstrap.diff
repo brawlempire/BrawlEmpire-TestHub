@@ -1,7 +1,7 @@
 --- a/testhub.lua
 +++ b/testhub.lua
-@@
---- RCU MODULE (TEST): wait for registration before booting modules; otherwise a fast key restore can race the HTTP download.
+@@ -3033,23 +3033,23 @@
+ -- RCU MODULE (TEST): wait for registration before booting modules; otherwise a fast key restore can race the HTTP download.
 -local rcuModuleReady = game.PlaceId ~= 74260430392611
 +-- UNIVERSAL MODULE LOADER (TEST): register compatible modules before Core.Modules.boot().
 +local modulesReady = false
