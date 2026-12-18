@@ -14,7 +14,7 @@ Leer junto con `docs/METHODOLOGY.md` (obligatoria). Última actualización: 2026
 ## VERIFICADO
 ### Callbacks nativos de mapas (descubrimiento principal)
 - `TeleportFrame.setupFrames` (2 args) tiene prototipos anidados. El #2 contiene los callbacks de mapas.
-- `debug.getproto(frame.setupFrames, 2, true)` devuelve una tabla con los callbacks ACTIVOS (17 vivos observados en una sesión anterior; el catálogo tiene 61 mapas). El número de vivos depende de la sesión/estado del menú (ver "Sesión World 4" abajo).
+- `debug.getproto(frame.setupFrames, 2, true)` devuelve una tabla con los callbacks ACTIVOS (17 vivos observados en una sesión anterior; el catálogo tiene 61 mapas). El número de vivos depende de la sesión/estado del menú (ver diagnósticos T1–T4 abajo).
 - En cada callback: upvalue 2 = ID del mapa (número); upvalue 3 = definición del mapa (name, cframe, machines, skipTier, ...).
 - Constantes del proto #2: cframe, teleportToPosition, getData, explorerHints, hint2, explorerMysteryCompleted, setLastTeleport, Fire.
 - Christmas Event = mapa ID 0 (su callback captura 0 y su definición se llama "Christmas Event").
@@ -22,12 +22,17 @@ Leer junto con `docs/METHODOLOGY.md` (obligatoria). Última actualización: 2026
   cerrado. Resultado medido: `ok true nil distancia 10` (3 s después). (Una sola prueba, un solo origen.)
 - El proto #1 de setupFrames corresponde a MÁQUINAS (canTeleport, createMessagePopup, mensaje "You cannot teleport here yet!"), no a mapas.
 
-### Sesión World 4 (diagnósticos RCU-T1 / RCU-T2, solo lectura, 2026-12)
-- Con el menú Teleport en World 4 (mapas 49–60): T1 dio `callbacks=12 ids=49..60` (un closure por ID).
-- Una segunda ejecución de T1, 4 s después (20:15:29), dio `callbacks=24`: cada ID 49–60 aparecía 2 veces.
-- Una ejecución posterior de T2 (20:22:56, ~7 min después) dio `total=12 ids=12 dupIds=0`, con el upvalue 2 numérico en los 12.
-  Es decir: los duplicados NO persisten; fueron transitorios.
-- Solo hubo callbacks para los mapas 49–60, no para todos los mapas desbloqueados.
+### Diagnósticos T1–T4 (solo lectura, sesión 2026-12; horas de la consola del usuario)
+- 20:15:25 T1, menú en la pestaña con mapas 49–60 (el usuario la llama World 4): `callbacks=12`, un closure por ID 49..60.
+- 20:15:29 T1 otra vez: `callbacks=24`, cada ID 49–60 ×2.
+- 20:22:56 T2: `total=12 ids=12 dupIds=0`, upvalue 2 numérico en los 12.
+- 20:25:29 T3, menú en la pestaña con mapas 0..16 (el usuario la llama World 1): `total=51`. La consola cortó la salida; se leen IDs 0..13 y
+  cada uno aparece ×3. "17 mapas × 3 = 51" es aritmética, no lectura completa. No aparecen IDs 49–60 en la parte visible.
+- 20:30:54 T4, mapa 0 (Evento de Navidad visible en el menú): `copies=1`. El closure tiene 5 upvalues: 1 table, 2 number, 3 table, 4 table, 5 table.
+- Serie de copias por mapa: 1 (20:15:25) → 2 (20:15:29) → 1 (20:22:56) → 3 (20:25:29) → 1 (20:30:54). Los duplicados aparecen en ráfagas y desaparecen en minutos.
+- Los callbacks vivos coincidieron con el mundo mostrado en el menú en cada lectura (49–60 en un mundo, 0–16 en otro). Solo dos mundos observados.
+- El closure del mapa 0 no captura Instances en los upvalues 1, 3, 4 y 5 (son tables) ni en el 2 (number): no existe un criterio "Instance vivo/muerto" para distinguir copias.
+- Ruta de UI confirmada por un mensaje de error de consola: `PlayerGui.MainUI.Menus.TeleportFrame.Main.List.Holder` (ScrollingFrame).
 
 ### Datos
 - Catálogo de mapas: 61 entradas, IDs 0–60 (0 = Christmas Event, 1 = Spawn, 60 = Fire Kingdom). Campos vistos: name, cframe,
@@ -46,10 +51,12 @@ Leer junto con `docs/METHODOLOGY.md` (obligatoria). Última actualización: 2026
 
 ## INFERIDO (no tratar como hecho)
 - Los mapas bloqueados no tienen callback vivo (17 de 61 vivos). Por eso "sin callback" se trata como no disponible.
-- Los callbacks vivos corresponden solo al mundo mostrado en el menú (en la sesión World 4: solo 49–60). Deducido de la coincidencia
-  de IDs; no probado con otras pestañas. Si es cierto, un mapa desbloqueado de otro mundo puede aparecer como "sin callback".
-- Los 24 closures de T1 serían filas de una construcción anterior del menú que seguían vivas hasta limpiarse o recolectarse.
-  No se sabe qué hizo el usuario entre T1 y la segunda ejecución, ni cuál de los dos closures duplicados es el vigente.
+- Los callbacks vivos corresponden solo al mundo mostrado en el menú (dos mundos observados). Si es una regla, un mapa desbloqueado de
+  otro mundo puede aparecer como "sin callback" hasta abrir su pestaña. No probado con las 4 pestañas.
+- Los closures duplicados serían restos de construcciones anteriores de las filas del menú que siguen vivos hasta limpiarse o recolectarse.
+  Se desconoce qué acción del usuario crea cada ráfaga y cuál copia es la vigente.
+- Las filas del menú se crean dinámicamente: un error de consola (20:08:22, script del usuario/executor, nombre aleatorio) indica que un hijo
+  con nombre terminado en "Kingdom" no existía en `...List.Holder` en ese momento. Una sola observación.
 - El huevo Christmas 2026 pertenece al mapa 0: se resuelve por nombre ("Christmas Event"), no por un campo `requiredMap`.
 - El callback de mapa llama a `teleportToPosition` con su cframe y actualiza estado de exploración (setLastTeleport/hints),
   deducido de las constantes; el contrato exacto de argumentos de `teleportToPosition` no se recuperó.
@@ -58,10 +65,11 @@ Leer junto con `docs/METHODOLOGY.md` (obligatoria). Última actualización: 2026
 
 ## DESCONOCIDO / PENDIENTE
 - Si los callbacks existen antes de abrir el menú Teleport por primera vez en la sesión (el mensaje del hub pide abrirlo si no hay callback).
-  La ejecución de T1 en World 4 no registró si el menú se había abierto antes.
-- Qué closure duplicado es el vigente cuando hay 2 por mapa (`MapNav.nativeCallback` devuelve el primer match de `pairs`, orden no garantizado) y si uno obsoleto teletransporta igual.
-- Cuándo y por qué desaparecen los duplicados (limpieza del juego vs recolección de basura).
-- Qué callbacks existen tras cambiar de pestaña/mundo en el menú Teleport.
+  Ninguna lectura registró si el menú se había abierto antes.
+- Qué acción crea los duplicados (abrir/cerrar el menú, cambiar de pestaña, otra) y cuánto tardan en desaparecer.
+- Qué closure duplicado es el vigente cuando hay varios por mapa (`MapNav.nativeCallback` devuelve el primer match de `pairs`, orden no garantizado)
+  y si uno obsoleto teletransporta igual. T4 no pudo comparar (solo 1 copia).
+- Qué callbacks existen en las 4 pestañas del menú (globo, cohete, isla, reloj); la del reloj es el "filtro cuarto".
 - Si `MapController.getCurrentMap` cambia tras el teleport nativo (el hub confirma por mapa actual O por distancia).
 - Comportamiento desde otros mapas de origen, con montura, en mundos secretos, con debounce o cooldown.
 - Radio de llegada de 100 studs: PROVISIONAL (una medición de 10 studs); necesita más mediciones.
@@ -76,7 +84,7 @@ Leer junto con `docs/METHODOLOGY.md` (obligatoria). Última actualización: 2026
 - `testhub.lua` apunta a `Modules/RCU.loader.lua` desde el commit 1404193 (rama de pruebas).
 - Se elimina Activate/firesignal/callbacks de botones SOLO de la ruta Go to egg's map; Auto Hatch y diagnósticos conservan los suyos.
 - Riesgo conocido sin corregir: `MapNav.nativeCallback` elige el primer closure cuyo upvalue 2 coincide; con duplicados transitorios
-  el elegido no está determinado. No se cambia hasta saber cuál es el vigente.
+  (hasta ×3 observados) el elegido no está determinado. No se cambia hasta saber cuál es el vigente.
 
 ## Pruebas pendientes en Delta (no se han ejecutado)
 | Caso | Resultado esperado |
@@ -94,3 +102,5 @@ Leer junto con `docs/METHODOLOGY.md` (obligatoria). Última actualización: 2026
 - `decompile` de scripts del juego: "failed to get script bytecode".
 - Intentar reescribir archivos de ~190–288 KB con las herramientas de GitHub (reemplazo completo, riesgo de corrupción).
 - Primera versión de RCU-T2: filtraba por IDs fijos (49, 60) y no imprimía nada si no los encontraba; salida vacía sin información. Los diagnósticos deben imprimir siempre una cabecera.
+- RCU-T4 (comparar copias del mapa 0): cuando se ejecutó solo había 1 copia, y su comprobación "Instance vivo/muerto" no aplica porque los upvalues del closure son tables/number.
+- Imprimir listas largas de IDs en una sola línea: la consola de Delta/Roblox las corta en el borde (T3).
