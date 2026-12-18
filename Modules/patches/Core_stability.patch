@@ -1,19 +1,19 @@
 diff --git a/testhub.lua b/testhub.lua
 --- a/testhub.lua
 +++ b/testhub.lua
-@@ -1276,7 +1276,7 @@
+@@ -1277,7 +1277,7 @@
  	Icons = {},
  	Auth = { tier = "free", state = "Ready" }, -- Fase 3 (Key System) establecera "premium" solo tras validar con el backend
  	
 -Modules = { registry = {}, order = {}, active = {}, state = {}, booted = false },
 +Modules = { registry = {}, order = {}, active = {}, state = {}, loading = {}, booted = false },
- 
  }
  
+ function Core.Auth.has(tier) return tier == "free" or Core.Auth.tier == tier end
 @@ -1301,7 +1301,11 @@
+ 	local M = Core.Modules
  	local env = (getgenv and getgenv()) or _G
  	local listeners = {}
- 
 -	local function emit() for _, fn in ipairs(listeners) do pcall(fn) end end -- avisa a quien observe cambios (p. ej. el Game Selector)
 +	local function emit() -- snapshot: los listeners pueden suscribirse/cancelarse durante una notificacion
 +		for _, fn in ipairs(table.clone(listeners)) do
@@ -21,22 +21,22 @@ diff --git a/testhub.lua b/testhub.lua
 +		end
 +	end
  
- 
  	local function copy(v)
+ 		if type(v) ~= "table" then return v end
 @@ -1321,7 +1321,9 @@
+ 		if type(def.Name) ~= "string" or def.Name == "" then return "Name es obligatorio" end
  		if type(def.Version) ~= "string" then return "Version es obligatoria (texto, p. ej. \"0.1.0\")" end
  		if def.Tier ~= nil and def.Tier ~= "free" and def.Tier ~= "premium" then return "Tier debe ser \"free\" o \"premium\"" end
- 
 -		if def.Api ~= nil and (type(def.Api) ~= "number" or def.Api > Core.API) then return "requiere un Core mas nuevo (API " .. tostring(def.Api) .. ")" end
 +		if def.Api ~= nil and (type(def.Api) ~= "number" or def.Api < 1 or def.Api % 1 ~= 0 or def.Api > Core.API) then
 +			return "Api debe ser un entero positivo compatible con Core API " .. tostring(Core.API)
 +		end
- 
  		if M.registry[def.Id] then return "ya existe un modulo con el Id " .. def.Id .. " (usa Core.Modules.unregister)" end
  		local count = 0
+ 		for _, field in ipairs({ "GameIds", "PlaceIds" }) do
 @@ -1448,38 +1448,45 @@
+ 		return true, def.Id
  	end
- 
  
 -	function M.load(id)
 -		local def = M.registry[id]
@@ -110,11 +110,11 @@ diff --git a/testhub.lua b/testhub.lua
 +		return true
 +	end
  
- 
  	function M.unload(id)
+ 		local inst = M.active[id]
 @@ -1504,24 +1504,26 @@
+ 		return true
  	end
- 
  
 -	function M.resolve() -- una sola experiencia activa: solo un modulo compatible mantiene pestañas a la vez
 -		local target = M.selected
@@ -154,13 +154,13 @@ diff --git a/testhub.lua b/testhub.lua
 +			M.selected = nil
 +		end
 +	end
- 
  	function M.boot()
  		if M.booted then return end
+ 		M.booted = true
 @@ -1544,12 +1544,12 @@
+ 		if not Core.Auth.has(d.Tier or "free") then return "locked" end
  		return "compatible"
  	end
- 
 -	function M.describe(id)
 -		local d = M.registry[id]
 -		if not d then return nil end
@@ -173,13 +173,13 @@ diff --git a/testhub.lua b/testhub.lua
 +		return { Id = id, Name = d.Name, Version = d.Version, Tier = d.Tier or "free", Icon = d.Icon or "games",
 +			GameIds = copy(d.GameIds or {}), PlaceIds = copy(d.PlaceIds or {}), State = M.state[id], Compat = M.compat(id) }
 +	end
- 
  	function M.info()
  		local out = {}
+ 		for _, id in ipairs(M.order) do table.insert(out, M.describe(id)) end
 @@ -1560,22 +1560,30 @@
+ 		return false
  	end
  	-- Seleccion = puntero de interfaz. NUNCA salta la validacion: M.load vuelve a comprobar los ids reales y el plan.
- 
 -	function M.select(id)
 -		if not M.registry[id] then return false, "modulo no registrado" end
 -		Core.Experience.refresh()
@@ -220,15 +220,15 @@ diff --git a/testhub.lua b/testhub.lua
 +		if not loaded then return false, reason end
 +		return true, M.compat(id)
 +	end
- 
  	function M.current() -- seleccion del usuario; si no hay, el primer modulo que coincide con esta experiencia
  		if M.selected and M.registry[M.selected] then return M.selected end
-@@ -1601,7 +1601,7 @@
+ 		for _, id in ipairs(M.order) do
+@@ -1602,7 +1602,7 @@
  	gui.Destroying:Connect(function()
  		Core.closed = true
  	
 -	for _, id in ipairs(M.order) do pcall(M.unload, id) end
 +	for _, id in ipairs(table.clone(M.order)) do pcall(M.unload, id) end
- 
  		if env.BrawlEmpire == Core then env.BrawlEmpire = nil end
  	end)
+ end
