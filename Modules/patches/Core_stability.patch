@@ -170,7 +170,7 @@ diff --git a/testhub.lua b/testhub.lua
  	function M.info()
  		local out = {}
  		for _, id in ipairs(M.order) do table.insert(out, M.describe(id)) end
-@@ -1560,22 +1560,30 @@
+@@ -1560,22 +1560,31 @@
  		return false
  	end
  	-- Seleccion = puntero de interfaz. NUNCA salta la validacion: M.load vuelve a comprobar los ids reales y el plan.
@@ -194,8 +194,8 @@ diff --git a/testhub.lua b/testhub.lua
 +		local def = M.registry[id]
 +		if not def then return false, "modulo no registrado" end
 +		Core.Experience.refresh()
-+		M.selected = id
 +		if not matches(def) then
++			M.selected = id
 +			M.state[id] = "incompatible"
 +			emit()
 +			return true, "incompatible"
@@ -205,6 +205,7 @@ diff --git a/testhub.lua b/testhub.lua
 +			emit()
 +			return false, "requiere Premium"
 +		end
++		M.selected = id
 +		for _, other in ipairs(table.clone(M.order)) do
 +			if other ~= id and M.active[other] then M.unload(other) end
 +		end
