@@ -71,13 +71,9 @@ if Core.API < MANIFEST.CoreApi then
 end
 
 local state = env.__BrawlEmpireUniversalLoader
-if type(state) ~= "table" then
-    state = { loaded = {}, manifestVersion = MANIFEST.Version }
+if type(state) ~= "table" or state.core ~= Core or state.manifestVersion ~= MANIFEST.Version then
+    state = { loaded = {}, manifestVersion = MANIFEST.Version, core = Core }
     env.__BrawlEmpireUniversalLoader = state
-end
-if state.manifestVersion ~= MANIFEST.Version then
-    state.loaded = {}
-    state.manifestVersion = MANIFEST.Version
 end
 
 local registered, skipped, failed = 0, 0, 0
@@ -91,9 +87,10 @@ for _, entry in ipairs(MANIFEST.Modules) do
         log(entry.Id .. " requires Core API " .. tostring(entry.Api))
     elseif not matches(entry) then
         skipped = skipped + 1
-    elseif state.loaded[entry.Id] then
+    elseif state.loaded[entry.Id] and type(Core.Modules.registry) == "table" and Core.Modules.registry[entry.Id] then
         registered = registered + 1
     else
+        state.loaded[entry.Id] = nil
         local url = "https://raw.githubusercontent.com/" .. OWNER .. "/" .. REPO .. "/"
             .. entry.Commit .. "/" .. entry.Entry
         local ok, result = pcall(function()
@@ -103,6 +100,8 @@ for _, entry in ipairs(MANIFEST.Modules) do
             assert(type(chunk) == "function", compileError or "module compilation failed")
             local loaded, reason = chunk()
             assert(loaded ~= false, reason or "module returned false")
+            assert(type(Core.Modules.registry) == "table" and Core.Modules.registry[entry.Id],
+                "entry did not register its declared module Id")
             return true
         end)
         if ok then
