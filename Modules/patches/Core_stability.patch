@@ -4,7 +4,6 @@ diff --git a/testhub.lua b/testhub.lua
 @@ -1277,6 +1277,6 @@
  	Icons = {},
  	Auth = { tier = "free", state = "Ready" }, -- Fase 3 (Key System) establecera "premium" solo tras validar con el backend
- 	
 -Modules = { registry = {}, order = {}, active = {}, state = {}, booted = false },
 +Modules = { registry = {}, order = {}, active = {}, state = {}, loading = {}, booted = false },
  }
@@ -227,8 +226,8 @@ diff --git a/testhub.lua b/testhub.lua
  	gui.Destroying:Connect(function()
  		Core.closed = true
  	
-+ 		for _, id in ipairs(table.clone(M.order)) do pcall(M.unload, id) end
-+	for _, id in ipairs(table.clone(M.order)) do pcall(M.unload, id) end
+-		for _, id in ipairs(M.order) do pcall(M.unload, id) end
++		for _, id in ipairs(table.clone(M.order)) do pcall(M.unload, id) end
  		if env.BrawlEmpire == Core then env.BrawlEmpire = nil end
  	end)
  end
