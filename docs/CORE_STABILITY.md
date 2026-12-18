@@ -1,0 +1,33 @@
+# Core Stability Patch — Test branch
+
+Base commit: f34a5a51375b94a25bb0394f5dc9153e104ce50b
+Target: testhub.lua, block CORE:BEGIN..CORE:END
+Patch: Modules/patches/Core_stability.patch
+
+## Changes
+- Adds a per-module loading guard and checks Core.closed before returning an already-active module.
+- Runs OnUnload when OnLoad or Tabs.Build fails, then runs registered cleanups and destroys partial UI.
+- Keeps the active module when selecting a compatible Premium-locked module.
+- Boot resolution chooses only modules matching real GameId/PlaceId and current authorization.
+- describe() returns copies of GameIds/PlaceIds.
+- Listener notification iterates a snapshot, safe when subscriptions change during callbacks.
+- Api metadata, when supplied, must be a positive integer no newer than Core.API.
+- Shutdown unload iterates a snapshot of module order.
+
+## Validation status
+Patch generated against the exact base file at the commit above. It has NOT been applied to the 288 KB testhub.lua or executed in Delta.
+
+## Regression cases required
+1. Free module active; select matching Premium while tier is free: returns false/locked and Free remains active.
+2. Premium authorized; select matching Premium: previous module unloads and Premium becomes active.
+3. Boot with selected Premium while tier is free and another matching Free module: resolver chooses Free.
+4. OnLoad throws after registering cleanup and OnUnload: both cleanup paths run; state becomes error; no module tabs remain.
+5. Concurrent/reentrant load for same id: second call returns already-loading; only one instance is created.
+6. Mutating describe().GameIds/PlaceIds does not change registry arrays or compatibility.
+7. Listener removes itself/another listener during notification: remaining listeners are called at most once; removed listeners are not called later.
+8. Api 0, negative, fractional, string, or newer than Core.API is rejected; Api=1 is accepted.
+9. Core close unloads all active modules.
+10. Load after Core.closed returns false, including for a previously active module.
+
+## Scope
+No edits to RCU module/loader, main, Key System, or game-specific scripts. Linkvertise remains deferred.
