@@ -28,14 +28,16 @@
 -	end)
 -end
 +task.spawn(function()
-+	local url = "https://raw.githubusercontent.com/brawlempire/BrawlEmpire-TestHub/290bebcba032641a443e7b7ac4735034981586e6/Modules/Universal.loader.lua"
++	local url = "https://raw.githubusercontent.com/brawlempire/BrawlEmpire-TestHub/36703c7c9d645830f788ceeab5efa590ccbbdeae/Modules/Universal.loader.lua"
 +	local ok, err = pcall(function()
 +		local source = game:HttpGet(url)
 +		assert(type(source) == "string" and #source > 100, "universal loader download failed")
 +		local chunk, compileError = loadstring(source)
 +		assert(chunk, compileError or "universal loader compilation failed")
-+		local loaded, reason = chunk()
-+		assert(loaded ~= false, reason or "universal module registration failed")
++		local loaded, summary = chunk()
++		assert(loaded ~= false, "universal module loader returned false")
++		assert(type(summary) == "table", "universal module loader returned no status summary")
++		assert((tonumber(summary.failed) or 0) == 0, "one or more compatible modules failed to register")
 +	end)
 +	if not ok then
 +		warn("[Brawl Empire] Universal module loader failed: " .. tostring(err))
