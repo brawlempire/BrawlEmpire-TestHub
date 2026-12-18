@@ -28,6 +28,8 @@ Patch generated against the exact base file at the commit above. It has NOT been
 8. Api 0, negative, fractional, string, or newer than Core.API is rejected; Api=1 is accepted.
 9. Core close unloads all active modules.
 10. Load after Core.closed returns false, including for a previously active module.
+11. Close the Core while OnLoad is yielding: the finishing load must run OnUnload/cleanup and must not become active.
+12. Unregister a module while OnLoad is yielding: the finishing load must clean up and must not resurrect the unregistered entry.
 
 ## Scope
 No edits to RCU module/loader, main, Key System, or game-specific scripts. Linkvertise remains deferred.
