@@ -2411,6 +2411,7 @@ do
 			local d = Core.Modules.describe(id)
 			if d and d.Tier == "premium" then pcall(Core.Modules.unload, id) end
 		end
+		pcall(Core.Modules.resolve) -- al volver a Free, activa el primer modulo compatible y autorizado
 		net.fail(net.view[code] and code or "default")
 		notify("ks.state.expired", "ks.session.ended", "Warning")
 		if code == "expired" then pcall(KS.open) end -- muestra como generar otra con LootLabs
