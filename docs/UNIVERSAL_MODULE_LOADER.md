@@ -1,7 +1,7 @@
 # Universal Module Loader — implementación incremental
 
 Rama: `test/rcu-module-sync`
-Estado: **loader creado; integración en el arranque pendiente**.
+Estado: **loader creado; parche mínimo de integración preparado, aún no aplicado a testhub.lua**.
 No se modificó `main`, producción ni archivos grandes.
 
 ## Qué se implementó
@@ -28,6 +28,12 @@ Commit que lo creó: `290bebcba032641a443e7b7ac4735034981586e6`
 
 Para añadir otro juego, se agrega una entrada al manifiesto con IDs confirmados, ruta y SHA inmutable de su entrypoint. No se añaden módulos de juegos desde esta tarea; Claude mantiene ese trabajo.
 
+## Integración: parche exacto preparado
+
+Se añadió `Modules/patches/Universal_bootstrap.diff` (commit `869c3989c6a40aa5177c929831a507716d6cf5a0`). Contiene únicamente el reemplazo del bloque final de bootstrap: cambia el gate `rcuModuleReady` por `modulesReady` y carga el Universal Loader fijado al commit `290bebcba032641a443e7b7ac4735034981586e6`. Mantiene `Core.Modules.boot()` después del registro, tanto en el flujo Free como en el callback del Key System.
+
+**Este diff es un artefacto de parche, no un cambio aplicado al hub.**
+
 ## Bloqueo de integración confirmado
 
 El arranque actual de `testhub.lua` (aprox. línea 3033) todavía:
@@ -35,7 +41,7 @@ El arranque actual de `testhub.lua` (aprox. línea 3033) todavía:
 2. Descarga `Modules/RCU.loader.lua` únicamente cuando el PlaceId es `74260430392611`.
 3. Llama a `Core.Modules.boot()` después de esa espera.
 
-Por eso el nuevo loader **todavía no se ejecuta en el cliente**. Para activarlo hay que reemplazar ese bootstrap específico por un único bootstrap universal, conservando la espera asíncrona y la llamada posterior a `Core.Modules.boot()`. No se hizo ese reemplazo porque `AGENTS.md` prohíbe reescribir `testhub.lua` (~288 KB) con la API de GitHub y todavía no hay un mecanismo de parche pequeño ya presente en el arranque. No declarar el sistema integrado hasta resolverlo.
+Por eso el nuevo loader **todavía no se ejecuta en el cliente**. Para activarlo hay que reemplazar ese bootstrap específico por un único bootstrap universal, conservando la espera asíncrona y la llamada posterior a `Core.Modules.boot()`. No se aplicó el reemplazo porque `AGENTS.md` prohíbe reescribir `testhub.lua` (~288 KB) con herramientas de GitHub. El diff anterior preserva el cambio exacto y acotado, pero la API disponible para este repositorio solo reemplaza el archivo completo; no hay una operación de aplicación de diff por líneas. No declarar el sistema integrado hasta que el parche se aplique por un mecanismo local/overlay permitido.
 
 ## Contrato de integración requerido
 
@@ -51,7 +57,8 @@ Por eso el nuevo loader **todavía no se ejecuta en el cliente**. Para activarlo
 - [x] Revisar el contrato real de registro de RCU: registra con `Core.Modules.register(definition)` y retorna `true`.
 - [x] Verificar que el loader actual de RCU devuelve el resultado del módulo.
 - [x] Crear el loader universal aislado y fijar el entrypoint RCU a SHA.
-- [ ] Integrar el loader en el arranque sin reescribir `testhub.lua`.
+- [x] Preparar diff mínimo y verificable para el bloque de arranque.
+- [ ] Aplicar el diff a `testhub.lua` mediante un mecanismo local/overlay permitido.
 - [ ] Ejecutar pruebas Luau/Delta: sin módulos, RCU compatible, PlaceId ajeno, URL rota, sintaxis rota y varios módulos.
 - [ ] Confirmar que Premium/Free y selector conservan comportamiento actual.
 
