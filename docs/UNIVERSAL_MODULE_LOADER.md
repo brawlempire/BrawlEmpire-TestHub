@@ -1,7 +1,7 @@
 # Universal Module Loader — implementación incremental
 
 Rama: `test/rcu-module-sync`
-Estado: **loader creado; parche mínimo de integración preparado, aún no aplicado a testhub.lua**.
+Estado: **loader universal corregido; prueba de integración en memoria creada; testhub.lua principal aún intacto**.
 No se modificó `main`, producción ni archivos grandes.
 
 ## Qué se implementó
@@ -15,7 +15,7 @@ Commit que lo creó: `290bebcba032641a443e7b7ac4735034981586e6`
 - El loader filtra por `game.GameId` y `game.PlaceId` antes de descargar.
 - Cada descarga, compilación y ejecución está aislada con `pcall`; un fallo no detiene el resto.
 - Rechaza entradas inválidas y módulos que exijan una API superior.
-- Evita registrar dos veces el mismo módulo durante la vida del hub.
+- Evita registrar dos veces el mismo módulo en la misma instancia del Core. El caché queda vinculado al objeto Core y se invalida si cambia la instancia o versión del manifiesto.\n- Antes de marcar una entrada como cargada, comprueba que `Core.Modules.registry[entry.Id]` exista realmente. Si el módulo se desregistra, permite volver a cargarlo.
 - No ejecuta `Core.Modules.boot()`: el hub debe terminar el registro y después hacer boot.
 - No reemplaza las comprobaciones de compatibilidad ni de tier de `Core.Modules`.
 
@@ -27,6 +27,23 @@ Commit que lo creó: `290bebcba032641a443e7b7ac4735034981586e6`
 - El loader externo actual de RCU y el módulo RCU no fueron modificados.
 
 Para añadir otro juego, se agrega una entrada al manifiesto con IDs confirmados, ruta y SHA inmutable de su entrypoint. No se añaden módulos de juegos desde esta tarea; Claude mantiene ese trabajo.
+
+## Prueba de integración aislada
+
+Archivo: `Modules/Universal.bootstrap.test.lua`.
+
+- Descarga `testhub.lua` desde el commit fijo `d62fc3e6c7cab766bb69a7614dbbaa1ca5b68dbc`.
+- Verifica que el bloque antiguo de bootstrap exista exactamente una vez.
+- Sustituye únicamente ese bloque en memoria por el bootstrap universal.
+- Compila el hub completo con `loadstring` y lo ejecuta; no escribe ni reemplaza `testhub.lua`.
+- Requiere una sesión limpia: no debe haber otra instancia de Brawl Empire ejecutándose.
+
+Ejecución en Delta:
+```lua
+loadstring(game:HttpGet("https://raw.githubusercontent.com/brawlempire/BrawlEmpire-TestHub/test/rcu-module-sync/Modules/Universal.bootstrap.test.lua"))()
+```
+
+La prueba real en Delta sigue pendiente; la verificación estática del ancla y de los SHA sí se completó.
 
 ## Integración: parche exacto preparado
 
@@ -41,7 +58,7 @@ El arranque actual de `testhub.lua` (aprox. línea 3033) todavía:
 2. Descarga `Modules/RCU.loader.lua` únicamente cuando el PlaceId es `74260430392611`.
 3. Llama a `Core.Modules.boot()` después de esa espera.
 
-Por eso el nuevo loader **todavía no se ejecuta en el cliente**. Para activarlo hay que reemplazar ese bootstrap específico por un único bootstrap universal, conservando la espera asíncrona y la llamada posterior a `Core.Modules.boot()`. No se aplicó el reemplazo porque `AGENTS.md` prohíbe reescribir `testhub.lua` (~288 KB) con herramientas de GitHub. El diff anterior preserva el cambio exacto y acotado, pero la API disponible para este repositorio solo reemplaza el archivo completo; no hay una operación de aplicación de diff por líneas. No declarar el sistema integrado hasta que el parche se aplique por un mecanismo local/overlay permitido.
+Por eso el nuevo loader **todavía no se ejecuta en el cliente**. Para activarlo hay que reemplazar ese bootstrap específico por un único bootstrap universal, conservando la espera asíncrona y la llamada posterior a `Core.Modules.boot()`. No se aplicó el reemplazo porque `AGENTS.md` prohíbe reescribir `testhub.lua` (~288 KB) con herramientas de GitHub. El archivo principal permanece intacto. La prueba aislada permite validar el bootstrap modificado sin reemplazar los 288 KB del hub; si pasa en Delta, el parche definitivo se aplicará por un mecanismo local/overlay permitido.
 
 ## Contrato de integración requerido
 
