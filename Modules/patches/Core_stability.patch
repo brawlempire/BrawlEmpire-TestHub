@@ -28,7 +28,7 @@ diff --git a/testhub.lua b/testhub.lua
  		if M.registry[def.Id] then return "ya existe un modulo con el Id " .. def.Id .. " (usa Core.Modules.unregister)" end
  		local count = 0
  		for _, field in ipairs({ "GameIds", "PlaceIds" }) do
-@@ -1448,38 +1448,52 @@
+@@ -1448,38 +1448,53 @@
  		return true, def.Id
  	end
  
