@@ -1,41 +1,50 @@
 # Core audit — Premium to Free transition
 
 Branch: `test/rcu-module-sync`
-Audited source: `testhub.lua` at the Core Stability commit `c4f4390f4bb7ff031c0cddcfaa6898bd25898cf2`.
-Follow-up artifact commit: `ee681d31508a231a7717da9df3a60a30e0465b1f`.
+Audited source before correction: `testhub.lua` at Core Stability commit `c4f4390f4bb7ff031c0cddcfaa6898bd25898cf2`.
+Correction applied: `testhub.lua` commit `9bd64cc4541906928a212c6c505fa94590ba9580`.
 
-## Finding: Free fallback is not resolved after Premium deactivation
+## Finding: Free fallback was not resolved after Premium deactivation
 
-**VERIFIED — static control-flow finding.**
+**Verified by source inspection; correction now applied.**
 
-In the Key System's `deactivate(code)` function:
+In the Key System's `deactivate(code)` function, the previous flow changed `Auth.tier` to `free` and unloaded active Premium modules without asking the Core resolver to choose a compatible Free module.
 
-1. `Auth.tier` is changed to `free`.
-2. Active Premium modules are unloaded.
-3. The function does not call `Core.Modules.resolve()`.
+The Core resolver already enforces compatibility against the real GameId/PlaceId and current tier. It rejects a selected module that is no longer authorized and searches for the first compatible, authorized module.
 
-The Core resolver already implements the desired policy: it rejects a selected module that is no longer authorized, searches the registry for the first module compatible with the real GameId/PlaceId and current tier, unloads other active modules, and loads the selected fallback. Therefore invoking it after Premium modules are unloaded restores a compatible Free module when one exists.
+## Correction applied
 
-Impact: if a Premium module was active when a session expires or is revoked, a compatible Free module may remain registered but inactive until the user manually selects it or another resolver call occurs.
+After unloading active Premium modules, `deactivate(code)` now calls:
 
-## Proposed minimal correction
+```lua
+pcall(Core.Modules.resolve) -- al volver a Free, activa el primer modulo compatible y autorizado
+```
 
-Patch artifact: `Modules/patches/Core_premium_fallback.patch`.
+This is deliberately protected with `pcall` so a resolver failure does not interrupt the remaining Key System state/notification handling.
 
-It adds one protected call to `Core.Modules.resolve()` after Premium unload and before the expiration notification. It does not alter the Key System protocol, UI, module definitions, or RCU files.
+The change is one inserted line in `testhub.lua`. The existing Premium protocol, UI, provider implementation, module definitions, and RCU files were not changed.
 
-**Not applied to `testhub.lua`.** This is a reviewable patch artifact only; the source remains unchanged pending explicit authorization to integrate it.
+## Verification status
 
-## Regression checks after integration
+- [x] Exact insertion context matched once before editing.
+- [x] Updated `testhub.lua` blob verified in GitHub: `db43dca1ede0919bde5e96c73c0d1be9e594fe08`.
+- [x] Exactly one occurrence of the new resolver call verified.
+- [x] Reversing the one-line insertion reproduces the pre-change file content.
+- [x] `main` remains unchanged; its `testhub.lua` blob is `cd853482d1adf801f05aae363967b6264c4d6615`.
+- [ ] Runtime regression test in Delta is pending.
 
-1. Free module A active; Premium module B selected and activated: B becomes active and A unloads.
-2. Premium session expires: B unloads and A becomes active again.
-3. Premium session is revoked: B unloads and A becomes active again.
-4. No compatible Free module exists: B unloads and no incompatible module is activated.
-5. Transient network failure during recheck: Premium remains active; no Free fallback occurs.
+## Required runtime regression
+
+1. Activate a Premium session and select a Premium module.
+2. Confirm a compatible Free module is available in that experience.
+3. Allow the Premium session to expire or revoke it from the authorized backend/admin flow.
+4. Confirm the Premium module unloads and the compatible Free module becomes active.
+5. Repeat with no compatible Free module: no incompatible module should load.
+6. Simulate a transient recheck/network failure: Premium should remain active and no fallback should occur.
 
 ## Scope
 
+- Only `test/rcu-module-sync` was changed.
 - No changes to `main`.
 - No changes to `Modules/RCU.module.lua` or `Modules/RCU.loader.lua`.
-- No runtime test has been performed for this finding; it is verified by source inspection only.
+- No deployment or release was performed.
