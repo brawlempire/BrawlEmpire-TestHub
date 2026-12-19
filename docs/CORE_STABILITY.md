@@ -21,7 +21,8 @@ Patch artifact: `Modules/patches/Core_stability.patch`.
 
 - **Applied:** verified in GitHub on `test/rcu-module-sync`; `testhub.lua` blob at the applied commit was `0cc13b403c7da4544bea949248f30dff017fd06b`.
 - **Runtime:** user tested the integrated Hub in Roblox/Delta and confirmed it works.
-- The 12 regression scenarios below are the detailed test matrix; individual per-case logs/results were not stored in the repository.
+- **Premium fallback:** the one-line resolver correction was applied in `testhub.lua` commit `9bd64cc4541906928a212c6c505fa94590ba9580`; the user subsequently tested the Hub in Delta, reported no console errors, and confirmed everything worked.
+- The 12 regression scenarios below are a test matrix, not 12 individually recorded test results.
 
 ## Regression matrix
 
@@ -40,7 +41,7 @@ Patch artifact: `Modules/patches/Core_stability.patch`.
 
 ## Follow-up audit
 
-A separate source-inspection finding is documented in `docs/CORE_AUDIT_NEXT.md`: after Premium deactivation, the Key System unloads Premium modules but does not call `Core.Modules.resolve()` to restore a compatible Free module. A minimal patch artifact exists at `Modules/patches/Core_premium_fallback.patch`; it is **not applied** pending authorization.
+The Premium-to-Free fallback is applied and the normal user runtime test passed. The deeper concurrency and loader findings are recorded in `docs/CORE_DEEP_AUDIT.md`; those scenarios still need controlled regression tests and targeted fixes.
 
 ## Scope
 
