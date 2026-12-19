@@ -171,3 +171,25 @@ Cada corrección debe ser pequeña, reversible y acompañada por una prueba aisl
 - [ ] Pruebas de mutación de definición y de escritura sobre vistas públicas CORE-04.
 - [ ] Pruebas negativas del manifiesto LOADER-01.
 - [ ] Verificar el nuevo retorno de `register()` en un módulo que falle durante auto-carga CORE-05.
+
+## Seguimiento de concurrencia — selección incompatible
+
+Fecha: 2026-12-19
+
+Durante la revisión posterior a la primera validación runtime se encontró un caso adicional:
+
+- **CORE-06 — Una selección incompatible no invalida una carga suspendida.**
+- Antes de la corrección, `M.select(id)` actualizaba `M.selected` y devolvía `"incompatible"`, pero no avanzaba la generación de solicitud. Una carga anterior que estuviera suspendida en `OnLoad` podía reanudarse y superar `loadIsCurrent`, porque esa comprobación valida generación, registro, compatibilidad y autorización, pero no la selección visible.
+- **Corrección aplicada:** la rama incompatible llama ahora a `advanceRequest(nil)` antes de actualizar la selección. Esto cancela cualquier carga pendiente anterior sin descargar ni alterar módulos que ya estaban activos.
+- **Commit:** `67f604cdf73994cc21794a311f276bca50c55efe`.
+- **Validación estática:** el cambio se aplicó sobre un único bloque exacto de `M.select`; no se modificó el loader ni los módulos RCU.
+
+### Regresión runtime pendiente
+
+1. Registrar/usar dos módulos de prueba compatibles con la experiencia actual.
+2. Hacer que el módulo A ceda ejecución dentro de `OnLoad`.
+3. Mientras A está suspendido, seleccionar un módulo B incompatible.
+4. Reanudar A.
+5. Resultado esperado: A no debe pasar a `active`; debe ejecutar `OnUnload` y sus cleanups; la selección debe permanecer en B como incompatible.
+
+La corrección está aplicada, pero este escenario todavía no se ha ejecutado en Delta.
