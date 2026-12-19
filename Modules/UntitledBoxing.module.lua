@@ -56,7 +56,9 @@ local function buildCombatLab(ctx, page)
     local lastLabel = ui.info(left, "Last reaction", tostring(ctx.settings.lastReactionMs or 0) .. " ms", "clock")
     local bestLabel = ui.info(left, "Best reaction", tostring(ctx.settings.bestReactionMs or 0) .. " ms", "trophy")
     local countLabel = ui.info(right, "Completed drills", tostring(ctx.settings.drillCount or 0), "activity")
-    local noteLabel = ui.info(right, "Mode", "Manual cue trainer — does not read live attacks.", "shield")
+    local sessionLabel = ui.info(right, "Session events", "0 / 150", "list")
+    local exportLabel = ui.info(right, "Export status", "No session exported yet.", "clipboard")
+    local noteLabel = ui.info(right, "Mode", "Manual event logger. You classify what you observe; no live attack detection.", "shield")
     ui.dropdown(left, "Practice scenario", scenarios, function(value)
         scenario = value
         ctx.settings.practiceScenario = value
@@ -64,12 +66,116 @@ local function buildCombatLab(ctx, page)
         ctx.save()
     end)
 
+    local recording, startedAt = false, nil
+    local events, MAX_EVENTS = {}, 150
+    local function elapsed()
+        return startedAt and math.max(0, math.floor((os.clock() - startedAt) * 1000 + 0.5)) or 0
+    end
+    local function refreshCount()
+        sessionLabel.Text = tostring(#events) .. " / " .. tostring(MAX_EVENTS)
+    end
+    local function addEvent(kind, result)
+        if not recording then
+            ctx.notify("Combat Logger", "Press Start Recording first.", "Warning")
+            return
+        end
+        if #events >= MAX_EVENTS then
+            ctx.notify("Combat Logger", "Session limit reached. Stop and export this session.", "Warning")
+            return
+        end
+        table.insert(events, {
+            index = #events + 1,
+            timeMs = elapsed(),
+            type = kind,
+            result = result or "Observed",
+        })
+        refreshCount()
+        stateLabel.Text = "Recorded: " .. kind .. (result and (" / " .. result) or "")
+    end
+
+    ctx.onUnload(function()
+        recording = false
+    end)
+
+    ui.action(left, "Start Recording", "Start", function()
+        events, startedAt, recording = {}, os.clock(), true
+        refreshCount()
+        stateLabel.Text = "Recording..."
+        exportLabel.Text = "Session in progress."
+        ctx.notify("Combat Logger", "Recording started. Mark each event manually.", "Success")
+    end, { icon = "circle", desc = "Starts a fresh manual session; previous unsaved events are cleared.", width = 82 })
+
+    ui.action(left, "Stop Recording", "Stop", function()
+        if not recording then
+            stateLabel.Text = "Not recording."
+            return
+        end
+        recording = false
+        stateLabel.Text = "Stopped — " .. tostring(#events) .. " events"
+        exportLabel.Text = "Ready to export " .. tostring(#events) .. " events."
+        ctx.notify("Combat Logger", "Recording stopped.", "Success")
+    end, { icon = "square", desc = "Stops the session timer and event capture.", width = 82 })
+
+    ui.action(left, "Mark M1", "M1", function() addEvent("M1") end,
+        { icon = "swords", desc = "Tap when the opponent performs an M1 attack or chain.", width = 58 })
+    ui.action(left, "Mark M2", "M2", function() addEvent("M2") end,
+        { icon = "zap", desc = "Tap when the opponent performs an M2 heavy attack.", width = 58 })
+    ui.action(left, "Mark Uppercut", "Uppercut", function() addEvent("Uppercut") end,
+        { icon = "arrow_up", desc = "Tap when the opponent performs an uppercut.", width = 76 })
+    ui.action(left, "Dodge Result: Normal", "Normal", function() addEvent("Dodge", "Normal") end,
+        { icon = "move", desc = "Mark a normal dodge result.", width = 70 })
+    ui.action(left, "Dodge Result: Perfect", "Perfect", function() addEvent("Dodge", "Perfect") end,
+        { icon = "check", desc = "Mark a Perfect Dodge result.", width = 70 })
+    ui.action(left, "Dodge Result: Failed", "Failed", function() addEvent("Dodge", "Failed") end,
+        { icon = "x", desc = "Mark a missed or unsuccessful dodge.", width = 70 })
+
+    ui.action(right, "Export Session", "Export", function()
+        if recording then
+            ctx.notify("Combat Logger", "Stop the recording before exporting.", "Warning")
+            return
+        end
+        if #events == 0 then
+            ctx.notify("Combat Logger", "There are no events to export.", "Warning")
+            return
+        end
+        local lines = {
+            "BRAWL EMPIRE - UBG COMBAT SESSION",
+            "PlaceId: " .. tostring(game.PlaceId),
+            "Events: " .. tostring(#events),
+            "Duration: " .. tostring(events[#events].timeMs) .. " ms",
+            "Note: manually marked observations; not automatic game telemetry.",
+            "----------------------------------------",
+        }
+        for _, event in ipairs(events) do
+            table.insert(lines, string.format("%03d | %7d ms | %-9s | %s",
+                event.index, event.timeMs, event.type, event.result))
+        end
+        local report = table.concat(lines, "\n")
+        local env = (getgenv and getgenv()) or _G
+        local copier = env.setclipboard or env.toclipboard or setclipboard or toclipboard
+        if type(copier) == "function" then
+            local ok, err = pcall(copier, report)
+            if ok then
+                exportLabel.Text = "Copied to clipboard (" .. tostring(#events) .. " events)."
+                ctx.notify("Combat Logger", "Session copied to clipboard.", "Success")
+                return
+            end
+            exportLabel.Text = "Clipboard failed: " .. tostring(err)
+        else
+            exportLabel.Text = "Clipboard API unavailable. " .. tostring(#events) .. " events retained until this tab unloads."
+        end
+        stateLabel.Text = "Export ready — clipboard unavailable."
+        ctx.notify("Combat Logger", "Clipboard is unavailable in this executor. Session remains visible in the logger count.", "Warning")
+    end, { icon = "clipboard", desc = "Copies a timestamped text report using the executor clipboard API when available.", width = 82 })
+
+    ui.info(right, "How to use", "Start Recording, mark opponent attacks and your dodge outcomes, Stop Recording, then Export Session.", "info")
+    ui.info(right, "Important", "Buttons are manual labels only. The logger does not detect attacks, inspect opponents or automate dodges.", "shield")
+
     local generation, cueAt, waiting, ready = 0, nil, false, false
     ctx.onUnload(function()
         generation = generation + 1
         waiting, ready = false, false
     end)
-
     ui.action(left, "Start reaction drill", "Start", function()
         generation = generation + 1
         local run = generation
@@ -83,7 +189,6 @@ local function buildCombatLab(ctx, page)
             stateLabel.Text = "CUE: " .. scenario .. " — REACT!"
         end)
     end, { icon = "activity", desc = "Shows a randomized visual cue for a manual reaction test.", width = 72 })
-
     ui.action(left, "React to cue", "React", function()
         if waiting then
             waiting, ready = false, false
@@ -95,26 +200,20 @@ local function buildCombatLab(ctx, page)
             stateLabel.Text = "No active cue. Start a drill first."
             return
         end
-        local elapsed = math.max(0, math.floor((os.clock() - cueAt) * 1000 + 0.5))
+        local reaction = math.max(0, math.floor((os.clock() - cueAt) * 1000 + 0.5))
         ready, cueAt = false, nil
-        ctx.settings.lastReactionMs = elapsed
+        ctx.settings.lastReactionMs = reaction
         ctx.settings.drillCount = (tonumber(ctx.settings.drillCount) or 0) + 1
-        if (tonumber(ctx.settings.bestReactionMs) or 0) == 0 or elapsed < ctx.settings.bestReactionMs then
-            ctx.settings.bestReactionMs = elapsed
+        if (tonumber(ctx.settings.bestReactionMs) or 0) == 0 or reaction < ctx.settings.bestReactionMs then
+            ctx.settings.bestReactionMs = reaction
         end
-        lastLabel.Text = tostring(elapsed) .. " ms"
+        lastLabel.Text = tostring(reaction) .. " ms"
         bestLabel.Text = tostring(ctx.settings.bestReactionMs) .. " ms"
         countLabel.Text = tostring(ctx.settings.drillCount)
-        stateLabel.Text = "Recorded: " .. tostring(elapsed) .. " ms"
+        stateLabel.Text = "Recorded reaction: " .. tostring(reaction) .. " ms"
         ctx.save()
     end, { icon = "zap", desc = "Tap after the visual cue. Early taps count as false starts.", width = 72 })
-
-    ui.info(right, "M1 practice", "Read the rhythm of a chain; do not react to every animation twitch.", "activity")
-    ui.info(right, "M2 / Uppercut", "Compare startup and recovery, and learn to recognize feint attempts.", "shield")
-    ui.info(right, "Ultimate", "Study each style's visual tell in training; cue timing here is only a reaction exercise.", "eye")
-    ui.info(right, "Perfect Dodge", "Use this trainer to improve reaction consistency. It does not trigger or guarantee an in-game Perfect Dodge.", "search")
 end
-
 local function buildStyles(ctx, page)
     local ui = ctx.ui
     local left, right = makeTab(ctx, page, "Styles", "info")
