@@ -15,7 +15,7 @@ Leer junto con `docs/METHODOLOGY.md` (obligatoria). Última actualización: 2026
 ### Callbacks nativos de mapas (descubrimiento principal)
 - `TeleportFrame.setupFrames` (2 args) tiene prototipos anidados. El #2 contiene los callbacks de mapas.
 - `debug.getproto(frame.setupFrames, 2, true)` devuelve una tabla con los closures ACTIVOS de ese prototipo. Con el menú Teleport cerrado no hay ninguno
-  (T6/T7); con el menú abierto aparecen. El número y los IDs varían mucho según la sesión y el estado del menú (ver T1–T7); el catálogo tiene 61 mapas.
+  (T6/T7); con el menú abierto aparecen. El número y los IDs varían mucho según la sesión y el estado del menú (ver T1–T8); el catálogo tiene 61 mapas.
 - En cada callback: upvalue 2 = ID del mapa (número); upvalue 3 = definición del mapa (name, cframe, machines, skipTier, ...).
   Todos los closures vistos tienen exactamente 5 upvalues (T4 para el mapa 0; T7 `maxUp=5` en los 12 con el menú abierto).
 - Constantes del proto #2: cframe, teleportToPosition, getData, explorerHints, hint2, explorerMysteryCompleted, setLastTeleport, Fire.
@@ -25,7 +25,7 @@ Leer junto con `docs/METHODOLOGY.md` (obligatoria). Última actualización: 2026
   no quedó registrado.)
 - El proto #1 de setupFrames corresponde a MÁQUINAS (canTeleport, createMessagePopup, mensaje "You cannot teleport here yet!"), no a mapas.
 
-### Diagnósticos T1–T7 (solo lectura; horas de la consola del usuario)
+### Diagnósticos T1–T8 (solo lectura; horas de la consola del usuario)
 - 20:15:25 T1, menú en la pestaña con mapas 49–60 (el usuario la llama World 4): `callbacks=12`, un closure por ID 49..60.
 - 20:15:29 T1 otra vez: `callbacks=24`, cada ID 49–60 ×2.
 - 20:22:56 T2: `total=12 ids=12 dupIds=0`, upvalue 2 numérico en los 12.
@@ -46,7 +46,16 @@ Leer junto con `docs/METHODOLOGY.md` (obligatoria). Última actualización: 2026
   - 10:33:41, menú cerrado: `vis=false total=0 ids=0` → `SIN-CLOSURES`.
   - 10:37:05, menú abierto (pestaña del globo, ~2 s tras abrirlo): `vis=true total=12 ids=12 conCopias=0 maxUp=5` → `SIN-COPIAS`. Los IDs no se imprimieron.
   - Conclusión verificada: en esta sesión, con el menú cerrado no hay callbacks de mapa y al abrirlo aparecen 12 (uno por ID, sin copias).
+- 19:00:47 T8 (otra sesión, menú abierto sin tocar pestañas): `ids(17) 0..16`. Es decir, esta vez el menú se abrió con los mapas 0–16 (en T7 fueron 12): la pestaña inicial
+  no es siempre la misma.
+- T8, claves del módulo `TeleportFrame` (es un Component: `Tag:string`, metatabla con `__index`):
+  - funciones propias: `Construct`, `Start`, `buttons`, `closed`, `hasUnlockedMapInWorld`, `opened`, `removeFrames`, `setupFrames`, `teleportToPosition`;
+  - tablas/otros: `Started`, `Stopped`, `__index`, `__tostring`, `Symbol(Ancestors|Components|Extensions|InstancesToComponents|LockConstruct|Started|Trove)`, `Tag`.
+  - Metatabla (la línea pudo quedar cortada por la captura): `Construct`, `Destroy`, `FromInstance`, `GetAll`, `GetComponent`, `Start`, `Stop`, `WaitForInstance`, `__index`, `_instantiate`, `_setup`, `new`.
+  - Las firmas (argumentos) de estas funciones NO se han recuperado.
 - Ruta de UI confirmada: `PlayerGui.MainUI.Menus.TeleportFrame` (propiedad Visible) y `...TeleportFrame.Main.List.Holder` (ScrollingFrame, por un mensaje de error de consola).
+- Consola del 18:55 (otra sesión): aviso `RunService:UnbindFromRenderStep removed different functions with same reference name eggPositions 2 times`, un segundo después de
+  `BrawlEmpire: icono no registrado: repeat`. Origen del `eggPositions` NO identificado (podría ser el juego o el hub). La búsqueda de código de GitHub no devolvió resultados (índice incompleto).
 
 ### Datos
 - Catálogo de mapas: 61 entradas, IDs 0–60 (0 = Christmas Event, 1 = Spawn, 60 = Fire Kingdom). Campos vistos: name, cframe,
@@ -70,15 +79,15 @@ Leer junto con `docs/METHODOLOGY.md` (obligatoria). Última actualización: 2026
   Su comentario ("un callback por mapa desbloqueado") sigue sin respaldo.
 
 ## INFERIDO (no tratar como hecho)
-- Hipótesis de trabajo (la más coherente con T1–T7, NO probada): los callbacks de un mundo se crean al construirse sus filas en el menú (al abrirlo y,
-  probablemente, al mostrar la pestaña de ese mundo); cada reconstrucción añade closures nuevos y los viejos siguen vivos hasta recolectarse; cerrado el menú
-  desaparecen en minutos. Encaja con: T1 12→24 y T3 ×3 tras alternar pestañas, T5 con los 61 IDs tras recorrer las pestañas, T6/T7 con 0 cerrado y 12 abierto.
-  Faltan: qué 12 IDs hay al abrir (¿49–60 como en T1?), si cambiar de pestaña añade los IDs de ese mundo, y cuándo exactamente desaparecen.
+- Los nombres `opened`, `closed`, `setupFrames`, `removeFrames` sugieren este ciclo: al abrirse el menú se construyen las filas (y con ellas los callbacks) y al cerrarse se
+  eliminan. Encaja con T6/T7 (0 cerrado, 12 abierto) pero NO está probado ni se sabe qué llama a qué.
+- Hipótesis de trabajo sobre los duplicados (coherente con T1–T8, NO probada): cada reconstrucción de filas (abrir el menú y, probablemente, mostrar la pestaña de un mundo)
+  añade closures nuevos; los viejos siguen vivos hasta recolectarse. Encaja con T1 12→24, T3 ×3, T5 con los 61 IDs y T7 0/12.
+- `hasUnlockedMapInWorld` parece una comprobación nativa de mapas desbloqueados por mundo; argumentos y resultado desconocidos.
 - CORREGIDO: la idea "los mapas bloqueados no tienen callback vivo (17 de 61)" NO está respaldada: esos 17 eran probablemente una sola pestaña (IDs 0–16).
   Qué pasa con un mapa bloqueado no se ha probado (la cuenta de pruebas parece tenerlo casi todo desbloqueado; haría falta una cuenta secundaria).
 - Los saltos de `ids` en T5 (17, +13, +19, +12) suman 61 y podrían ser mundos enteros añadidos uno tras otro; no se sabe si fue el juego o acciones del usuario.
-- Si las copias comparten todos sus upvalues, elegir cualquiera ejecuta el mismo código sobre el mismo estado. Solo visto en 4 IDs y 2 copias (T5);
-  T6 y T7 no tenían copias que comparar.
+- Si las copias comparten todos sus upvalues, elegir cualquiera ejecuta el mismo código sobre el mismo estado. Solo visto en 4 IDs y 2 copias (T5).
 - Las filas del menú se crean dinámicamente: un error de consola (20:08:22, script del usuario/executor) indica que un hijo terminado en "Kingdom" no existía
   en `...List.Holder` en ese momento. Una sola observación.
 - El huevo Christmas 2026 pertenece al mapa 0: se resuelve por nombre ("Christmas Event"), no por un campo `requiredMap`.
@@ -88,9 +97,10 @@ Leer junto con `docs/METHODOLOGY.md` (obligatoria). Última actualización: 2026
   click al callback; por eso `Activate`/`firesignal` no funcionaban. No verificado en detalle.
 
 ## DESCONOCIDO / PENDIENTE
-- Qué IDs de mapa existen al abrir el menú y cuáles se añaden al cambiar de pestaña (T8 propuesto).
-- Qué funciones del módulo TeleportFrame (u otro controller) abren el menú o cambian de pestaña de forma nativa; sin una, el hub tendría que pedir al usuario
-  que abra el menú. No se simulan clics (METHODOLOGY).
+- Si es seguro y útil llamar a `opened`/`setupFrames`/`buttons` desde el hub: se desconocen sus argumentos y efectos. NO invocar sin recuperarlos; mientras tanto el hub
+  debe pedir al usuario que abra el menú Teleport.
+- Qué pestaña abre el menú por defecto (0–16 en T8; 12 IDs en T7) y qué IDs aparecen al cambiar de pestaña.
+- Origen y efecto del aviso `eggPositions` (posible doble `BindToRenderStep`): relevante para el objetivo B (no duplicar conexiones). Hay que localizar quién lo enlaza.
 - Si en una sesión recién unida, sin haber abierto nunca el menú, hay callbacks (T5 empezó 17 s tras unirse pero ya con 34 closures; no se sabe si el menú se había abierto).
 - Si todas las copias de cada mapa comparten los mismos upvalues (cuando haya copias).
 - Si un callback de un mapa bloqueado teletransporta o el juego lo rechaza (requiere cuenta secundaria); el caso C de la tabla depende de ello.
@@ -109,7 +119,7 @@ Leer junto con `docs/METHODOLOGY.md` (obligatoria). Última actualización: 2026
 - `testhub.lua` apunta a `Modules/RCU.loader.lua` desde el commit 1404193 (rama de pruebas).
 - Se elimina Activate/firesignal/callbacks de botones SOLO de la ruta Go to egg's map; Auto Hatch y diagnósticos conservan los suyos.
 - Consecuencia de T6/T7: `MapNav.nativeCallback` solo encuentra callbacks si el menú Teleport está abierto (y, por la hipótesis, en la pestaña del mundo del mapa).
-  El mensaje actual ("abre el menú una vez") es necesario, pero puede ser insuficiente para mapas de otro mundo. No se cambia código hasta T8.
+  El mensaje actual ("abre el menú una vez") es necesario, pero puede ser insuficiente para mapas de otro mundo.
 - Riesgo conocido sin corregir: con copias duplicadas, `nativeCallback` elige el primer closure que coincide; el elegido no está determinado.
 
 ## Pruebas pendientes en Delta (no se han ejecutado)
@@ -134,4 +144,5 @@ Precondición provisional: antes de A/B, abrir el menú Teleport en la pestaña 
 - Imprimir listas largas de IDs en una sola línea: la consola de Delta/Roblox las corta en el borde (T3).
 - RCU-T5 (vigilancia de 90 s): corrió por duplicado y no registra las acciones del usuario. Futuros diagnósticos: una sola ejecución, una sola muestra con hora real
   (`os.date`) y una sola acción del usuario por ejecución.
-- RCU-T6: con `total=0` imprimía `idsDivergentes=0`, que se lee como "todo igual" cuando no había datos. Los diagnósticos deben dar un veredicto explícito que distinga "sin datos" de "iguales" (T7 ya lo hace).
+- RCU-T6: con `total=0` imprimía `idsDivergentes=0`, que se lee como "todo igual" cuando no había datos. Los diagnósticos deben dar un veredicto explícito que distinga "sin datos" de "iguales".
+- Encadenar diagnósticos sin pasar a las pruebas funcionales: tras T8 hay base suficiente para probar el hub (casos A–F); no añadir más diagnósticos sin una pregunta que bloquee esas pruebas.
