@@ -7,8 +7,8 @@ No se modificó `main` ni los archivos de implementación de RCU.
 ## Loader universal
 
 Archivo: `Modules/Universal.loader.lua`
-Commit fijado desde el bootstrap del Hub: `36703c7c9d645830f788ceeab5efa590ccbbdeae`
-El contenido en ese commit coincide con el blob actual del loader: `7ce1ee224d2d436e8f4e4a758937381c06854a22`.
+Commit fijado desde el bootstrap del Hub: `8663bf4038b6ac964899709cad6be4ecc9b6bf3a`
+Blob del loader endurecido: `f9e75df233597d39f86b917b2442d8659b350533`.
 
 Contrato por módulo: `Id`, `Name`, `Api`, `GameIds`, `PlaceIds`, `Entry`, `Commit`.
 
@@ -31,7 +31,7 @@ Contrato por módulo: `Id`, `Name`, `Api`, `GameIds`, `PlaceIds`, `Entry`, `Comm
 
 `testhub.lua` contiene el bloque `UNIVERSAL MODULE LOADER (TEST)` cerca de la línea 3065.
 
-- Descarga `Modules/Universal.loader.lua` desde el commit fijo `36703c7c9d645830f788ceeab5efa590ccbbdeae`.
+- Descarga `Modules/Universal.loader.lua` desde el commit fijo `8663bf4038b6ac964899709cad6be4ecc9b6bf3a`.
 - Compila y ejecuta el loader en una tarea asíncrona.
 - Espera `modulesReady` antes de ejecutar `Core.Modules.boot()`.
 - Si falla la descarga/compilación/registro, informa el error y libera la espera para que Free no quede bloqueado.
@@ -68,3 +68,10 @@ El usuario confirmó que la prueba aislada cargó correctamente en Delta. La int
 - No editar `Modules/RCU.module.lua` ni `Modules/RCU.loader.lua` mientras Claude trabaja en RCU.
 - No añadir juegos con IDs inferidos.
 - Linkvertise permanece aplazado.
+
+
+## Manifest validation hardening — 2026-12-18
+
+El loader ahora rechaza listas de IDs ausentes/vacías, dispersas, con tipos incorrectos o valores que no sean enteros positivos. La coincidencia GameId/PlaceId usa la misma política OR del Core y los entrypoints con rutas que contienen `..` se rechazan. El bootstrap del Hub quedó actualizado al SHA nuevo del loader.
+
+Estas reglas están verificadas por inspección estática; las pruebas negativas del manifiesto siguen pendientes en runtime.
