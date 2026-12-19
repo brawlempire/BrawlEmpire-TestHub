@@ -1301,9 +1301,12 @@ do -- helpers privados: los locales de este bloque se liberan al terminar
 	local M = Core.Modules
 	local env = (getgenv and getgenv()) or _G
 	local registry, order, active, states, loading = {}, {}, {}, {}, {}
-	local function readonly(source, name)
+	local function readonly(source, name, project)
 		local proxy = setmetatable({}, {
-			__index = source,
+			__index = function(_, key)
+				local value = source[key]
+				return project and project(value) or value
+			end,
 			__newindex = function() error("Core.Modules." .. name .. " is read-only", 2) end,
 			__iter = function() return next, source, nil end,
 			__len = function() return #source end,
@@ -1312,7 +1315,8 @@ do -- helpers privados: los locales de este bloque se liberan al terminar
 		return proxy
 	end
 	M.registry, M.order = readonly(registry, "registry"), readonly(order, "order")
-	M.active, M.state, M.loading = readonly(active, "active"), readonly(states, "state"), readonly(loading, "loading")
+	M.active, M.state, M.loading = readonly(active, "active", function(inst) return inst and true or nil end),
+		readonly(states, "state"), readonly(loading, "loading")
 	local listeners = {}
 	local function emit() -- snapshot: los listeners pueden suscribirse/cancelarse durante una notificacion
 		for _, fn in ipairs(table.clone(listeners)) do
@@ -1352,12 +1356,27 @@ do -- helpers privados: los locales de este bloque se liberan al terminar
 		end
 		return { generation = requestGeneration, id = targetId }
 	end
+	local function scheduleQueuedResolve(id, operation)
+		if operation and operation.retryGeneration == requestGeneration and M.selected == id
+			and registry[id] and not Core.closed then
+			task.defer(function()
+				local def = registry[id]
+				if not Core.closed and M.selected == id and def and matches(def)
+					and Core.Auth.has(def.Tier or "free") then
+					M.resolve()
+				end
+			end)
+		end
+	end
 	local function clearLoad(id, token)
 		if loadTokens[id] == token then
 			loadTokens[id] = nil
 			loading[id] = nil
 		end
-		if unloading[id] == token then unloading[id] = nil end
+		if unloading[id] == token then
+			unloading[id] = nil
+			scheduleQueuedResolve(id, token)
+		end
 	end
 	local function matches(def) -- GameId (universo) o PlaceId REALES: se leen de `game` en cada comprobacion.
 		local gid, pid = game.GameId, game.PlaceId -- Core.Experience es solo informativo: modificarlo no puede falsear la validacion
@@ -1526,7 +1545,13 @@ do -- helpers privados: los locales de este bloque se liberan al terminar
 		local def = registry[id]
 		if not def then return false, "modulo no registrado" end
 		if active[id] then return true, "active" end
-		if unloading[id] then return false, "el modulo sigue descargandose o cancelandose" end
+		if unloading[id] then
+			if M.selected == id then
+				unloading[id].retryGeneration = requestGeneration
+				return true, "queued"
+			end
+			return false, "el modulo sigue descargandose o cancelandose"
+		end
 		if loadTokens[id] then
 			local pending = loadTokens[id]
 			if not pending.cancelled and pending.generation == requestGeneration then return true, "loading" end
@@ -1600,9 +1625,11 @@ do -- helpers privados: los locales de este bloque se liberan al terminar
 			if not ok then warn("BrawlEmpire modulo " .. id .. " (OnUnload):", err) end
 		end
 		teardown(inst)
+		local retry = unloading[id] == inst and inst.retryGeneration == requestGeneration and M.selected == id
 		if unloading[id] == inst then unloading[id] = nil end
 		if registry[id] then states[id] = "registered" end
 		emit()
+		if retry then scheduleQueuedResolve(id, { retryGeneration = requestGeneration }) end
 		return true
 	end
 
