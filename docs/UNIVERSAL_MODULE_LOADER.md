@@ -75,3 +75,17 @@ El usuario confirmó que la prueba aislada cargó correctamente en Delta. La int
 El loader ahora rechaza listas de IDs ausentes/vacías, dispersas, con tipos incorrectos o valores que no sean enteros positivos. La coincidencia GameId/PlaceId usa la misma política OR del Core y los entrypoints con rutas que contienen `..` se rechazan. El bootstrap del Hub quedó actualizado al SHA nuevo del loader.
 
 Estas reglas están verificadas por inspección estática; las pruebas negativas del manifiesto siguen pendientes en runtime.
+
+## Untitled Boxing Game — V0.1 integration
+
+- GameId (UniverseId): `4730278139`.
+- PlaceId: `13621938427`.
+- Module: `Modules/UntitledBoxing.module.lua` (`untitled-boxing-game`).
+- Entrypoint: `Modules/UntitledBoxing.loader.lua`.
+- Entrypoint commit pinned in the manifest: `e6aaf44b9706a26d0c9812d7c1518c81360a100c`.
+- Module source commit pinned by the entrypoint: `d7df82446de4769272a81b5c4579a4bdd940248f`.
+- Universal loader commit pinned by `testhub.lua`: `0324716edadd60b4846b4a6a9e7f8571a8c94f39`.
+
+V0.1 provides a Home page, PC/mobile control reference, manual Combat Lab reaction drills for M1/M2-Uppercut/Ultimate/Feint/Dash scenarios, a style study notebook, manual Ranked result tracking, and settings persisted through Core module settings. It does not inspect opponents or automate live PvP inputs (dodge, block, counter, punch).
+
+The selector remains generic: the manifest entry registers only when the real `game.GameId` or `game.PlaceId` matches UBG. Core.Modules independently rechecks compatibility before loading.
