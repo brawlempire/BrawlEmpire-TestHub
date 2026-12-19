@@ -13,49 +13,49 @@ local function buildHome(ctx, page)
     local ui = ctx.ui
     local left, right = makeTab(ctx, page, "Untitled Boxing Game", "activity")
     ui.info(left, "Module version", ctx.version, "info")
-    ui.info(left, "Detected PlaceId", tostring(game.PlaceId), "map")
+    ui.info(left, "Detected PlaceId", tostring(game.PlaceId), "compass")
     ui.info(left, "Detected UniverseId", tostring(game.GameId), "globe")
-    ui.info(left, "Platform profile", ctx.settings.platform or "PC", "smartphone")
-    ui.info(left, "Combat Lab", "Manual reaction practice", "target")
-    ui.info(right, "Supported experience", "PlaceId 13621938427", "check-circle")
-    ui.info(right, "Compatibility", "PC and Android interface profiles", "monitor-smartphone")
+    ui.info(left, "Platform profile", ctx.settings.platform or "PC", "info")
+    ui.info(left, "Combat Lab", "Manual reaction practice", "search")
+    ui.info(right, "Supported experience", "PlaceId 13621938427", "circle_check")
+    ui.info(right, "Compatibility", "PC and Android interface profiles", "info")
     ui.info(right, "Combat safety", "No automated PvP actions or opponent inspection.", "shield")
     ui.action(left, "Open Controls", "Open", function()
         ctx.notify("UBG", "Choose Controls from the module tabs.", "Info")
-    end, { icon = "book-open", desc = "Quick reference for PC and mobile controls.", width = 72 })
+    end, { icon = "info", desc = "Quick reference for PC and mobile controls.", width = 72 })
 end
 
 local function buildControls(ctx, page)
     local ui = ctx.ui
-    local left, right = makeTab(ctx, page, "Controls", "gamepad-2")
+    local left, right = makeTab(ctx, page, "Controls", "swords")
     local platform = ctx.settings.platform or "PC"
-    local profile = ui.info(left, "Active profile", platform, "monitor-smartphone")
+    local profile = ui.info(left, "Active profile", platform, "info")
     ui.dropdown(left, "Platform profile", { "PC", "Android / Mobile" }, function(value)
         ctx.settings.platform = value
         profile.Text = value
         ctx.save()
     end)
-    ui.info(left, "PC · Dash", "Space", "move")
+    ui.info(left, "PC · Dash", "Space", "compass")
     ui.info(left, "PC · Block", "F", "shield")
-    ui.info(left, "PC · Light punch", "M1", "hand")
+    ui.info(left, "PC · Light punch", "M1", "swords")
     ui.info(left, "PC · Heavy punch", "M2", "zap")
-    ui.info(left, "PC · Feint", "M2 + M1", "repeat")
-    ui.info(left, "PC · Quickstep", "Shift", "move-horizontal")
-    ui.info(right, "Android / Mobile", "Use the live on-screen controls. The public game description does not specify a complete touch-button map.", "smartphone")
-    ui.info(right, "Important", "Controls can change with updates and platform. Verify the current HUD before relying on a binding.", "alert-circle")
+    ui.info(left, "PC · Feint", "M2 + M1", "refresh")
+    ui.info(left, "PC · Quickstep", "Shift", "compass")
+    ui.info(right, "Android / Mobile", "Use the live on-screen controls. The public game description does not specify a complete touch-button map.", "info")
+    ui.info(right, "Important", "Controls can change with updates and platform. Verify the current HUD before relying on a binding.", "warning")
     ui.info(right, "Training tip", "Practice one action at a time before combining dash, block and punches.", "graduation-cap")
 end
 
 local function buildCombatLab(ctx, page)
     local ui = ctx.ui
-    local left, right = makeTab(ctx, page, "Combat Lab", "target")
+    local left, right = makeTab(ctx, page, "Combat Lab", "search")
     local scenarios = { "M1 chain", "M2 / Uppercut", "Ultimate", "Feint", "Dash approach" }
     local scenario = ctx.settings.practiceScenario or scenarios[1]
     local stateLabel = ui.info(left, "Drill status", "Ready", "activity")
-    local scenarioLabel = ui.info(left, "Scenario", scenario, "crosshair")
-    local lastLabel = ui.info(left, "Last reaction", tostring(ctx.settings.lastReactionMs or 0) .. " ms", "timer")
+    local scenarioLabel = ui.info(left, "Scenario", scenario, "search")
+    local lastLabel = ui.info(left, "Last reaction", tostring(ctx.settings.lastReactionMs or 0) .. " ms", "clock")
     local bestLabel = ui.info(left, "Best reaction", tostring(ctx.settings.bestReactionMs or 0) .. " ms", "trophy")
-    local countLabel = ui.info(right, "Completed drills", tostring(ctx.settings.drillCount or 0), "bar-chart-3")
+    local countLabel = ui.info(right, "Completed drills", tostring(ctx.settings.drillCount or 0), "activity")
     local noteLabel = ui.info(right, "Mode", "Manual cue trainer — does not read live attacks.", "shield")
     ui.dropdown(left, "Practice scenario", scenarios, function(value)
         scenario = value
@@ -82,7 +82,7 @@ local function buildCombatLab(ctx, page)
             waiting, ready, cueAt = false, true, os.clock()
             stateLabel.Text = "CUE: " .. scenario .. " — REACT!"
         end)
-    end, { icon = "play", desc = "Shows a randomized visual cue for a manual reaction test.", width = 72 })
+    end, { icon = "activity", desc = "Shows a randomized visual cue for a manual reaction test.", width = 72 })
 
     ui.action(left, "React to cue", "React", function()
         if waiting then
@@ -112,16 +112,16 @@ local function buildCombatLab(ctx, page)
     ui.info(right, "M1 practice", "Read the rhythm of a chain; do not react to every animation twitch.", "activity")
     ui.info(right, "M2 / Uppercut", "Compare startup and recovery, and learn to recognize feint attempts.", "shield")
     ui.info(right, "Ultimate", "Study each style's visual tell in training; cue timing here is only a reaction exercise.", "eye")
-    ui.info(right, "Perfect Dodge", "Use this trainer to improve reaction consistency. It does not trigger or guarantee an in-game Perfect Dodge.", "target")
+    ui.info(right, "Perfect Dodge", "Use this trainer to improve reaction consistency. It does not trigger or guarantee an in-game Perfect Dodge.", "search")
 end
 
 local function buildStyles(ctx, page)
     local ui = ctx.ui
-    local left, right = makeTab(ctx, page, "Styles", "book-open")
-    ui.info(left, "Style reference", "Use this page as a personal study notebook; verify current style details in-game.", "book-open")
-    ui.info(left, "Matchup notes", "Record range, pressure, recovery and habits you observe during fair play.", "notebook-pen")
+    local left, right = makeTab(ctx, page, "Styles", "info")
+    ui.info(left, "Style reference", "Use this page as a personal study notebook; verify current style details in-game.", "info")
+    ui.info(left, "Matchup notes", "Record range, pressure, recovery and habits you observe during fair play.", "info")
     ui.info(right, "Meta status", "No live tier ranking is asserted by this V0.1 module.", "info")
-    ui.info(right, "Suggested review", "Compare your own results by style before changing your Ranked strategy.", "chart-no-axes-combined")
+    ui.info(right, "Suggested review", "Compare your own results by style before changing your Ranked strategy.", "activity")
 end
 
 local function buildRanked(ctx, page)
@@ -130,7 +130,7 @@ local function buildRanked(ctx, page)
     local wins = ui.info(left, "Wins", tostring(ctx.settings.rankedWins or 0), "check")
     local losses = ui.info(left, "Losses", tostring(ctx.settings.rankedLosses or 0), "x")
     local draws = ui.info(left, "Draws", tostring(ctx.settings.rankedDraws or 0), "minus")
-    local total = ui.info(left, "Matches recorded", tostring(ctx.settings.rankedTotal or 0), "list-ordered")
+    local total = ui.info(left, "Matches recorded", tostring(ctx.settings.rankedTotal or 0), "activity")
     local result = ctx.settings.lastRankedResult or "Win"
     ui.dropdown(left, "Match result", { "Win", "Loss", "Draw" }, function(value)
         result = value
@@ -148,7 +148,7 @@ local function buildRanked(ctx, page)
         ctx.save()
         ctx.notify("Ranked Tracker", result .. " recorded.", "Success")
     end, { icon = "save", desc = "Manual record only; no Ranked data is read from the game.", width = 76 })
-    ui.info(right, "Data source", "Your manual entries, saved locally in Hub settings.", "database")
+    ui.info(right, "Data source", "Your manual entries, saved locally in Hub settings.", "info")
     ui.info(right, "Privacy", "No opponent data, remotes or private game state is collected.", "shield")
 end
 
@@ -165,7 +165,7 @@ local function buildSettings(ctx, page)
         ctx.settings.bestReactionMs = 0
         ctx.save()
         ctx.notify("Combat Lab", "Training statistics reset.", "Success")
-    end, { icon = "refresh-cw", desc = "Clears reaction-drill counts and times.", width = 76 })
+    end, { icon = "refresh", desc = "Clears reaction-drill counts and times.", width = 76 })
     ui.action(left, "Reset Ranked records", "Reset", function()
         ctx.settings.rankedWins = 0
         ctx.settings.rankedLosses = 0
@@ -173,7 +173,7 @@ local function buildSettings(ctx, page)
         ctx.settings.rankedTotal = 0
         ctx.save()
         ctx.notify("Ranked Tracker", "Manual records reset.", "Success")
-    end, { icon = "refresh-cw", desc = "Clears your manually recorded match results.", width = 76 })
+    end, { icon = "refresh", desc = "Clears your manually recorded match results.", width = 76 })
     ui.info(right, "Saved settings", "Training and Ranked records persist through the Hub's module settings.", "save")
     ui.info(right, "Automation", "Automatic dodging, blocking, counters and attacks are not part of this module.", "shield")
 end
@@ -202,9 +202,9 @@ local definition = {
     },
     Tabs = {
         { Name = "UBG Home", Icon = "activity", Build = buildHome },
-        { Name = "Controls", Icon = "gamepad-2", Build = buildControls },
-        { Name = "Combat Lab", Icon = "target", Build = buildCombatLab },
-        { Name = "Styles", Icon = "book-open", Build = buildStyles },
+        { Name = "Controls", Icon = "swords", Build = buildControls },
+        { Name = "Combat Lab", Icon = "search", Build = buildCombatLab },
+        { Name = "Styles", Icon = "info", Build = buildStyles },
         { Name = "Ranked", Icon = "trophy", Build = buildRanked },
         { Name = "Settings", Icon = "settings", Build = buildSettings },
     },
