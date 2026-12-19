@@ -79,7 +79,7 @@ local function validEntry(entry)
     if type(entry.Entry) ~= "string" or not entry.Entry:match("^[%w%._/%-]+%.lua$") then
         return false, "invalid Entry path"
     end
-    if entry.Entry:find("%.%.", 1, true) or entry.Entry:sub(1, 1) == "/" then
+    if entry.Entry:find("..", 1, true) or entry.Entry:sub(1, 1) == "/" then
         return false, "Entry path traversal is not allowed"
     end
     if type(entry.Commit) ~= "string" or not entry.Commit:match("^[%da-fA-F]+$") or #entry.Commit ~= 40 then
