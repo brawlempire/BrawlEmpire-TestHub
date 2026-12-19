@@ -21,7 +21,7 @@ local MANIFEST = {
             GameIds = { 7178032757 },
             PlaceIds = { 74260430392611 },
             Entry = "Modules/RCU.loader.lua",
-            Commit = "68b937d11ed5cad335e2cd4fba557b8e09d69418",
+            Commit = "ec5487f8f05911497d934c0a0cd5f202caa4c4bb",
         },
     },
 }
