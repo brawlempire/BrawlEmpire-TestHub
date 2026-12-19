@@ -1729,6 +1729,9 @@ do -- helpers privados: los locales de este bloque se liberan al terminar
 		if not def then return false, "modulo no registrado" end
 		Core.Experience.refresh()
 		if not matches(def) then
+			-- Una seleccion incompatible tambien reemplaza la solicitud anterior:
+			-- una carga suspendida no debe activarse despues de cambiar el selector.
+			advanceRequest(nil)
 			M.selected = id
 			states[id] = "incompatible"
 			emit()
