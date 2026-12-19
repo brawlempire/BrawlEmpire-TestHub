@@ -2,6 +2,7 @@
 -- Loads the pinned base Modules/RCU.module.lua and applies the small, verified edits from
 -- Modules/patches/RCU_native_teleport.patch.lua at load time. Every anchor must match exactly once;
 -- otherwise the overlay is NOT applied and the unpatched base is loaded (old behaviour, with a warning).
+-- The last two edits add the "Auto route" button (map -> egg -> Auto Hatch) without touching the three existing actions.
 -- Retire this file once the edits are folded into RCU.module.lua.
 local BASE_SHA = "cc6f27b82f7b88d17f5df6df777ff9ac6ee3726b"
 local BASE_URL = "https://raw.githubusercontent.com/brawlempire/BrawlEmpire-TestHub/" .. BASE_SHA .. "/Modules/RCU.module.lua"
@@ -105,6 +106,161 @@ local EDITS = {
                 info.current = true]===] },
     { [===[desc = "Activates the selected map's real native Teletransportarse button, then verifies the map change."]===],
       [===[desc = "Runs the game's own native teleport callback for the selected egg's map, then verifies arrival."]===] },
+    { [===[ui.action(left, "Go to egg's map", "Go", function()]===],
+      [===[-- Auto route (test-branch overlay): remember the callbacks of the three existing actions so a
+    -- single button can run them in order. The original actions themselves are not modified.
+    local routeSteps = {}
+    local routeBaseAction = ui.action
+    pcall(function()
+        ui.action = function(...)
+            local _, title, _, callback = ...
+            if type(title) == "string" and type(callback) == "function" then routeSteps[title] = callback end
+            return routeBaseAction(...)
+        end
+    end)
+    ui.action(left, "Go to egg's map", "Go", function()]===] },
+    { [===[end, { icon = "play", desc = "Uses the game's own Auto button. No direct remotes.", width = 76 })]===],
+      [===[end, { icon = "play", desc = "Uses the game's own Auto button. No direct remotes.", width = 76 })
+    pcall(function() ui.action = routeBaseAction end)
+
+    -- One button: native map teleport -> walk to the selected egg -> Auto Hatch once the game reports
+    -- an egg in range. Each step is the existing action; the next one starts only after a real result.
+    local routeRun = 0
+    ui.action(left, "Auto route: map → egg → Auto Hatch", "Run", function()
+        local eggName = selectedEgg
+        if not eggName then
+            ctx.notify("Egg Automation", "Select an egg first.", "Warning")
+            return
+        end
+        local goMap = routeSteps["Go to egg's map"]
+        local goEgg = routeSteps["Travel to selected egg"]
+        local toggleAuto = routeSteps["Toggle native Auto Hatch"]
+        if not (goMap and goEgg and toggleAuto) then
+            ctx.notify("Egg Automation", "Auto route unavailable: a required step was not registered.", "Error")
+            return
+        end
+        routeRun += 1
+        local myRoute = routeRun
+        task.spawn(function()
+            local stepRun = nil
+            local function cancelled()
+                -- A newer route, Stop egg travel or any other travel command cancels this route.
+                return myRoute ~= routeRun or (stepRun ~= nil and stepRun ~= travelRun)
+            end
+            local function finish(message, kind)
+                if myRoute == routeRun then
+                    travelStatus.Text = message
+                    ctx.notify("Egg Automation", message, kind)
+                end
+            end
+            local function runStep(fn, label, good, bad, seconds)
+                local marker = "Route: " .. label
+                travelStatus.Text = marker
+                local before = travelRun
+                fn()
+                if travelRun == before and travelStatus.Text == marker then
+                    return "fail", label .. " step did not start"
+                end
+                stepRun = travelRun
+                local deadline = os.clock() + seconds
+                while os.clock() < deadline do
+                    if cancelled() then return "cancelled" end
+                    local text = travelStatus.Text
+                    for _, prefix in ipairs(good) do
+                        if string.sub(text, 1, #prefix) == prefix then return "ok", text end
+                    end
+                    for _, prefix in ipairs(bad) do
+                        if string.sub(text, 1, #prefix) == prefix then return "fail", text end
+                    end
+                    task.wait(0.25)
+                end
+                return "timeout", travelStatus.Text
+            end
+
+            -- 1) Map: the existing native teleport step (it skips itself when already on the map).
+            local result, detail = runStep(goMap, "map", { "On map: " },
+                { "Map locked", "Native teleport unavailable", "Teleport not confirmed", "Invalid egg mapping" }, 45)
+            if result == "cancelled" then return end
+            if result ~= "ok" then
+                local hint = detail == "Native teleport unavailable"
+                    and " Open the Teleport menu on the egg's world tab and run the route again." or ""
+                finish("Auto route stopped at the map step: " .. tostring(detail) .. "." .. hint, "Warning")
+                return
+            end
+
+            -- 2) Walk to the egg. Right after a teleport the egg may not be streamed in yet: retry briefly.
+            local attempts = 0
+            repeat
+                attempts += 1
+                result, detail = runStep(goEgg, "egg", { "Arrived near ", "Already in range" },
+                    { "Egg not loaded", "Position unavailable", "Character unavailable", "No reachable path",
+                      "Path interrupted", "Character changed", "Reached path end" }, 180)
+                if result == "fail" and detail == "Egg not loaded" and attempts < 8 then
+                    local resume = os.clock() + 1.5
+                    while os.clock() < resume do
+                        if cancelled() then return end
+                        task.wait(0.25)
+                    end
+                    result = "retry"
+                end
+            until result ~= "retry"
+            if result == "cancelled" then return end
+            if result ~= "ok" then
+                finish("Auto route stopped at the egg step: " .. tostring(detail) .. ".", "Warning")
+                return
+            end
+
+            -- 3) Auto Hatch: only when the game itself reports an egg in range and its Auto button is usable.
+            local E, eggWhy = controller("EggController")
+            if not E then
+                finish("Auto route stopped: EggController unavailable (" .. short(eggWhy) .. ").", "Error")
+                return
+            end
+            local current, seenEgg
+            local readyDeadline = os.clock() + 8
+            while os.clock() < readyDeadline do
+                if cancelled() then return end
+                local okEgg, value = pcall(function() return E:getCurrentEgg() end)
+                if okEgg and type(value) == "string" and value ~= "" then
+                    seenEgg = value
+                    if findNativeAutoButton() then
+                        current = value
+                        break
+                    end
+                end
+                task.wait(0.25)
+            end
+            if not current then
+                if seenEgg then
+                    finish("Near " .. seenEgg .. ", but the Egg Display's Auto button is not available. Open the Egg Display and use Toggle native Auto Hatch.", "Warning")
+                else
+                    finish("Arrived, but the game does not report an egg in range. Auto Hatch was not started.", "Warning")
+                end
+                return
+            end
+            local okState, active = pcall(function() return E:isAutoHatching() end)
+            if not okState then
+                finish("Auto route stopped: cannot read the Auto Hatch state.", "Error")
+                return
+            end
+            if active then
+                finish("Auto route complete: Auto Hatch was already active near " .. current .. ".", "Success")
+                return
+            end
+            toggleAuto()
+            local startDeadline = os.clock() + 6
+            while os.clock() < startDeadline do
+                if cancelled() then return end
+                task.wait(0.25)
+                local okNow, now = pcall(function() return E:isAutoHatching() end)
+                if okNow and now then
+                    finish("Auto route complete: Auto Hatch started near " .. current .. ".", "Success")
+                    return
+                end
+            end
+            finish("Arrived near " .. current .. ", but Auto Hatch did not start. Use Toggle native Auto Hatch.", "Warning")
+        end)
+    end, { icon = "navigation", desc = "Runs Go to egg's map, Travel to selected egg and Toggle native Auto Hatch in order, checking each result. Stop egg travel cancels it.", width = 76 })]===] },
 }
 
 local function applyOverlay(text)
