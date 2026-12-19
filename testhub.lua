@@ -3175,7 +3175,7 @@ local function bootModulesWhenReady()
 	if not Core.closed then Core.Modules.boot() end
 end
 task.spawn(function()
-	local url = "https://raw.githubusercontent.com/brawlempire/BrawlEmpire-TestHub/36703c7c9d645830f788ceeab5efa590ccbbdeae/Modules/Universal.loader.lua"
+	local url = "https://raw.githubusercontent.com/brawlempire/BrawlEmpire-TestHub/8663bf4038b6ac964899709cad6be4ecc9b6bf3a/Modules/Universal.loader.lua"
 	local ok, err = pcall(function()
 		local source = game:HttpGet(url)
 		assert(type(source) == "string" and #source > 100, "universal loader download failed")
