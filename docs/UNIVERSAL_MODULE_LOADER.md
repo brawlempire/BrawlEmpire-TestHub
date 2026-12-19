@@ -1,7 +1,7 @@
 # Universal Module Loader — integración en test branch
 
 Branch: `test/rcu-module-sync`
-Estado: **integrado en `testhub.lua`; loader fijado por commit SHA; RCU sigue siendo el único módulo del manifiesto.**
+Estado: **integrado en `testhub.lua`; loader fijado por commit SHA; RCU y Untitled Boxing Game están registrados en el manifiesto.**
 No se modificó `main` ni los archivos de implementación de RCU.
 
 ## Loader universal
@@ -24,7 +24,7 @@ Contrato por módulo: `Id`, `Name`, `Api`, `GameIds`, `PlaceIds`, `Entry`, `Comm
 
 - RCU: GameId `7178032757`, PlaceId `74260430392611`.
 - Entry: `Modules/RCU.loader.lua`.
-- Commit del entrypoint fijado en el manifiesto: `68b937d11ed5cad335e2cd4fba557b8e09d69418`.
+- Commit del entrypoint fijado en el manifiesto: `b95d9af1490ffe5acf23bc21374b277c11288ced`.
 - No se modificaron `Modules/RCU.module.lua` ni `Modules/RCU.loader.lua` en esta integración.
 
 ## Integración en el Hub
