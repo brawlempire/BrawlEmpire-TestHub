@@ -17,6 +17,25 @@ No se modificó código de ejecución durante esta auditoría. No se tocaron `ma
 - **INFERIDO — escenario:** consecuencia posible del flujo; requiere una prueba controlada en Delta para confirmar el comportamiento en runtime.
 - **LATENTE:** configuración actual segura, pero el validador permite una configuración futura insegura o ambigua.
 
+## Estado de correcciones — 2026-12-18
+
+**Los seis hallazgos de este informe ya tienen corrección de código en `test/rcu-module-sync`.** No se han validado todavía en runtime los escenarios concurrentes ni los manifiestos negativos; el usuario debe probar el nuevo Hub en Delta antes de considerarlos cerrados operativamente.
+
+Cambios:
+- CORE-01: token de generación, cancelación de cargas obsoletas y revalidación de GameId/PlaceId/tier justo antes de activar.
+- CORE-02: selección/resolución invalida cargas previas; una carga cancelada no puede confirmarse como activa. Si se vuelve a seleccionar mientras termina su limpieza, se encola una resolución.
+- CORE-03: bloqueo por módulo durante `OnUnload` y `teardown`; una nueva carga espera a que termine la limpieza.
+- CORE-04: copia profunda de definiciones al registrar, congelación recursiva cuando Luau ofrece `table.freeze`, y vistas de solo lectura para registry/order/active/state/loading. El estado activo se expone como booleano, no como instancia mutable.
+- LOADER-01: manifiesto exige al menos una lista de IDs no vacía, densa y formada por enteros positivos; sin listas vacías como comodines; coincidencia GameId OR PlaceId coherente con el Core; rechaza rutas con `..`.
+- CORE-05: `register()` conserva los dos primeros retornos por compatibilidad y añade el resultado de auto-carga como tercer/cuarto retorno (`loadOk, loadReason`).
+
+Commits de código:
+- Core: `373b2a99003b0c915833d7e97daab6e8dbdf0a19` (con commits de seguimiento de corrección).
+- Loader endurecido: `8663bf4038b6ac964899709cad6be4ecc9b6bf3a`.
+- Bootstrap del Hub fijado al loader nuevo: `3d727eeed79fe9ee2c94cd6fb3a42128558c59d5`.
+
+**Estado:** correcciones aplicadas y revisadas estáticamente; pruebas runtime pendientes. No se afirma que los seis casos estén probados.
+
 ## Resumen ejecutivo
 
 El Hub ya carga en Delta y el usuario confirmó que la transición Premium → Free funciona en su prueba normal, sin errores de consola. Eso valida el flujo habitual, pero no cubre cargas o descargas que estén suspendidas mientras cambia el tier o la selección.
@@ -137,3 +156,18 @@ Esta auditoría no cambió esos archivos, no modificó `main`, no hizo merge, re
 5. CORE-05: aclarar el contrato de registro dinámico.
 
 Cada corrección debe ser pequeña, reversible y acompañada por una prueba aislada antes de integrarla al Hub.
+
+
+## Validación posterior a las correcciones
+
+- [x] Revisión estática de que el Core usa backing tables privadas y expone vistas de solo lectura.
+- [x] Revisión estática de cancelación por generación y revalidación antes de activar.
+- [x] Revisión estática del bloqueo de carga durante descarga/teardown y reintento encolado al volver a seleccionar.
+- [x] Revisión estática de copia/congelación de definiciones y validación densa de IDs.
+- [x] Revisión estática del validador universal y actualización del SHA fijado en el bootstrap.
+- [x] Revisión de diff para confirmar que los cambios de código se limitan a `testhub.lua` y `Modules/Universal.loader.lua`.
+- [ ] Compilación/ejecución Luau en el entorno Roblox/Delta.
+- [ ] Pruebas concurrentes CORE-01/02/03.
+- [ ] Pruebas de mutación de definición y de escritura sobre vistas públicas CORE-04.
+- [ ] Pruebas negativas del manifiesto LOADER-01.
+- [ ] Verificar el nuevo retorno de `register()` en un módulo que falle durante auto-carga CORE-05.
