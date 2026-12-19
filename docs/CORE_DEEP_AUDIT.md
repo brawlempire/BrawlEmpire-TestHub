@@ -1,0 +1,139 @@
+# Auditoría profunda del Core — Brawl Empire
+
+Fecha: 2026-12-18
+Rama auditada: `test/rcu-module-sync`
+HEAD auditado: `5a774cbbc95b841bb8d217c31c5d2bcd22a35020`
+`testhub.lua` blob auditado: `db43dca1ede0919bde5e96c73c0d1be9e594fe08`
+
+## Alcance y método
+
+Auditoría estática de solo lectura del Core universal, ciclo de vida de módulos, transiciones de autorización y frontera con Universal Module Loader. Se leyeron `AGENTS.md`, `docs/METHODOLOGY.md`, `docs/games/RCU.md`, `docs/CORE_STABILITY.md`, `docs/CORE_AUDIT_NEXT.md`, `docs/UNIVERSAL_MODULE_LOADER.md`, el bloque Core de `testhub.lua` y los loaders.
+
+No se modificó código de ejecución durante esta auditoría. No se tocaron `main`, `Modules/RCU.module.lua` ni `Modules/RCU.loader.lua`. No se desplegó ni publicó nada.
+
+### Leyenda de certeza
+
+- **VERIFICADO — fuente:** el comportamiento se desprende directamente del flujo actual del código.
+- **INFERIDO — escenario:** consecuencia posible del flujo; requiere una prueba controlada en Delta para confirmar el comportamiento en runtime.
+- **LATENTE:** configuración actual segura, pero el validador permite una configuración futura insegura o ambigua.
+
+## Resumen ejecutivo
+
+El Hub ya carga en Delta y el usuario confirmó que la transición Premium → Free funciona en su prueba normal, sin errores de consola. Eso valida el flujo habitual, pero no cubre cargas o descargas que estén suspendidas mientras cambia el tier o la selección.
+
+Se encontraron problemas de concurrencia en el ciclo de vida del Core que merecen prioridad antes de añadir más módulos. La corrección debe diseñarse como una pequeña mejora del estado de carga/descarga, no como una reescritura del Core.
+
+## Hallazgos
+
+### CORE-01 — Una carga en curso puede activarse después de perder autorización o compatibilidad
+
+**Prioridad: ALTA · VERIFICADO en fuente; escenario runtime INFERIDO**
+
+Evidencia en `testhub.lua`:
+
+- `Core.Modules.load` comprueba compatibilidad y tier al comienzo (aprox. líneas 1463–1465).
+- Ejecuta `def.OnLoad` y cada `Tabs[].Build` dentro de una operación que puede ceder ejecución.
+- Al terminar, limpia `M.loading[id]` y solo comprueba `Core.closed` o si el registro fue eliminado (aprox. líneas 1477–1497).
+- No vuelve a comprobar `matches(def)` ni `Core.Auth.has(def.Tier)` antes de marcar el módulo como `active` (aprox. línea 1498).
+- `deactivate()` descarga los módulos que aparecen en `activeList()`; una carga aún pendiente no aparece ahí. Después llama a `resolve()`.
+
+**Escenario:** un módulo Premium entra en `OnLoad` y cede ejecución; Premium se revoca; la descarga no lo encuentra porque todavía no está en `active`; el resolver elige Free; cuando la carga Premium termina, el código actual todavía puede marcarla como activa. El escenario inverso también puede dejar activo un módulo Free después de que Premium haya sido restaurado.
+
+La prueba normal Premium → Free del usuario fue correcta; no se ha probado este caso concurrente.
+
+**Corrección recomendada:** introducir una generación/solicitud de carga que invalide cargas obsoletas al cambiar la selección o el tier, volver a comprobar autorización y compatibilidad justo antes de activar, y ejecutar limpieza completa si la carga quedó obsoleta.
+
+**Regresión necesaria:** módulo de prueba con `OnLoad` suspendido; cambiar Free/Premium mientras está suspendido; al reanudar, verificar que solo quede activo el módulo autorizado y elegido, y que el obsoleto ejecute `OnUnload` y cleanups.
+
+### CORE-02 — Una selección nueva no invalida cargas de módulos anteriores
+
+**Prioridad: ALTA · VERIFICADO en fuente; escenario runtime INFERIDO**
+
+`M.select` descarga otros módulos que ya están en `M.active`, pero no cancela cargas presentes en `M.loading`. `M.resolve` tiene el mismo límite: recorre los módulos activos y no invalida cargas pendientes. Al terminar, una carga anterior no comprueba si su solicitud fue reemplazada por otra selección.
+
+**Escenario:** el módulo A empieza a cargar y cede ejecución; el usuario selecciona B; B termina y queda activo; A reanuda y también puede quedar activo. Esto contradice el comportamiento de selección/resolución que descarga los otros módulos.
+
+**Corrección recomendada:** usar un identificador de generación o token de solicitud por selección/resolución. Una carga solo puede confirmarse si sigue perteneciendo a la solicitud vigente. La solución debe contemplar el caso en que la carga vigente ya está en curso para no dejar el módulo seleccionado sin reintento.
+
+**Regresión necesaria:** suspender A en `OnLoad`, seleccionar B, reanudar A y verificar que A se limpie y B sea el único activo.
+
+### CORE-03 — Se puede iniciar una recarga mientras la descarga anterior todavía limpia recursos
+
+**Prioridad: MEDIA · VERIFICADO en fuente; escenario runtime INFERIDO**
+
+`M.unload` elimina primero `M.active[id]`, después llama a `OnUnload` y finalmente ejecuta `teardown`. No marca el módulo como `unloading` ni bloquea `M.load` durante esa fase. Si `OnUnload` o un cleanup cede ejecución, otra llamada puede iniciar una nueva instancia del mismo módulo antes de que termine la limpieza anterior.
+
+Como las pestañas se identifican con claves deterministas `Id/TabName`, la limpieza antigua podría coincidir con recursos creados por la nueva instancia.
+
+**Corrección recomendada:** estado explícito de descarga o bloqueo por módulo hasta completar `OnUnload` y `teardown`; las llamadas concurrentes deben esperar o devolver un estado claro, sin crear otra instancia.
+
+**Regresión necesaria:** `OnUnload` suspendido; intentar cargar el mismo Id antes de reanudar; verificar que no se creen instancias o pestañas duplicadas y que la limpieza anterior no destruya recursos nuevos.
+
+### CORE-04 — La definición registrada permanece mutable
+
+**Prioridad: MEDIA · VERIFICADO en fuente**
+
+`M.register(def)` almacena la misma tabla recibida (`M.registry[def.Id] = def`). La validación se ejecuta solo al registrar, pero `matches`, tier y carga consultan posteriormente esa tabla. Además, `Core.Modules.registry`, `order`, `active`, `state` y `loading` están expuestos en la tabla pública `Core.Modules`.
+
+Por tanto, código que conserve la definición o tenga acceso al Core puede cambiar después de la validación campos como `Tier`, `GameIds`, `PlaceIds`, `Tabs` o callbacks. `describe()` devuelve copias de los IDs, pero eso no protege la definición interna.
+
+**Corrección recomendada:** normalizar y copiar la definición al registrarla; separar el estado privado de la superficie pública y exponer solo operaciones/consultas controladas. No tratar esta frontera como protección frente a código de módulo malicioso: los módulos descargados siguen siendo código de confianza del proyecto.
+
+**Regresión necesaria:** mutar la tabla original después de registrar y comprobar que no cambian compatibilidad, tier, pestañas ni callbacks internos.
+
+### LOADER-01 — El validador del manifiesto permite entradas que se comportan como comodines
+
+**Prioridad: MEDIA · LATENTE**
+
+En `Modules/Universal.loader.lua`:
+
+- `validEntry` solo comprueba que al menos uno de `GameIds` o `PlaceIds` sea una tabla; no exige una lista no vacía ni valida que sus elementos sean enteros positivos.
+- `matches` considera que una lista ausente, de tipo incorrecto o vacía coincide con cualquier experiencia.
+
+Una entrada accidental como `GameIds = {}` sin `PlaceIds` puede superar la validación y hacer que el loader descargue y ejecute el entrypoint en cualquier juego antes de que `Core.Modules.register` valide la definición interna.
+
+**Estado actual:** el manifiesto RCU revisado contiene GameId y PlaceId numéricos positivos, por lo que no presenta este problema en la configuración actual.
+
+**Corrección recomendada:** exigir al menos una lista no vacía, validar cada ID como entero positivo, rechazar listas dispersas o tipos incorrectos y no interpretar datos ausentes como comodines. Mantener la comprobación definitiva de Core.
+
+**Regresión necesaria:** manifiestos con listas vacías, campos ausentes, strings, ceros, negativos, decimales y entradas válidas; los inválidos deben rechazarse antes de descargar o ejecutar cualquier entrypoint.
+
+### CORE-05 — `register()` puede informar éxito aunque la carga automática falle
+
+**Prioridad: BAJA · VERIFICADO en fuente**
+
+Cuando `M.booted` ya es true, `M.register` llama a `M.load(def.Id)` pero ignora su resultado y devuelve `true, def.Id`. Si `OnLoad` falla o el módulo no es compatible/autorizado, el registro puede reportarse como exitoso aunque el módulo no haya quedado activo.
+
+El Universal Loader actual registra antes de `Core.Modules.boot()`, así que este caso no afecta al flujo inicial actual; sí puede confundir futuras cargas dinámicas.
+
+**Corrección recomendada:** documentar claramente que register confirma solo el registro, o propagar un resultado separado de registro y activación. No cambiar el contrato sin revisar sus consumidores.
+
+## Cobertura de pruebas
+
+- **VERIFICADO por el usuario:** Hub integrado carga en Roblox/Delta sin errores de consola.
+- **VERIFICADO por el usuario:** transición habitual Premium → Free probada y reportada como correcta.
+- **No demostrado:** cada uno de los 12 escenarios enumerados en `CORE_STABILITY.md`; el documento contiene la matriz, pero no resultados individuales almacenados.
+- **No encontrado en el árbol auditado:** suite automatizada dedicada al Core. Existe `Modules/Universal.bootstrap.test.lua`, que prueba el bootstrap del loader, no las carreras de carga/descarga del Core.
+- Los escenarios concurrentes de este informe siguen pendientes de una prueba runtime controlada.
+
+## Estado de rama y archivos protegidos
+
+Al inicio de la auditoría:
+
+- Rama `test/rcu-module-sync`: `5a774cbbc95b841bb8d217c31c5d2bcd22a35020`.
+- Blob de `testhub.lua` en esa rama: `db43dca1ede0919bde5e96c73c0d1be9e594fe08`.
+- Blob de `testhub.lua` en `main`: `cd853482d1adf801f05aae363967b6264c4d6615`.
+- `Modules/RCU.module.lua`: `896bf076eb3d05e078d1653ac3f210d720e799ac`.
+- `Modules/RCU.loader.lua`: `578738cc7a2ed8a33657ae30b31170748da55bb3`.
+
+Esta auditoría no cambió esos archivos, no modificó `main`, no hizo merge, release ni despliegue.
+
+## Orden recomendado de corrección
+
+1. CORE-01 + CORE-02: generación/cancelación y revalidación de cargas pendientes.
+2. CORE-03: serializar descarga y recarga.
+3. LOADER-01: endurecer validación del manifiesto antes de ejecutar entrypoints.
+4. CORE-04: aislar las definiciones/estado interno.
+5. CORE-05: aclarar el contrato de registro dinámico.
+
+Cada corrección debe ser pequeña, reversible y acompañada por una prueba aislada antes de integrarla al Hub.
