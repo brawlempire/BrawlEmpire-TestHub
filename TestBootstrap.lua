@@ -1,12 +1,13 @@
 -- BRAWL EMPIRE | Test bootstrap (TEST branch only)
 -- Loads the pinned testhub.lua and swaps ONE pin inside it in memory: the Universal module loader
--- commit. The new Universal loader pins the RCU loader that adds the "Auto route" button.
+-- commit. The Universal loader pins the RCU loader (Auto route button, Christmas Event eggs).
 -- testhub.lua itself is not modified. If the pin is not found exactly once, the unpatched hub is
 -- loaded instead (with a warning), so this can never make things worse than loading the hub directly.
+-- Everything this file loads is pinned by commit SHA; only this small file is meant to be fetched by branch URL.
 -- Retire this file once testhub.lua is re-pinned to the new Universal loader commit.
 local HUB_COMMIT = "cc792db7d27578f121804ade36aeeb0eff637424"
 local OLD_PIN = "8663bf4038b6ac964899709cad6be4ecc9b6bf3a"
-local NEW_PIN = "cc792db7d27578f121804ade36aeeb0eff637424"
+local NEW_PIN = "4914fb5dd1fef339bef1b9c160e1013b8639be10"
 local HUB_URL = "https://raw.githubusercontent.com/brawlempire/BrawlEmpire-TestHub/" .. HUB_COMMIT .. "/testhub.lua"
 
 local source = game:HttpGet(HUB_URL)
