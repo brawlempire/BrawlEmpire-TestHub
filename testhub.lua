@@ -1308,7 +1308,16 @@ do -- helpers privados: los locales de este bloque se liberan al terminar
 				return project and project(value) or value
 			end,
 			__newindex = function() error("Core.Modules." .. name .. " is read-only", 2) end,
-			__iter = function() return next, source, nil end,
+			__iter = function()
+				local key
+				return function()
+					key = next(source, key)
+					if key ~= nil then
+						local value = source[key]
+						return key, project and project(value) or value
+					end
+				end
+			end,
 			__len = function() return #source end,
 		})
 		if type(table.freeze) == "function" then pcall(table.freeze, proxy) end
@@ -1356,6 +1365,12 @@ do -- helpers privados: los locales de este bloque se liberan al terminar
 		end
 		return { generation = requestGeneration, id = targetId }
 	end
+	local function matches(def) -- GameId (universo) o PlaceId REALES: se leen de `game` en cada comprobacion.
+		local gid, pid = game.GameId, game.PlaceId -- Core.Experience es solo informativo: modificarlo no puede falsear la validacion
+		for _, v in ipairs(def.GameIds or {}) do if gid ~= 0 and v == gid then return true end end -- el 0 de un lugar sin publicar nunca coincide
+		for _, v in ipairs(def.PlaceIds or {}) do if pid ~= 0 and v == pid then return true end end
+		return false
+	end
 	local function scheduleQueuedResolve(id, operation)
 		if operation and operation.retryGeneration == requestGeneration and M.selected == id
 			and registry[id] and not Core.closed then
@@ -1377,12 +1392,6 @@ do -- helpers privados: los locales de este bloque se liberan al terminar
 			unloading[id] = nil
 			scheduleQueuedResolve(id, token)
 		end
-	end
-	local function matches(def) -- GameId (universo) o PlaceId REALES: se leen de `game` en cada comprobacion.
-		local gid, pid = game.GameId, game.PlaceId -- Core.Experience es solo informativo: modificarlo no puede falsear la validacion
-		for _, v in ipairs(def.GameIds or {}) do if gid ~= 0 and v == gid then return true end end -- el 0 de un lugar sin publicar nunca coincide
-		for _, v in ipairs(def.PlaceIds or {}) do if pid ~= 0 and v == pid then return true end end
-		return false
 	end
 	local function loadIsCurrent(id, def, token)
 		return not Core.closed and not token.cancelled and token.generation == requestGeneration
