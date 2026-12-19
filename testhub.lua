@@ -1585,6 +1585,8 @@ do -- helpers privados: los locales de este bloque se liberan al terminar
 		end)
 		local current = loadIsCurrent(id, def, token)
 		if not ok or not current then
+			unloading[id] = token
+			states[id] = "unloading"
 			if def.OnUnload then
 				local cleanOk, cleanErr = pcall(def.OnUnload, inst.ctx)
 				if not cleanOk then warn("BrawlEmpire modulo " .. id .. " (OnUnload tras carga fallida/cancelada):", cleanErr) end
