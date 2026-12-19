@@ -30,7 +30,7 @@ local MANIFEST = {
             GameIds = { 4730278139 },
             PlaceIds = { 13621938427 },
             Entry = "Modules/UntitledBoxing.loader.lua",
-            Commit = "e6aaf44b9706a26d0c9812d7c1518c81360a100c",
+            Commit = "a186e46ed16eebed96ce08f4f8041b1fc3495734",
         },
     },
 }
