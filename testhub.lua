@@ -1369,6 +1369,25 @@ do -- helpers privados: los locales de este bloque se liberan al terminar
 		return not Core.closed and not token.cancelled and token.generation == requestGeneration
 			and registry[id] == def and matches(def) and Core.Auth.has(def.Tier or "free")
 	end
+	local function validIdArray(ids, field)
+		if ids == nil then return 0 end
+		if type(ids) ~= "table" then return nil, field .. " debe ser una lista" end
+		local n, count = #ids, 0
+		for key in pairs(ids) do
+			if type(key) ~= "number" or key % 1 ~= 0 or key < 1 or key > n then
+				return nil, field .. " debe ser una lista densa"
+			end
+			count = count + 1
+		end
+		if n == 0 or count ~= n then return nil, field .. " debe ser una lista no vacia y densa" end
+		for i = 1, n do
+			local value = ids[i]
+			if type(value) ~= "number" or value <= 0 or value % 1 ~= 0 then
+				return nil, field .. " solo admite enteros positivos"
+			end
+		end
+		return n
+	end
 	local function validate(def) -- devuelve nil si es valido, o el motivo del rechazo
 		if type(def) ~= "table" then return "el modulo debe ser una tabla" end
 		if type(def.Id) ~= "string" or #def.Id > 40 or not def.Id:match("^[%w_%-]+$") then return "Id invalido (letras, numeros, _ y -; max. 40)" end
@@ -1379,18 +1398,11 @@ do -- helpers privados: los locales de este bloque se liberan al terminar
 			return "Api debe ser un entero positivo compatible con Core API " .. tostring(Core.API)
 		end
 		if registry[def.Id] then return "ya existe un modulo con el Id " .. def.Id .. " (usa Core.Modules.unregister)" end
-		local count = 0
-		for _, field in ipairs({ "GameIds", "PlaceIds" }) do
-			local ids = def[field]
-			if ids ~= nil then
-				if type(ids) ~= "table" then return field .. " debe ser una lista" end
-				for _, v in ipairs(ids) do
-					if type(v) ~= "number" or v <= 0 or v % 1 ~= 0 then return field .. " solo admite enteros positivos" end
-					count = count + 1
-				end
-			end
-		end
-		if count == 0 then return "declara al menos un GameId o PlaceId" end
+		local gameCount, gameError = validIdArray(def.GameIds, "GameIds")
+		if not gameCount then return gameError end
+		local placeCount, placeError = validIdArray(def.PlaceIds, "PlaceIds")
+		if not placeCount then return placeError end
+		if gameCount + placeCount == 0 then return "declara al menos un GameId o PlaceId" end
 		for _, field in ipairs({ "Tabs", "Icons", "IconData" }) do
 			if def[field] ~= nil and type(def[field]) ~= "table" then return field .. " debe ser una tabla" end
 		end
@@ -1643,7 +1655,7 @@ do -- helpers privados: los locales de este bloque se liberan al terminar
 	end
 	function M.compatible(id) return registry[id] ~= nil and matches(registry[id]) end
 	function M.status(id) return states[id] end -- registered | active | incompatible | locked | error | nil
-	function activeList()
+	function M.activeList()
 		local out = {}
 		for _, id in ipairs(order) do if active[id] then table.insert(out, id) end end
 		return out
