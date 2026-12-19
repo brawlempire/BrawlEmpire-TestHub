@@ -82,9 +82,9 @@ Estas reglas están verificadas por inspección estática; las pruebas negativas
 - PlaceId: `13621938427`.
 - Module: `Modules/UntitledBoxing.module.lua` (`untitled-boxing-game`).
 - Entrypoint: `Modules/UntitledBoxing.loader.lua`.
-- Entrypoint commit pinned in the manifest: `e6aaf44b9706a26d0c9812d7c1518c81360a100c`.
-- Module source commit pinned by the entrypoint: `d7df82446de4769272a81b5c4579a4bdd940248f`.
-- Universal loader commit pinned by `testhub.lua`: `0324716edadd60b4846b4a6a9e7f8571a8c94f39`.
+- Entrypoint commit pinned in the manifest: `a186e46ed16eebed96ce08f4f8041b1fc3495734`.
+- Module source commit pinned by the entrypoint: `609a39c4909c69fec2830a71871f96e1d37c1de4`.
+- Universal loader commit pinned by `testhub.lua`: `e061bb3a009fd734b3c99ba0acc0807443b8911a`.
 
 V0.1 provides a Home page, PC/mobile control reference, manual Combat Lab reaction drills for M1/M2-Uppercut/Ultimate/Feint/Dash scenarios, a style study notebook, manual Ranked result tracking, and settings persisted through Core module settings. It does not inspect opponents or automate live PvP inputs (dodge, block, counter, punch).
 
