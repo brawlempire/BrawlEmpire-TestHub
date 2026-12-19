@@ -23,6 +23,15 @@ local MANIFEST = {
             Entry = "Modules/RCU.loader.lua",
             Commit = "b95d9af1490ffe5acf23bc21374b277c11288ced",
         },
+        {
+            Id = "untitled-boxing-game",
+            Name = "Untitled Boxing Game",
+            Api = 1,
+            GameIds = { 4730278139 },
+            PlaceIds = { 13621938427 },
+            Entry = "Modules/UntitledBoxing.loader.lua",
+            Commit = "e6aaf44b9706a26d0c9812d7c1518c81360a100c",
+        },
     },
 }
 
