@@ -34,33 +34,63 @@ end
 
 local function contains(list, value)
     if type(list) ~= "table" then return false end
-    for _, item in pairs(list) do
-        if item == value then return true end
+    for i = 1, #list do
+        if list[i] == value then return true end
     end
     return false
 end
 
+local function validIdList(list, field)
+    if list == nil then return true, 0 end
+    if type(list) ~= "table" then return false, 0, field .. " must be an array" end
+    local n, count = #list, 0
+    for key in pairs(list) do
+        if type(key) ~= "number" or key % 1 ~= 0 or key < 1 or key > n then
+            return false, 0, field .. " must be a dense array"
+        end
+        count = count + 1
+    end
+    if count ~= n or n == 0 then
+        return false, 0, field .. " must be a non-empty dense array"
+    end
+    for i = 1, n do
+        local value = list[i]
+        if type(value) ~= "number" or value <= 0 or value % 1 ~= 0 then
+            return false, 0, field .. " must contain only positive integer IDs"
+        end
+    end
+    return true, n
+end
+
 local function matches(entry)
-    local gameMatch = type(entry.GameIds) ~= "table" or #entry.GameIds == 0
-        or contains(entry.GameIds, game.GameId)
-    local placeMatch = type(entry.PlaceIds) ~= "table" or #entry.PlaceIds == 0
-        or contains(entry.PlaceIds, game.PlaceId)
-    return gameMatch and placeMatch
+    local gameMatch = entry.GameIds ~= nil and contains(entry.GameIds, game.GameId)
+    local placeMatch = entry.PlaceIds ~= nil and contains(entry.PlaceIds, game.PlaceId)
+    -- Match the Core's policy: a declared GameId OR PlaceId may authorize the experience.
+    return gameMatch or placeMatch
 end
 
 local function validEntry(entry)
     if type(entry) ~= "table" then return false, "entry is not a table" end
-    if type(entry.Id) ~= "string" or entry.Id == "" then return false, "missing Id" end
+    if type(entry.Id) ~= "string" or #entry.Id > 40 or not entry.Id:match("^[%w_%-]+$") then
+        return false, "invalid Id"
+    end
     if type(entry.Name) ~= "string" or entry.Name == "" then return false, "missing Name" end
-    if type(entry.Api) ~= "number" then return false, "missing Api" end
+    if type(entry.Api) ~= "number" or entry.Api < 1 or entry.Api % 1 ~= 0 then return false, "Api must be a positive integer" end
     if type(entry.Entry) ~= "string" or not entry.Entry:match("^[%w%._/%-]+%.lua$") then
         return false, "invalid Entry path"
+    end
+    if entry.Entry:find("%.%.", 1, true) or entry.Entry:sub(1, 1) == "/" then
+        return false, "Entry path traversal is not allowed"
     end
     if type(entry.Commit) ~= "string" or not entry.Commit:match("^[%da-fA-F]+$") or #entry.Commit ~= 40 then
         return false, "Commit must be a 40-character SHA"
     end
-    if type(entry.GameIds) ~= "table" and type(entry.PlaceIds) ~= "table" then
-        return false, "GameIds or PlaceIds is required"
+    local gameOk, gameCount, gameWhy = validIdList(entry.GameIds, "GameIds")
+    if not gameOk and entry.GameIds ~= nil then return false, gameWhy end
+    local placeOk, placeCount, placeWhy = validIdList(entry.PlaceIds, "PlaceIds")
+    if not placeOk and entry.PlaceIds ~= nil then return false, placeWhy end
+    if gameCount == 0 and placeCount == 0 then
+        return false, "at least one non-empty GameIds or PlaceIds list is required"
     end
     return true
 end
