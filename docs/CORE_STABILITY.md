@@ -46,3 +46,16 @@ The Premium-to-Free fallback is applied and the normal user runtime test passed.
 ## Scope
 
 No edits to `main`, `Modules/RCU.module.lua`, or `Modules/RCU.loader.lua`. Linkvertise remains deferred.
+
+
+## Deep Core lifecycle hardening — 2026-12-18
+
+Se añadieron correcciones en `test/rcu-module-sync` para cargas concurrentes, cambios de selección/tier, descarga y mutabilidad del registro:
+
+- Tokens de generación cancelan cargas anteriores y el Core vuelve a comprobar compatibilidad/autorización antes de activar.
+- Una carga cancelada ejecuta `OnUnload` y `teardown`; las solicitudes nuevas del mismo módulo quedan encoladas hasta finalizar la limpieza.
+- `unload` bloquea la recarga del mismo Id hasta completar `OnUnload` y cleanups.
+- Las definiciones se copian y congelan; los mapas internos se mantienen privados y se exponen mediante vistas de solo lectura.
+- `register` mantiene sus dos primeros retornos y agrega el resultado de auto-carga.
+
+Las pruebas originales de estabilidad y el fallback Premium → Free siguen validados por el usuario. Las nuevas regresiones concurrentes aún requieren ejecución en Delta; ver `docs/CORE_DEEP_AUDIT.md`.
