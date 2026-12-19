@@ -2,7 +2,7 @@
 -- Universal.loader.lua is the only caller; this file is also safe to run directly.
 local EXPECTED_GAME_ID = 4730278139
 local EXPECTED_PLACE_ID = 13621938427
-local MODULE_SHA = "609a39c4909c69fec2830a71871f96e1d37c1de4"
+local MODULE_SHA = "5e23584cfb642852ffc286523b8afffd80f84392"
 local MODULE_PATH = "Modules/UntitledBoxing.module.lua"
 
 if game.GameId ~= EXPECTED_GAME_ID and game.PlaceId ~= EXPECTED_PLACE_ID then
