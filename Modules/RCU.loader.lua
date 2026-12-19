@@ -238,6 +238,11 @@ local EDITS = {
                 end
                 return
             end
+            if type(eggs) == "table" and eggs[current] ~= nil and current ~= eggName then
+                -- The game reports a DIFFERENT known egg in range: do not hatch the wrong one.
+                finish("Near " .. current .. ", but you selected " .. eggName .. ". Auto Hatch was not started. Move closer to " .. eggName .. " and use Toggle native Auto Hatch.", "Warning")
+                return
+            end
             local okState, active = pcall(function() return E:isAutoHatching() end)
             if not okState then
                 finish("Auto route stopped: cannot read the Auto Hatch state.", "Error")
@@ -261,6 +266,27 @@ local EDITS = {
             finish("Arrived near " .. current .. ", but Auto Hatch did not start. Use Toggle native Auto Hatch.", "Warning")
         end)
     end, { icon = "navigation", desc = "Runs Go to egg's map, Travel to selected egg and Toggle native Auto Hatch in order, checking each result. Stop egg travel cancels it.", width = 76 })]===] },
+    { [===[        local isChristmas2026 = normalizedEggName:find("christmas", 1, true)
+            and normalizedEggName:find("2026", 1, true)]===],
+      [===[        -- The three Christmas Event eggs (Snowman, Christmas 2026, Elf) are paid in Christmas candy and have
+        -- no requiredMap; their currency identifies them even if the game renames them.
+        local isChristmas2026 = (type(definition) == "table" and definition.currency == "christmasCandy")
+            or (normalizedEggName:find("christmas", 1, true) and normalizedEggName:find("2026", 1, true))]===] },
+    { [===[entries[#entries + 1] = { name = tostring(name), cost = cost }]===],
+      [===[local candy = type(definition) == "table" and definition.currency == "christmasCandy"
+        entries[#entries + 1] = { name = tostring(name), cost = cost, candy = candy }]===] },
+    { [===[        local aHoliday = a.name:lower():find("christmas", 1, true) and a.name:find("2026", 1, true)
+        local bHoliday = b.name:lower():find("christmas", 1, true) and b.name:find("2026", 1, true)
+        -- Keep the active Christmas 2026 event egg as the only final entry.
+        if aHoliday ~= bHoliday then return not aHoliday end]===],
+      [===[        local aHoliday = a.candy or (a.name:lower():find("christmas", 1, true) and a.name:find("2026", 1, true)) and true or false
+        local bHoliday = b.candy or (b.name:lower():find("christmas", 1, true) and b.name:find("2026", 1, true)) and true or false
+        -- Keep the Christmas Event eggs (Christmas candy) grouped at the end, cheapest first.
+        if aHoliday ~= bHoliday then return not aHoliday end]===] },
+    { [===[local label = entry.name .. "  —  " .. costText]===],
+      [===[local label = entry.name .. "  —  " .. costText .. (entry.candy and " candy" or "")]===] },
+    { [===[selectedMap.Text = tostring(definition.requiredMap or "Unknown")]===],
+      [===[selectedMap.Text = tostring(definition.requiredMap or (definition.currency == "christmasCandy" and "0 · Christmas Event" or "Unknown"))]===] },
 }
 
 local function applyOverlay(text)
