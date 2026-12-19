@@ -1311,8 +1311,8 @@ do -- helpers privados: los locales de este bloque se liberan al terminar
 		if type(table.freeze) == "function" then pcall(table.freeze, proxy) end
 		return proxy
 	end
-	registry, order = readonly(registry, "registry"), readonly(order, "order")
-	active, states, loading = readonly(active, "active"), readonly(states, "state"), readonly(loading, "loading")
+	M.registry, M.order = readonly(registry, "registry"), readonly(order, "order")
+	M.active, M.state, M.loading = readonly(active, "active"), readonly(states, "state"), readonly(loading, "loading")
 	local listeners = {}
 	local function emit() -- snapshot: los listeners pueden suscribirse/cancelarse durante una notificacion
 		for _, fn in ipairs(table.clone(listeners)) do
@@ -1359,15 +1359,15 @@ do -- helpers privados: los locales de este bloque se liberan al terminar
 		end
 		if unloading[id] == token then unloading[id] = nil end
 	end
-	local function loadIsCurrent(id, def, token)
-		return not Core.closed and not token.cancelled and token.generation == requestGeneration
-			and registry[id] == def and matches(def) and Core.Auth.has(def.Tier or "free")
-	end
 	local function matches(def) -- GameId (universo) o PlaceId REALES: se leen de `game` en cada comprobacion.
 		local gid, pid = game.GameId, game.PlaceId -- Core.Experience es solo informativo: modificarlo no puede falsear la validacion
 		for _, v in ipairs(def.GameIds or {}) do if gid ~= 0 and v == gid then return true end end -- el 0 de un lugar sin publicar nunca coincide
 		for _, v in ipairs(def.PlaceIds or {}) do if pid ~= 0 and v == pid then return true end end
 		return false
+	end
+	local function loadIsCurrent(id, def, token)
+		return not Core.closed and not token.cancelled and token.generation == requestGeneration
+			and registry[id] == def and matches(def) and Core.Auth.has(def.Tier or "free")
 	end
 	local function validate(def) -- devuelve nil si es valido, o el motivo del rechazo
 		if type(def) ~= "table" then return "el modulo debe ser una tabla" end
