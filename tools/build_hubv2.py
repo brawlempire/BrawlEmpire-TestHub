@@ -97,6 +97,14 @@ hub = replace_once(hub,
     'notify(STATES[v[1]].title, v[2], (v[1] == "InvalidKey" or v[1] == "Blocked") and "Error" or "Warning")',
     "blocked state uses error notification severity")
 hub = replace_once(hub, 'label(center, "LOADING", 10,', 'label(center, T("sel.loading"), 10,', "localize selector loading caption")
+hub = replace_once(hub,
+    'if failure == "revoked" then failure = "sessionrevoked" end',
+    '-- Keep an explicit key revocation distinct from a transient saved-session failure.',
+    "preserve explicit key revocation state")
+hub = replace_once(hub,
+    'loadButton.Text = chosen and (chosen.Compat == "error" and "RETRY" or chosen.Compat == "locked" and "LOCKED" or "LOAD") or "LOAD"',
+    'loadButton.Text = chosen and (chosen.Compat == "error" and T("hub2.retry") or chosen.Compat == "locked" and T("hub2.locked") or T("hub2.load")) or T("hub2.load")',
+    "localize selector load button")
 
 # Compact selector refinement: keep the existing Core.Modules selection/load flow.
 # Keep the preload progress label, but never show presence failure text.
