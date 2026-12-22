@@ -1,10 +1,11 @@
 # Reproducible Hub V2 native builder. Run from the repository root with lupa==2.4 installed.
+import re
 import subprocess
 import lupa.lua54 as L
 
 HUB = "c100df51d74668db9c612c4b731b62eb90e887e3"
 HUB_V2 = "a27566029ac0e4462dfb959126370409a25f5191"
-UI = "74aee9c2a4ee939bd2f34aea7d6955562758f4e7"
+UI = "334b5b9a50d6b7731fdfb6542ab4ba535e8db7dc"
 RCU_BASE = "cc6f27b82f7b88d17f5df6df777ff9ac6ee3726b"
 RCU_OVERLAY = "b95d9af1490ffe5acf23bc21374b277c11288ced"
 UBG = "de8500f6f80d3ad43a63a0ddbcc181ac89785ebf"
@@ -19,6 +20,11 @@ def lua_long(value):
         if close not in value:
             return "[" + eq + "[" + value + close
     raise RuntimeError("could not choose a safe Lua long-bracket delimiter")
+
+def meta(source, key, default):
+    # Display-only catalog data, read from the module source (the definition is at the end of the file).
+    found = re.findall(r'\b' + key + r'\s*=\s*"([^"\n\\]+)"', source)
+    return found[-1] if found else default
 
 lua = L.LuaRuntime(unpack_returned_tuples=True)
 extract_table = lua.eval("""function(block, name)
@@ -77,6 +83,8 @@ assert len(rcu_edits) == 13, "expected all 13 exact RCU overlay edits"
 ubg = show(UBG, "Modules/UntitledBoxing.module.lua")
 
 # Register embedded modules directly. Registration completes before Core.Modules.boot().
+# Every module appears in the selector; on another game only a metadata stub is registered
+# and the module source is never compiled or executed.
 module_block = """-- EMBEDDED MODULE REGISTRATION (Hub V2 native build)
 local modulesReady = false
 local function registerEmbeddedModules()
@@ -85,19 +93,30 @@ local function registerEmbeddedModules()
     assert(type(Core) == "table" and type(Core.API) == "number" and type(Core.Modules) == "table", "Core API unavailable")
     assert(Core.API >= 1, "Core API 1 required")
     local registered, skipped, failed = 0, 0, 0
-    local function register(id, name, matches, source)
-        if not matches then skipped += 1 return end
+    local function register(id, name, version, tier, gameId, placeId, source)
+        local matches = game.GameId == gameId or game.PlaceId == placeId
         local ok, reason = pcall(function()
+            if not matches then
+                local done, why = Core.Modules.register({
+                    Id = id, Name = name, Version = version, Api = 1, Tier = tier,
+                    GameIds = { gameId }, PlaceIds = { placeId }, Icon = "activity", Defaults = {},
+                    Tabs = { { Name = name, Icon = "activity", Build = function() end } },
+                })
+                assert(done, why)
+                return
+            end
             local chunk, compileError = loadstring(source)
             assert(type(chunk) == "function", compileError or (name .. " compilation failed"))
             local loaded, why = chunk()
             assert(loaded ~= false, why or (name .. " returned false"))
             assert(type(Core.Modules.registry) == "table" and Core.Modules.registry[id], name .. " did not register its module Id")
         end)
-        if ok then registered += 1 else failed += 1 warn("[Brawl Empire] " .. name .. " registration failed: " .. tostring(reason)) end
+        if not ok then failed += 1 warn("[Brawl Empire] " .. name .. " registration failed: " .. tostring(reason))
+        elseif matches then registered += 1
+        else skipped += 1 end
     end
-    register("rebirth-champions-ultimate", "RCU", game.GameId == 7178032757 or game.PlaceId == 74260430392611, __RCU_SOURCE__)
-    register("untitled-boxing-game", "UBG", game.GameId == 4730278139 or game.PlaceId == 13621938427, __UBG_SOURCE__)
+    register("rebirth-champions-ultimate", "Rebirth Champions: Ultimate", "__RCU_VERSION__", "__RCU_TIER__", 7178032757, 74260430392611, __RCU_SOURCE__)
+    register("untitled-boxing-game", "Untitled Boxing Game", "__UBG_VERSION__", "__UBG_TIER__", 4730278139, 13621938427, __UBG_SOURCE__)
     return { registered = registered, skipped = skipped, failed = failed }
 end
 local function bootModulesWhenReady()
@@ -115,6 +134,10 @@ task.spawn(function()
     modulesReady = true
 end)
 """
+for prefix, source in (("RCU", rcu), ("UBG", ubg)):
+    version, tier = meta(source, "Version", "?"), meta(source, "Tier", "free")
+    print(f"{prefix} catalog: version {version}, tier {tier}")
+    module_block = module_block.replace(f"__{prefix}_VERSION__", version).replace(f"__{prefix}_TIER__", tier)
 module_block = module_block.replace("__RCU_SOURCE__", lua_long(rcu)).replace("__UBG_SOURCE__", lua_long(ubg))
 marker = "-- UNIVERSAL MODULE LOADER (TEST):"
 start = hub.index(marker)
