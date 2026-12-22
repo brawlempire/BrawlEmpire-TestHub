@@ -73,7 +73,7 @@ assert len(hub_edits) == 19, "expected all 19 Hub V2 edits"
 hub = apply_hub(hub_edits, show(HUB, "testhub.lua"))
 
 # Compact selector refinement: keep the existing Core.Modules selection/load flow.
-hub = replace_once(hub, 'local presenceStatusLabel\n', '', "remove obsolete presence status ref")
+hub = replace_once(hub, '\tlocal presenceStatusLabel\n', '', "remove obsolete presence status ref")
 hub = replace_once(hub,
     '''\t\tif presenceStatusLabel and presenceStatusLabel.Parent and not (presenceStatusLabel:GetAttribute("Preloading") == true) then
 \t\t\tlocal failed = presence.countsOk == false and presence.countsStatus ~= nil
