@@ -60,12 +60,84 @@ apply_rcu = lua.eval("""function(source, activate, edits)
     return source
 end""")
 
+def replace_once(source, old, new, label):
+    count = source.count(old)
+    assert count == 1, f"{label}: expected one anchor, found {count}"
+    return source.replace(old, new, 1)
+
 # Apply the exact 19 Hub V2 edits defined by the pinned HubV2.lua.
 hub_loader = show(HUB_V2, "HubV2.lua")
 hub_block = hub_loader[hub_loader.index("local EDITS = {"):hub_loader.index("\n\nlocal function reload")]
 hub_edits = extract_table(hub_block, "EDITS")
 assert len(hub_edits) == 19, "expected all 19 Hub V2 edits"
 hub = apply_hub(hub_edits, show(HUB, "testhub.lua"))
+
+# Compact selector refinement: keep the existing Core.Modules selection/load flow.
+hub = replace_once(hub, 'local presenceStatusLabel\n', '', "remove obsolete presence status ref")
+hub = replace_once(hub,
+    '''\t\tif presenceStatusLabel and presenceStatusLabel.Parent and not (presenceStatusLabel:GetAttribute("Preloading") == true) then
+\t\t\tlocal failed = presence.countsOk == false and presence.countsStatus ~= nil
+\t\t\tpresenceStatusLabel.Visible = failed
+\t\t\tif failed then
+\t\t\t\tpresenceStatusLabel.Text = "Online count unavailable"
+\t\t\t\tpresenceStatusLabel.TextColor3 = C.Yellow
+\t\t\tend
+\t\tend
+''', '', "remove unavailable presence warning")
+hub = replace_once(hub,
+    '''\t\tpresenceStatusLabel = label(panel, "", 8, UDim2.new(1, -24, 0, 14), UDim2.fromOffset(14, 45), C.Muted, true)
+\t\tpresenceStatusLabel.Name = "SelectorStatus"
+\t\tpresenceStatusLabel.Visible = false
+\t\tlocal function refreshPresenceStatus()
+\t\t\tif not presenceStatusLabel or not presenceStatusLabel.Parent or presenceStatusLabel:GetAttribute("Preloading") == true then return end
+\t\t\tlocal failed = presence.countsOk == false and presence.countsStatus ~= nil
+\t\t\tpresenceStatusLabel.Visible = failed
+\t\t\tif failed then
+\t\t\t\tpresenceStatusLabel.Text = "Online count unavailable"
+\t\t\t\tpresenceStatusLabel.TextColor3 = C.Yellow
+\t\t\tend
+\t\tend
+''', '', "remove selector presence warning widget")
+hub = replace_once(hub, 'pcall(presence.fetchCounts); refreshPresenceStatus()', 'pcall(presence.fetchCounts)', "remove obsolete presence status refresh")
+hub = replace_once(hub, 'local rowHeight, rowGap = 86, 8', 'local rowHeight, rowGap = 68, 6', "compact selector sizing")
+hub = replace_once(hub, 'local card = box(modalList, UDim2.new(1, -8, 0, 86), nil, C.Second, { BackgroundTransparency = 0.24 })',
+    'local card = box(modalList, UDim2.new(1, -8, 0, 68), nil, C.Second, { BackgroundTransparency = 0.24 })', "compact selector row")
+hub = replace_once(hub,
+    'local accent = new("Frame", { Size = UDim2.new(0, 3, 1, -24), Position = UDim2.fromOffset(0, 12),',
+    'local accent = new("Frame", { Size = UDim2.new(0, 3, 1, -18), Position = UDim2.fromOffset(0, 9),',
+    "compact selector accent")
+hub = replace_once(hub,
+    'local thumb = new("ImageLabel", { Size = UDim2.fromOffset(56, 56), Position = UDim2.fromOffset(12, 8), BackgroundColor3 = C.Panel,',
+    'local thumb = new("ImageLabel", { Size = UDim2.fromOffset(44, 44), Position = UDim2.fromOffset(10, 12), BackgroundColor3 = C.Panel,',
+    "compact selector thumbnail")
+hub = replace_once(hub,
+    'local title = label(card, it.Name, 13, UDim2.new(1, -218, 0, 22), UDim2.new(0, 82, 0.5, -15), C.Text, true)',
+    'local title = label(card, it.Name, 12, UDim2.new(1, -180, 0, 20), UDim2.fromOffset(64, 7), C.Text, true)',
+    "compact selector title")
+hub = replace_once(hub,
+    'local sub = label(card, "v" .. tostring(it.Version) .. "  ·  " .. T("tier." .. it.Tier), 8,\n\t\t\t\tUDim2.new(1, -218, 0, 15), UDim2.new(0, 82, 0.5, 10), C.Muted)',
+    'local sub = label(card, "v" .. tostring(it.Version) .. "  ·  " .. T("tier." .. it.Tier), 8,\n\t\t\t\tUDim2.new(1, -180, 0, 14), UDim2.fromOffset(64, 28), C.Muted)',
+    "compact selector subtitle")
+hub = replace_once(hub,
+    'local gameCounts = gameId and presence.games[it.Id]\n\t\t\tlocal rawOnline = gameCounts and gameCounts[tostring(gameId)] or (not gameId and presence.counts[it.Id])\n\t\t\tlocal online = tonumber(rawOnline) or 0\n\t\t\ticon(card, "users", 11, UDim2.fromOffset(12, 72), online > 0 and C.Green or C.Muted)\n\t\t\tlocal onlineText = label(card, not presence.loaded and "..." or (tostring(online) .. " ONLINE"), 8,\n\t\t\t\tUDim2.fromOffset(84, 12), UDim2.fromOffset(26, 71), online > 0 and C.Green or C.Muted, true)\n\t\t\tonlineText.TextXAlignment, onlineText.TextTruncate = Enum.TextXAlignment.Left, Enum.TextTruncate.AtEnd',
+    'local gameCounts = presence.games[it.Id]\n\t\t\tlocal rawOnline = gameCounts and gameCounts[tostring(gameId)] or presence.counts[it.Id]\n\t\t\tif type(rawOnline) == "table" then rawOnline = rawOnline[tostring(gameId)] or rawOnline.count end\n\t\t\tlocal online = math.max(0, math.floor(tonumber(rawOnline) or 0))\n\t\t\ticon(card, "user", 12, UDim2.fromOffset(64, 49), C.Green)\n\t\t\tlocal onlineText = label(card, tostring(online), 10, UDim2.fromOffset(38, 16), UDim2.fromOffset(82, 46), C.Green, true)\n\t\t\tonlineText.TextXAlignment = Enum.TextXAlignment.Left',
+    "presence count compact fallback")
+hub = replace_once(hub,
+    'local statusPill = box(card, UDim2.fromOffset(102, 22), UDim2.new(1, -112, 0.5, -11), C.Panel, { BackgroundTransparency = 0.16 })',
+    'local statusPill = box(card, UDim2.fromOffset(96, 20), UDim2.new(1, -106, 0.5, -10), C.Panel, { BackgroundTransparency = 0.16 })',
+    "compact compatibility badge")
+hub = replace_once(hub,
+    'local status = label(statusPill, T("status." .. it.Compat), 8, UDim2.new(1, -27, 1, 0), UDim2.fromOffset(24, 0), stColor, true)',
+    'local here = table.find(it.GameIds, game.GameId) ~= nil or table.find(it.PlaceIds, game.PlaceId) ~= nil\n\t\t\tlocal badgeText = here and T("status." .. it.Compat) or T("hub2.elsewhere")\n\t\t\tlocal badgeColor = here and stColor or C.Muted\n\t\t\tlocal status = label(statusPill, badgeText, 8, UDim2.new(1, -27, 1, 0), UDim2.fromOffset(24, 0), badgeColor, true)',
+    "explicit other-game badge")
+hub = replace_once(hub,
+    'local function runCardTransition(card, thumb, action, operation)\n\t\tif loadBusy or not card or not thumb then return end\n\t\tloadBusy = true',
+    'local function runCardTransition(card, thumb, action, operation)\n\t\tif loadBusy or not card or not thumb then return end\n\t\tif Settings.Animations == false then\n\t\t\tloadBusy = true\n\t\t\tlocal ok, result = pcall(operation)\n\t\t\tloadBusy = false\n\t\t\tif ok and result then\n\t\t\t\tif modal then closeModal() end\n\t\t\t\tmain.Visible = true\n\t\t\t\tM.open(card:GetAttribute("ModuleId"))\n\t\t\telse\n\t\t\t\tif not ok then warn("[Brawl Empire] Selector load failed:", result) end\n\t\t\t\trenderModal()\n\t\t\tend\n\t\t\treturn\n\t\tend\n\t\tloadBusy = true',
+    "respect animation setting")
+hub = replace_once(hub,
+    'TweenService:Create(card, TweenInfo.new(0.22, Enum.EasingStyle.Quad, Enum.EasingDirection.Out), { BackgroundTransparency = 0.24 }):Play()',
+    'if Settings.Animations ~= false then\n\t\t\t\tTweenService:Create(card, TweenInfo.new(0.22, Enum.EasingStyle.Quad, Enum.EasingDirection.Out), { BackgroundTransparency = 0.24 }):Play()\n\t\t\telse\n\t\t\t\tcard.BackgroundTransparency = 0.24\n\t\t\tend',
+    "respect selector row animation setting")
 hub = hub.replace("local install, reload = ...", "local install, reload = HubUI.install, HubUI.reload")
 assert hub.count("local install, reload = HubUI.install, HubUI.reload") == 1
 
