@@ -2902,7 +2902,6 @@ do
 	local selectorFromHome = false
 	local runLoad
 	local function remember(f) runLoad = f return f end
-	local presenceStatusLabel
 	local function stateColor(st)
 		return st == "active" and C.Green or st == "compatible" and C.Accent or st == "locked" and C.Yellow or C.Red
 	end
@@ -2920,6 +2919,20 @@ do
 	end
 	local function runCardTransition(card, thumb, action, operation)
 		if loadBusy or not card or not thumb then return end
+		if Settings.Animations == false then
+			loadBusy = true
+			local ok, result = pcall(operation)
+			loadBusy = false
+			if ok and result then
+				if modal then closeModal() end
+				main.Visible = true
+				M.open(card:GetAttribute("ModuleId"))
+			else
+				if not ok then warn("[Brawl Empire] Selector load failed:", result) end
+				renderModal()
+			end
+			return
+		end
 		loadBusy = true
 		local started = os.clock()
 		local panel = modal and modal:FindFirstChild("Panel")
@@ -2944,7 +2957,7 @@ do
 			stroke.Thickness, stroke.Transparency = 2, 0.12 + i * 0.08
 			table.insert(rings, ring)
 		end
-		local caption = label(center, "LOADING", 10, UDim2.new(1, -20, 0, 18), UDim2.new(0, 10, 0.47, 76), C.Text, true)
+		local caption = label(center, T("sel.loading"), 10, UDim2.new(1, -20, 0, 18), UDim2.new(0, 10, 0.47, 76), C.Text, true)
 		caption.TextXAlignment = Enum.TextXAlignment.Center
 		TweenService:Create(center, TweenInfo.new(0.14), { BackgroundTransparency = 0.12 }):Play()
 		local pulse = TweenInfo.new(0.52, Enum.EasingStyle.Quad, Enum.EasingDirection.Out)
@@ -2995,15 +3008,7 @@ do
 	end
 	renderModal = function()
 		if not modalList or not modalList.Parent then return end
-		if presenceStatusLabel and presenceStatusLabel.Parent and not (presenceStatusLabel:GetAttribute("Preloading") == true) then
-			local failed = presence.countsOk == false and presence.countsStatus ~= nil and not Core.SelectorCard
-			presenceStatusLabel.Visible = failed
-			if failed then
-				presenceStatusLabel.Text = "Online count unavailable"
-				presenceStatusLabel.TextColor3 = C.Yellow
-			end
-		end
-		clear(modalList)
+				clear(modalList)
 		local items = M.info()
 		local priority = { active = 1, compatible = 2, error = 3, locked = 4, incompatible = 5 }
 		table.sort(items, function(a, b)
@@ -3034,7 +3039,7 @@ do
 		for _, it in ipairs(items) do
 			local stColor = stateColor(it.Compat)
 			local selected = it.Id == selectedId
-			local card = box(modalList, UDim2.new(1, -8, 0, 86), nil, C.Second, { BackgroundTransparency = 0.24 })
+			local card = box(modalList, UDim2.new(1, -8, 0, 68), nil, C.Second, { BackgroundTransparency = 0.24 })
 			round(card, 13)
 			local stroke = line(card, selected and C.Accent or C.Border)
 			stroke.Transparency = selected and 0.04 or 0.48
@@ -3055,10 +3060,10 @@ do
 			})
 			gradient.Rotation = 12
 			gradient.Parent = card
-			local accent = new("Frame", { Size = UDim2.new(0, 3, 1, -24), Position = UDim2.fromOffset(0, 12),
+			local accent = new("Frame", { Size = UDim2.new(0, 3, 1, -18), Position = UDim2.fromOffset(0, 9),
 				BackgroundColor3 = stColor, BorderSizePixel = 0 }, card)
 			round(accent, 3)
-			local thumb = new("ImageLabel", { Size = UDim2.fromOffset(56, 56), Position = UDim2.fromOffset(12, 8), BackgroundColor3 = C.Panel,
+			local thumb = new("ImageLabel", { Size = UDim2.fromOffset(44, 44), Position = UDim2.fromOffset(10, 12), BackgroundColor3 = C.Panel,
 				BackgroundTransparency = 0.05, ScaleType = Enum.ScaleType.Crop, Image = "" }, card)
 			round(thumb, 10)
 			if selected then selectedCard, selectedThumb = card, thumb end
@@ -3068,24 +3073,27 @@ do
 			local thumbUri = gameId and ("rbxthumb://type=GameIcon&id=" .. tostring(gameId) .. "&w=150&h=150")
 				or (it.PlaceIds[1] and ("rbxthumb://type=Asset&id=" .. tostring(it.PlaceIds[1]) .. "&w=150&h=150"))
 			if thumbUri then pcall(function() thumb.Image = thumbUri end) end
-			local title = label(card, it.Name, 13, UDim2.new(1, -218, 0, 22), UDim2.new(0, 82, 0.5, -15), C.Text, true)
+			local title = label(card, it.Name, 12, UDim2.new(1, -180, 0, 20), UDim2.fromOffset(64, 7), C.Text, true)
 			title.TextTruncate = Enum.TextTruncate.AtEnd
 			local sub = label(card, "v" .. tostring(it.Version) .. "  ·  " .. T("tier." .. it.Tier), 8,
-				UDim2.new(1, -218, 0, 15), UDim2.new(0, 82, 0.5, 10), C.Muted)
+				UDim2.new(1, -180, 0, 14), UDim2.fromOffset(64, 28), C.Muted)
 			sub.TextTruncate = Enum.TextTruncate.AtEnd
-			local gameCounts = gameId and presence.games[it.Id]
-			local rawOnline = gameCounts and gameCounts[tostring(gameId)] or (not gameId and presence.counts[it.Id])
-			local online = tonumber(rawOnline) or 0
-			icon(card, "users", 11, UDim2.fromOffset(12, 72), online > 0 and C.Green or C.Muted)
-			local onlineText = label(card, not presence.loaded and "..." or (tostring(online) .. " ONLINE"), 8,
-				UDim2.fromOffset(84, 12), UDim2.fromOffset(26, 71), online > 0 and C.Green or C.Muted, true)
-			onlineText.TextXAlignment, onlineText.TextTruncate = Enum.TextXAlignment.Left, Enum.TextTruncate.AtEnd
+			local gameCounts = presence.games[it.Id]
+			local rawOnline = gameCounts and gameCounts[tostring(gameId)] or presence.counts[it.Id]
+			if type(rawOnline) == "table" then rawOnline = rawOnline[tostring(gameId)] or rawOnline.count end
+			local online = math.max(0, math.floor(tonumber(rawOnline) or 0))
+			icon(card, "user", 12, UDim2.fromOffset(64, 49), C.Green)
+			local onlineText = label(card, tostring(online), 10, UDim2.fromOffset(38, 16), UDim2.fromOffset(82, 46), C.Green, true)
+			onlineText.TextXAlignment = Enum.TextXAlignment.Left
 			local statusIcon = it.Compat == "active" and "check" or it.Compat == "compatible" and "play" or it.Compat == "locked" and "lock"
 				or it.Compat == "error" and "alert_triangle" or "circle_x"
-			local statusPill = box(card, UDim2.fromOffset(102, 22), UDim2.new(1, -112, 0.5, -11), C.Panel, { BackgroundTransparency = 0.16 })
+			local statusPill = box(card, UDim2.fromOffset(96, 20), UDim2.new(1, -106, 0.5, -10), C.Panel, { BackgroundTransparency = 0.16 })
 			round(statusPill, 7)
 			icon(statusPill, statusIcon, 11, UDim2.fromOffset(8, 4), stColor)
-			local status = label(statusPill, T("status." .. it.Compat), 8, UDim2.new(1, -27, 1, 0), UDim2.fromOffset(24, 0), stColor, true)
+			local here = table.find(it.GameIds, game.GameId) ~= nil or table.find(it.PlaceIds, game.PlaceId) ~= nil
+			local badgeText = here and T("status." .. it.Compat) or T("hub2.elsewhere")
+			local badgeColor = here and stColor or C.Muted
+			local status = label(statusPill, badgeText, 8, UDim2.new(1, -27, 1, 0), UDim2.fromOffset(24, 0), badgeColor, true)
 			status.TextXAlignment = Enum.TextXAlignment.Left
 			card:SetAttribute("ModuleId", it.Id)
 			local selectHit = new("TextButton", { Text = "", BackgroundTransparency = 1, AutoButtonColor = false,
@@ -3097,7 +3105,11 @@ do
 				renderModal()
 			end)
 			card.BackgroundTransparency = 0.34
-			TweenService:Create(card, TweenInfo.new(0.22, Enum.EasingStyle.Quad, Enum.EasingDirection.Out), { BackgroundTransparency = 0.24 }):Play()
+			if Settings.Animations ~= false then
+				TweenService:Create(card, TweenInfo.new(0.22, Enum.EasingStyle.Quad, Enum.EasingDirection.Out), { BackgroundTransparency = 0.24 }):Play()
+			else
+				card.BackgroundTransparency = 0.24
+			end
 		end
 		end
 		if loadButton and loadButton.Parent then
@@ -3117,7 +3129,7 @@ do
 		selectedCard, selectedThumb, loadBusy = nil, nil, false
 		-- Altura ajustada al número de módulos: compacta con pocos juegos y scroll al superar el máximo.
 		local count = #M.info()
-		local rowHeight, rowGap = 86, 8
+		local rowHeight, rowGap = 68, 6
 		local contentHeight = count > 0 and (count * rowHeight + (count - 1) * rowGap) or 42
 		local desiredHeight = 142 + contentHeight + 10
 		if Core.SelectorCard then desiredHeight = 82 + (count > 0 and count * 96 + (count - 1) * rowGap or 42) end
@@ -3165,24 +3177,11 @@ do
 		line(testPill, C.Accent).Transparency = 0.45
 		label(testPill, "TEST", 8, UDim2.fromScale(1, 1), nil, C.Accent, true).TextXAlignment = Enum.TextXAlignment.Center
 		selectorOpen = true
-		presenceStatusLabel = label(panel, "", 8, UDim2.new(1, -24, 0, 14), UDim2.fromOffset(14, 45), C.Muted, true)
-		presenceStatusLabel.Name = "SelectorStatus"
-		if Core.SelectorCard then presenceStatusLabel.Size, presenceStatusLabel.Position, presenceStatusLabel.TextXAlignment = UDim2.new(0.5, -16, 0, 18), UDim2.new(0.5, 0, 0, 46), Enum.TextXAlignment.Right end
-		presenceStatusLabel.Visible = false
-		local function refreshPresenceStatus()
-			if not presenceStatusLabel or not presenceStatusLabel.Parent or presenceStatusLabel:GetAttribute("Preloading") == true then return end
-			local failed = presence.countsOk == false and presence.countsStatus ~= nil and not Core.SelectorCard
-			presenceStatusLabel.Visible = failed
-			if failed then
-				presenceStatusLabel.Text = "Online count unavailable"
-				presenceStatusLabel.TextColor3 = C.Yellow
-			end
-		end
-		pcall(presence.fetchCounts)
+				pcall(presence.fetchCounts)
 		task.spawn(function()
 			while selectorOpen and modalList and modalList.Parent do
 				task.wait(5)
-				if selectorOpen and modalList and modalList.Parent then pcall(presence.fetchCounts); refreshPresenceStatus() end
+				if selectorOpen and modalList and modalList.Parent then pcall(presence.fetchCounts) end
 			end
 		end)
 		-- Sin tarjeta de experiencia/IDs de depuración: la lista de módulos es el contenido principal.
@@ -3363,7 +3362,10 @@ do
 	local ui, popup, busy, lastPopupClose = nil, nil, nil, -math.huge -- ventana (se crea al abrir por primera vez), selector de proveedores abierto, autenticando
 
 	-- Estados de Core.Auth.state: icono + color + textos (claves de idioma). El color se resuelve al pintar (sigue al tema).
+	Loc.add("en", { ["ks.state.blocked"] = "Access blocked", ["ks.detail.blocked"] = "Access to this key or device has been blocked.", ["ks.detail.hwid"] = "The device identity check failed.", ["sel.loading"] = "LOADING" })
+	Loc.add("es", { ["ks.state.blocked"] = "Acceso bloqueado", ["ks.detail.blocked"] = "El acceso de esta clave o dispositivo fue bloqueado.", ["ks.detail.hwid"] = "Falló la verificación de identidad del dispositivo.", ["sel.loading"] = "CARGANDO" })
 	local STATES = {
+		Blocked = { icon = "lock", color = "Red", title = "ks.state.blocked", detail = "ks.detail.blocked" },
 		Ready = { icon = "lock", color = "Accent", title = "ks.state.ready", detail = "ks.detail.ready" },
 		Authenticating = { icon = "loader_circle", color = "Accent", title = "ks.state.authenticating", detail = "ks.detail.authenticating", spin = true },
 		Activated = { icon = "circle_check", color = "Green", title = "ks.state.activated", detail = "ks.detail.activated" },
@@ -3401,7 +3403,7 @@ do
 	-- Se envia solo: key, userId DECLARADO (dato no autenticado), placeId, version y un nonce. Sin HWID, sin IP, sin datos del executor.
 	-- Cualquier fallo (red, timeout, respuesta rara, nonce distinto) = error de conexion: Free nunca se bloquea.
 	local net, sessions = { seq = 0, act = 0 }, {} -- seq: accion en curso (cualquier accion nueva, cerrar o salir la invalida); act: activacion Premium vigente
-	local KNOWN = { ok = true, pending = true, invalid = true, expired = true, revoked = true, mismatch = true, rate_limited = true, bad_request = true, unavailable = true }
+	local KNOWN = { ok = true, pending = true, invalid = true, expired = true, revoked = true, mismatch = true, blocked = true, hwid_invalid = true, hwid_mismatch = true, rate_limited = true, bad_request = true, unavailable = true }
 	-- <TIMER:BEGIN>
 	net.Timer = {} -- hora del SERVIDOR + reloj monotono; nunca la hora del dispositivo
 	function net.Timer.httpDate(s) -- RFC 7231 IMF-fixdate: "Sun, 13 Dec 2026 10:00:00 GMT" (estricto) -> epoch UTC | nil
@@ -3434,7 +3436,7 @@ do
 		return hit
 	end
 	-- <TIMER:END>
-	net.FINAL = { expired = true, revoked = true, sessionrevoked = true, invalid = true, mismatch = true } -- negativas definitivas: se borra el token guardado
+	net.FINAL = { expired = true, revoked = true, sessionrevoked = true, invalid = true, mismatch = true, blocked = true, hwid_invalid = true, hwid_mismatch = true } -- negativas definitivas: se borra el token guardado
 	function net.file() return "BrawlEmpire_session_" .. tostring(player.UserId) .. ".txt" end
 	function net.store(token)
 		if cfg.Remember and writefile then pcall(writefile, net.file(), token or "") end
@@ -3512,6 +3514,7 @@ do
 	function net.code(env) -- codigo de fallo de un envoltorio ok=false
 		local c = type(env.error) == "table" and env.error.code
 		if c == "suspicious_bypass" then return "suspicious_bypass" end
+		if c == "blocked" or c == "hwid_invalid" or c == "hwid_mismatch" then return c end
 		if env.status == "unavailable" then
 			return (c == "not_implemented" or c == "not_configured") and "provider" or "unavailable"
 		end
@@ -3522,14 +3525,14 @@ do
 		default = { "ConnectionError", "ks.detail.connection" }, nobackend = { "ConnectionError", "ks.detail.nobackend" }, nohttp = { "ConnectionError", "ks.detail.nohttp" },
 		timeout = { "ConnectionError", "ks.detail.timeout" }, badresponse = { "ConnectionError", "ks.detail.badresponse" }, badnonce = { "ConnectionError", "ks.detail.badresponse" },
 		rate_limited = { "ConnectionError", "ks.detail.ratelimited" }, provider = { "ConnectionError", "ks.detail.provider" },
-		invalid = { "InvalidKey", "ks.detail.invalid" }, mismatch = { "InvalidKey", "ks.detail.mismatch" }, revoked = { "InvalidKey", "ks.detail.revoked" }, sessionrevoked = { "ConnectionError", "ks.detail.sessionrevoked" },
+		invalid = { "InvalidKey", "ks.detail.invalid" }, mismatch = { "Blocked", "ks.detail.mismatch" }, revoked = { "Blocked", "ks.detail.revoked" }, blocked = { "Blocked", "ks.detail.blocked" }, hwid_invalid = { "Blocked", "ks.detail.hwid" }, hwid_mismatch = { "Blocked", "ks.detail.hwid" }, sessionrevoked = { "ConnectionError", "ks.detail.sessionrevoked" },
 		suspicious_bypass = { "InvalidKey", "ks.detail.suspicious" },
 		expired = { "ExpiredKey", "ks.detail.expired" }, sessionexpired = { "ExpiredKey", "ks.detail.sessionexpired" },
 	}
 	function net.fail(code)
 		local v = net.view[code] or net.view.default
 		setState(v[1], v[2])
-		notify(STATES[v[1]].title, v[2], v[1] == "InvalidKey" and "Error" or "Warning")
+		notify(STATES[v[1]].title, v[2], (v[1] == "InvalidKey" or v[1] == "Blocked") and "Error" or "Warning")
 	end
 	function net.cancel() -- cerrar / salir / Free / otra accion: lo que estuviera en vuelo ya no puede cambiar nada
 		net.begin()
