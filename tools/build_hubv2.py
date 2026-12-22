@@ -8,7 +8,7 @@ HUB_V2 = "a27566029ac0e4462dfb959126370409a25f5191"
 UI = "334b5b9a50d6b7731fdfb6542ab4ba535e8db7dc"
 RCU_BASE = "cc6f27b82f7b88d17f5df6df777ff9ac6ee3726b"
 RCU_OVERLAY = "b95d9af1490ffe5acf23bc21374b277c11288ced"
-UBG = "de8500f6f80d3ad43a63a0ddbcc181ac89785ebf"
+UBG = "651c2bd0d9c0937a2524b403e580b02ddeeb353c"
 
 def show(ref, path):
     return subprocess.check_output(["git", "show", f"{ref}:{path}"]).decode().replace("\r\n", "\n")
