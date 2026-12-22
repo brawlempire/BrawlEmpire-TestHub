@@ -2902,6 +2902,7 @@ do
 	local selectorFromHome = false
 	local runLoad
 	local function remember(f) runLoad = f return f end
+	local presenceStatusLabel
 	local function stateColor(st)
 		return st == "active" and C.Green or st == "compatible" and C.Accent or st == "locked" and C.Yellow or C.Red
 	end
@@ -3115,7 +3116,7 @@ do
 		if loadButton and loadButton.Parent then
 			local chosen = selectedId and M.describe(selectedId)
 			local enabled = chosen and (chosen.Compat == "active" or chosen.Compat == "compatible" or chosen.Compat == "error")
-			loadButton.Text = chosen and (chosen.Compat == "error" and "RETRY" or chosen.Compat == "locked" and "LOCKED" or "LOAD") or "LOAD"
+			loadButton.Text = chosen and (chosen.Compat == "error" and T("hub2.retry") or chosen.Compat == "locked" and T("hub2.locked") or T("hub2.load")) or T("hub2.load")
 			loadButton.Active = enabled == true and not loadBusy
 			loadButton.AutoButtonColor = loadButton.Active
 			loadButton.BackgroundColor3 = loadButton.Active and C.Accent or C.Second
@@ -3177,7 +3178,15 @@ do
 		line(testPill, C.Accent).Transparency = 0.45
 		label(testPill, "TEST", 8, UDim2.fromScale(1, 1), nil, C.Accent, true).TextXAlignment = Enum.TextXAlignment.Center
 		selectorOpen = true
-				pcall(presence.fetchCounts)
+		presenceStatusLabel = label(panel, "", 8, UDim2.new(1, -24, 0, 14), UDim2.fromOffset(14, 45), C.Muted, true)
+		presenceStatusLabel.Name = "SelectorStatus"
+		if Core.SelectorCard then presenceStatusLabel.Size, presenceStatusLabel.Position, presenceStatusLabel.TextXAlignment = UDim2.new(0.5, -16, 0, 18), UDim2.new(0.5, 0, 0, 46), Enum.TextXAlignment.Right end
+		presenceStatusLabel.Visible = false
+		local function refreshPresenceStatus()
+			if not presenceStatusLabel or not presenceStatusLabel.Parent then return end
+			presenceStatusLabel.Visible = false
+		end
+		pcall(presence.fetchCounts)
 		task.spawn(function()
 			while selectorOpen and modalList and modalList.Parent do
 				task.wait(5)
@@ -3567,7 +3576,7 @@ do
 						return
 					end
 					failure = env and (env.ok and "badresponse" or net.code(env)) or code or "default"
-					if failure == "revoked" then failure = "sessionrevoked" end
+					-- Keep an explicit key revocation distinct from a transient saved-session failure.
 					if net.FINAL[failure] then
 						deactivate(failure)
 						return
