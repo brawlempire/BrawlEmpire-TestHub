@@ -57,6 +57,14 @@ jobs:
           test "$(grep -o 'local modulesReady = false' HubV2.native.lua | wc -l)" -eq 1
           test "$(grep -o 'Core\.Modules\.boot()' HubV2.native.lua | wc -l)" -eq 1
 
+      - name: Compile Luau and check compiler limits
+        run: |
+          curl -fsSL https://github.com/luau-lang/luau/releases/download/0.751/luau-ubuntu.zip -o /tmp/luau.zip
+          mkdir -p /tmp/luau
+          unzip -q /tmp/luau.zip -d /tmp/luau
+          test -x /tmp/luau/luau-compile
+          /tmp/luau/luau-compile HubV2.native.lua >/dev/null
+
       - name: Commit generated artifact on TEST branch
         run: |
           if git diff --quiet -- HubV2.native.lua; then
