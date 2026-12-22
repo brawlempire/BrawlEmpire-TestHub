@@ -372,7 +372,7 @@ end
 end)()
 local polish = (function()
 -- BRAWL EMPIRE | Hub V2 polish: theme list, Game Selector card and Home game row.
--- Visual only: loading, selection and Key System gating stay in testhub.lua.
+-- Visual only: loading, selection and Key System gating stay in the embedded hub body.
 return function(api)
 	local S, C, Loc, Core, pages = api.Settings, api.C, api.Loc, api.Core, api.pages
 	local ui, T = Core.UI, Loc.T
