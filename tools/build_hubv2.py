@@ -69,7 +69,8 @@ end = rcu_loader.index("\n\nlocal EDITS = {", start)
 activate_source = rcu_loader[start:end]
 edits_start = end + 2
 edits_end = rcu_loader.index("\n\nlocal function applyOverlay", edits_start)
-rcu_block = rcu_loader[start:edits_end]
+rcu_block_start = rcu_loader.index("local NEW_ACTIVATE = ")
+rcu_block = rcu_loader[rcu_block_start:edits_end]
 activate, rcu_edits = extract_rcu(rcu_block)
 rcu = apply_rcu(show(RCU_BASE, "Modules/RCU.module.lua"), activate, rcu_edits)
 assert len(rcu_edits) == 13, "expected all 13 exact RCU overlay edits"
