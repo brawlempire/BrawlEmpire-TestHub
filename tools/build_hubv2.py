@@ -58,6 +58,7 @@ end""")
 hub_loader = show(HUB_V2, "HubV2.lua")
 hub_block = hub_loader[hub_loader.index("local EDITS = {"):hub_loader.index("\n\nlocal function reload")]
 hub_edits = extract_table(hub_block, "EDITS")
+assert len(hub_edits) == 19, "expected all 19 Hub V2 edits"
 hub = apply_hub(hub_edits, show(HUB, "testhub.lua"))
 hub = hub.replace("local install, reload = ...", "local install, reload = HubUI.install, HubUI.reload")
 assert hub.count("local install, reload = HubUI.install, HubUI.reload") == 1
@@ -66,7 +67,6 @@ assert hub.count("local install, reload = HubUI.install, HubUI.reload") == 1
 rcu_loader = show(RCU_OVERLAY, "Modules/RCU.loader.lua")
 start = rcu_loader.index("local NEW_ACTIVATE = ") + len("local NEW_ACTIVATE = ")
 end = rcu_loader.index("\n\nlocal EDITS = {", start)
-activate_source = rcu_loader[start:end]
 edits_start = end + 2
 edits_end = rcu_loader.index("\n\nlocal function applyOverlay", edits_start)
 rcu_block_start = rcu_loader.index("local NEW_ACTIVATE = ")
