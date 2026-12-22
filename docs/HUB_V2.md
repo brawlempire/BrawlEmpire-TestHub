@@ -11,6 +11,16 @@ loadstring(game:HttpGet("https://raw.githubusercontent.com/brawlempire/BrawlEmpi
   `Modules/UI/Shell.lua`, `Polish.lua` y `Panels.lua` (fijados a 74aee9c).
 - Si un ancla o una descarga falla, carga el hub actual sin cambios y avisa en consola.
 - Si `testhub.lua` cambia, hay que actualizar `HUB_COMMIT` en `HubV2.lua`. Si cambian los módulos de UI, `UI_COMMIT`.
+- `HubV2.native.lua` lo genera `tools/build_hubv2.py` (GitHub Actions) con su propio pin `UI`; no editarlo a mano.
+  `HubV2.lua` queda como respaldo con la UI anterior.
+
+## Privacidad (solo en `HubV2.native.lua`)
+- **Hide All HUD**: al activarlo se minimiza el menú, la cápsula se resalta ~1,5 s y queda invisible. La zona táctil es
+  el propio botón de abrir de la cápsula, ampliado a todo su tamaño; el botón de cerrar queda oculto. Toasts ocultos,
+  módulos en marcha. Se desactiva desde Settings. DESCONOCIDO: pendiente de probar en Delta.
+- **Hide from recording**: NO DISPONIBLE. Excluir la interfaz de capturas/grabaciones en Android requiere
+  `FLAG_SECURE` desde código nativo de la app. No se conoce ninguna función de Luau ni de Delta que lo haga, así que la
+  fila aparece deshabilitada y no se simula. Si un ejecutor documenta una API real, integrarla y probarla antes.
 
 ## Pulido (Polish.lua)
 - Temas quitados del Hub V2: Rakuzan, Black Hole, Chinese Ninja, Cyberpunk, Black & Red. Si estaba guardado uno de

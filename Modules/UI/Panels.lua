@@ -51,7 +51,11 @@ return function(api)
 	text("test", "Test", "Probar")
 	text("test.d", "Show a sample toast", "Muestra un aviso de ejemplo")
 	text("hide", "Hide All HUD", "Ocultar todo el HUD")
-	text("hide.d", "Modules keep running", "Los módulos siguen funcionando")
+	text("hide.d", "Tap the capsule spot to reopen", "Toca el sitio de la cápsula para abrir")
+	text("hide.guide", "Tap here to reopen", "Toca aquí para reabrir")
+	text("record", "Hide from recording", "Ocultar de la grabación")
+	text("record.d", "Requires native OS capture protection (not available in Delta/Luau)", "Requiere protección de captura nativa del sistema (no disponible en Delta/Luau)")
+	text("record.na", "Unavailable", "No disponible")
 	text("mute", "Disable Notifications", "Desactivar notificaciones")
 	text("mute.d", "No toasts", "Sin avisos")
 	text("sounds", "UI Sounds", "Sonidos de la interfaz")
@@ -93,21 +97,67 @@ return function(api)
 	local blur = new("BlurEffect", { Name = "BrawlEmpire_Blur", Size = 14, Enabled = false }, Lighting)
 	local blocker = new("TextButton", { Text = "", BackgroundTransparency = 1, Size = UDim2.fromScale(1, 1), ZIndex = 0, Visible = false }, gui)
 	blocker:SetAttribute("BESilentToggle", true)
-	local restoreDot = ui.iconButton(gui, "eye", UDim2.fromOffset(36, 36), UDim2.new(0, 8, 0.35, 0), nil, C.Panel, 16)
-	restoreDot.BackgroundTransparency, restoreDot.Visible = 0.55, false
+
+	-- CAPSULE. With Hide All HUD the capsule's own open button covers the whole capsule as an invisible hitbox,
+	-- and the close button is hidden so an unseen tap can never destroy the hub.
+	local grip = pill:FindFirstChildOfClass("Frame")
+	local openButton, closeButton
+	for _, child in ipairs(pill:GetChildren()) do
+		if child:IsA("TextButton") and child.Position.X.Offset == -72 then openButton = child end
+		if child:IsA("TextButton") and child.Position.X.Offset == -37 then closeButton = child end
+	end
+	local openLayout = openButton and { openButton.Size, openButton.Position, openButton.ZIndex }
+	local stroke = pill:FindFirstChildOfClass("UIStroke")
+	local strokeAlpha = stroke and stroke.Transparency
+	local guide = label(pill, "hub2.hide.guide", 10, UDim2.new(1, 0, 0, 20), nil, nil, true)
+	guide.BackgroundColor3, guide.BackgroundTransparency = C.Bg, 0.15
+	guide.TextXAlignment, guide.Visible = Enum.TextXAlignment.Center, false
+	round(guide, 8)
+	local guiding, guided, guideToken = false, false, 0
 
 	local function autoScale()
 		local s = gui.AbsoluteSize
 		return math.floor(math.clamp(math.min(s.X / 820, s.Y / 460), 0.65, 1) * 20 + 0.5) / 20
 	end
-	local function applyHud()
+	local function paintPill()
 		local style = HUD[S.HudStyle] or HUD.wine
-		pill.BackgroundColor3, pill.BackgroundTransparency = Color3.fromHex(style[1]), style[3]
-		local stroke = pill:FindFirstChildOfClass("UIStroke")
-		if stroke then stroke.Color, stroke.Thickness = Color3.fromHex(style[2]), 1.4 end
-		for _, child in ipairs(pill:GetChildren()) do
-			if child:IsA("TextButton") and child.Position.X.Offset == -72 then child.BackgroundColor3 = Color3.fromHex(style[2]) end
+		local accent = Color3.fromHex(style[2])
+		-- if the capsule buttons are not found, leave the capsule visible rather than impossible to tap
+		local hide = S.HideHUD and openButton ~= nil and closeButton ~= nil
+		local showGuide = hide and guiding
+		local veiled = hide and not guiding
+		pill.BackgroundColor3, pill.BackgroundTransparency = Color3.fromHex(style[1]), veiled and 1 or style[3]
+		if stroke then
+			stroke.Color, stroke.Thickness = accent, showGuide and 3 or 1.4
+			stroke.Transparency = veiled and 1 or (showGuide and 0 or strokeAlpha)
 		end
+		local above = S.PillY > 0.5
+		guide.Position = UDim2.new(0, 0, above and 0 or 1, above and -26 or 6)
+		guide.Visible = showGuide
+		if grip then grip.Visible = not veiled end
+		if closeButton then closeButton.Visible = not hide end
+		if not openButton then return end
+		openButton.BackgroundColor3 = accent
+		openButton.BackgroundTransparency = hide and 1 or 0
+		openButton.AutoButtonColor = not hide
+		openButton.Size = hide and UDim2.fromScale(1, 1) or openLayout[1]
+		openButton.Position = hide and UDim2.new() or openLayout[2]
+		openButton.ZIndex = hide and 10 or openLayout[3]
+		for _, child in ipairs(openButton:GetChildren()) do
+			if child:IsA("GuiObject") then child.Visible = not hide end
+		end
+	end
+	-- Shown once per activation: about 1.5 s of highlighted capsule before it turns invisible.
+	local function startGuide()
+		if guided or not S.HideHUD then return end
+		guided, guiding, guideToken = true, true, guideToken + 1
+		local token = guideToken
+		paintPill()
+		task.delay(1.5, function()
+			if token ~= guideToken or not gui.Parent then return end
+			guiding = false
+			paintPill()
+		end)
 	end
 	local function applyOpacity()
 		local o = math.clamp(S.MenuOpacity, 40, 100) / 100
@@ -130,33 +180,21 @@ return function(api)
 		blur.Enabled = S.BackgroundBlur and main.Visible and not perfOn
 		blocker.Visible = main.Visible and not S.TouchOutside
 		applyOpacity()
-		applyHud()
-		if S.HideHUD then
-			if pill.Visible then pill.Visible, restoreDot.Visible = false, not main.Visible end
-		else
-			if restoreDot.Visible then pill.Visible, restoreDot.Visible = true, false end
-			if main.Visible then
-				pill.Position = UDim2.fromOffset(S.PillX * gui.AbsoluteSize.X, S.PillY * gui.AbsoluteSize.Y)
-				pill.Visible = S.KeepHUD
-			end
+		paintPill()
+		if main.Visible then
+			pill.Position = UDim2.fromOffset(S.PillX * gui.AbsoluteSize.X, S.PillY * gui.AbsoluteSize.Y)
+			pill.Visible = S.KeepHUD and not S.HideHUD
 		end
 	end
 	main:GetPropertyChangedSignal("Visible"):Connect(function()
 		task.defer(function()
-			if not gui.Parent then return end
-			if main.Visible then restoreDot.Visible = false end
-			apply()
+			if gui.Parent then apply() end
 		end)
 	end)
 	pill:GetPropertyChangedSignal("Visible"):Connect(function()
 		task.defer(function() -- deferred: main.Visible is already final when this runs
-			if pill.Visible and S.HideHUD then pill.Visible, restoreDot.Visible = false, not main.Visible end
+			if gui.Parent and pill.Visible and not main.Visible then startGuide() end
 		end)
-	end)
-	restoreDot.Activated:Connect(function()
-		S.HideHUD = false
-		save()
-		apply()
 	end)
 	toasts.ChildAdded:Connect(function(holder)
 		task.defer(function()
@@ -218,6 +256,25 @@ return function(api)
 	end
 	local function toggleRow(parent, ic, tint, key, setting)
 		switchRow(parent, ic, tint, key, S[setting], function(v) set(setting, v) end)
+	end
+	-- No Luau or executor function for OS capture protection is known (Android FLAG_SECURE needs native code),
+	-- so this row is shown as unavailable instead of pretending to work.
+	local function recordingRow(parent)
+		local r = srow(parent, "shield", "64748B", "record", 72)
+		r.Size = UDim2.new(1, 0, 0, 66)
+		for _, o in ipairs(r:GetChildren()) do
+			if o:IsA("TextLabel") then
+				o.TextColor3 = C.Muted
+				if o.Position.Y.Offset == 25 then
+					o.Size, o.TextWrapped, o.TextTruncate = UDim2.new(1, -124, 0, 36), true, Enum.TextTruncate.None
+					o.TextYAlignment = Enum.TextYAlignment.Top
+				end
+			end
+		end
+		local state = label(r, "hub2.record.na", 9, UDim2.fromOffset(68, 22), UDim2.new(1, -74, 0.5, -11), C.Muted, true)
+		state.BackgroundColor3, state.BackgroundTransparency = C.Second, 0.3
+		state.TextXAlignment = Enum.TextXAlignment.Center
+		round(state, 8)
 	end
 	local function stepRow(parent, key, setting, autoKey, low, high)
 		local r = srow(parent, "sliders", "7C3AED", key, 148)
@@ -405,7 +462,16 @@ return function(api)
 		chevronRow(g, "info", "0891B2", "changelog", nil, changelog)
 
 		local a = section(page.left, "privacy")
-		toggleRow(a, "eye_off", "475569", "hide", "HideHUD")
+		switchRow(a, "eye_off", "475569", "hide", S.HideHUD, function(v)
+			guiding, guided, guideToken = false, false, guideToken + 1
+			set("HideHUD", v)
+			if v then
+				task.delay(0.25, function() -- let the switch animate, then minimize so the guide can be seen
+					if gui.Parent and S.HideHUD and main.Visible then api.minimize() end
+				end)
+			end
+		end)
+		recordingRow(a)
 		switchRow(a, "bell", "B45309", "mute", not S.Notify, function(v)
 			S.Notify = not v
 			save()
