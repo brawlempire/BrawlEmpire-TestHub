@@ -60,6 +60,7 @@ jobs:
       - name: Compile Luau and check compiler limits
         run: |
           curl -fsSL https://github.com/luau-lang/luau/releases/download/0.751/luau-ubuntu.zip -o /tmp/luau.zip
+          echo '5078ded062b0fbc9a9250974b4bcaa6cd10886c24ca4cefa75ef6ab6bd4af1e9  /tmp/luau.zip' | sha256sum -c -
           mkdir -p /tmp/luau
           unzip -q /tmp/luau.zip -d /tmp/luau
           test -x /tmp/luau/luau-compile
