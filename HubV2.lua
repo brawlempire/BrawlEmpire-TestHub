@@ -3,7 +3,7 @@
 -- testhub.lua is not modified. If anything does not match, the current hub is loaded unchanged (with a warning).
 local REPO = "https://raw.githubusercontent.com/brawlempire/BrawlEmpire-TestHub/"
 local HUB_COMMIT = "c100df51d74668db9c612c4b731b62eb90e887e3"
-local UI_COMMIT = "e62a2d0344300b2a9308dd1879693389bd3e9e9a"
+local UI_COMMIT = "74aee9c2a4ee939bd2f34aea7d6955562758f4e7"
 local SELF_URL = REPO .. "test/rcu-module-sync/HubV2.lua"
 
 local function fetch(url)
@@ -47,6 +47,38 @@ local EDITS = {
 	end)
 ]==], "\tround(dot, 6)\n" },
 	{ "\tfunction Auth.timeLeft() return", "\tfunction Auth.expiry() return Auth.tier == \"premium\" and net.expiresAt or nil end\n", "" },
+	-- Game Selector: new card view (Modules/UI/Polish.lua). The original LOAD function is kept and reused.
+	{ "\tlocal presenceStatusLabel\n", "\tlocal runLoad\n\tlocal function remember(f) runLoad = f return f end\n", "" },
+	{ "UDim2.new(0.5, -74, 1, -43), function()", "remember(", "UDim2.new(0.5, -74, 1, -43), " },
+	{ "\t\tend, C.Accent)\n\t\tloadButton.TextSize = 11", ")", "\t\tend" },
+	{ "line(loadButton, C.Accent).Transparency = 0.3\n", "\t\tif Core.SelectorCard then loadButton:Destroy() loadButton = nil end\n", "line(loadButton, C.Accent).Transparency = 0.3\n" },
+	{ "\t\tfor _, it in ipairs(items) do\n", [==[		if Core.SelectorCard then
+			for _, it in ipairs(items) do
+				local card, thumb
+				local function choose()
+					selectedId, selectedCard, selectedThumb = it.Id, card, thumb
+					M.selected = it.Id
+				end
+				card, thumb = Core.SelectorCard(modalList, it, {
+					selected = it.Id == selectedId, color = stateColor(it.Compat), presence = presence,
+					onSelect = function() if not loadBusy then choose() renderModal() end end,
+					onLoad = function() if not loadBusy then choose() runLoad() end end,
+				})
+				if it.Id == selectedId then selectedCard, selectedThumb = card, thumb end
+			end
+		else
+]==], "" },
+	{ "\t\tif loadButton and loadButton.Parent then\n", "\t\tend\n", "" },
+	{ "local desiredHeight = 142 + contentHeight + 10\n", "\t\tif Core.SelectorCard then desiredHeight = 82 + (count > 0 and count * 96 + (count - 1) * rowGap or 42) end\n", "local desiredHeight = 142 + contentHeight + 10\n" },
+	{ "openModal(T(\"sel.title\"), 560,", "Core.SelectorCard and 460 or ", "openModal(T(\"sel.title\"), " },
+	{ "modalList = scroller(panel, UDim2.new(1, -24, 1, -138), UDim2.fromOffset(12, 68))\n", "\t\tif Core.SelectorCard then modalList.Size = UDim2.new(1, -24, 1, -78) end\n", "modalList = scroller(panel, UDim2.new(1, -24, 1, -138), UDim2.fromOffset(12, 68))\n" },
+	{ "presenceStatusLabel.Name = \"SelectorStatus\"\n", "\t\tif Core.SelectorCard then presenceStatusLabel.Size, presenceStatusLabel.Position, presenceStatusLabel.TextXAlignment = UDim2.new(0.5, -16, 0, 18), UDim2.new(0.5, 0, 0, 46), Enum.TextXAlignment.Right end\n", "presenceStatusLabel.Name = \"SelectorStatus\"\n" },
+	-- the card shows Offline / player count, so the yellow header message is not needed
+	{ "== true) then\n\t\t\tlocal failed = presence.countsOk == false and presence.countsStatus ~= nil", " and not Core.SelectorCard", "== true) then\n\t\t\tlocal failed = presence.countsOk == false and presence.countsStatus ~= nil" },
+	{ "== true then return end\n\t\t\tlocal failed = presence.countsOk == false and presence.countsStatus ~= nil", " and not Core.SelectorCard", "== true then return end\n\t\t\tlocal failed = presence.countsOk == false and presence.countsStatus ~= nil" },
+	-- Home game row
+	{ "local summaryRow = box(homeSection, UDim2.new(1, 0, 0, 58), nil, C.Card, { BackgroundTransparency = 0.25 })\n", "\tsummaryRow.Name = \"BEGameRow\"\n", "local summaryRow = box(homeSection, UDim2.new(1, 0, 0, 58), nil, C.Card, { BackgroundTransparency = 0.25 })\n" },
+	{ "summary.Text = it.Name .. \"  ·  v\" .. it.Version\n", "\t\t\tif Core.SelectorCard then summary.Text = it.Name end\n", "summary.Text = it.Name .. \"  ·  v\" .. it.Version\n" },
 	{ "if gui.AbsoluteSize.X == 0 then gui:GetPropertyChangedSignal", [==[do -- HubV2 bridge
 	local install, reload = ...
 	if install then
@@ -91,9 +123,11 @@ local ok, result = pcall(function()
 		patched = string.sub(patched, 1, cut) .. insert .. string.sub(patched, cut + 1)
 	end
 	local shell = compile(fetch(REPO .. UI_COMMIT .. "/Modules/UI/Shell.lua"))()
+	local polish = compile(fetch(REPO .. UI_COMMIT .. "/Modules/UI/Polish.lua"))()
 	local panels = compile(fetch(REPO .. UI_COMMIT .. "/Modules/UI/Panels.lua"))()
 	return { chunk = compile(patched), install = function(api)
 		shell(api)
+		polish(api) -- before panels: filters themes before their names are shown
 		panels(api)
 	end }
 end)
