@@ -72,6 +72,32 @@ hub_edits = extract_table(hub_block, "EDITS")
 assert len(hub_edits) == 19, "expected all 19 Hub V2 edits"
 hub = apply_hub(hub_edits, show(HUB, "testhub.lua"))
 
+# Localized blocked-access presentation. The server remains the authority; this only maps explicit denial codes.
+hub = replace_once(hub, 'local KNOWN = { ok = true, pending = true, invalid = true, expired = true, revoked = true, mismatch = true, rate_limited = true, bad_request = true, unavailable = true }',
+    'local KNOWN = { ok = true, pending = true, invalid = true, expired = true, revoked = true, mismatch = true, blocked = true, hwid_invalid = true, hwid_mismatch = true, rate_limited = true, bad_request = true, unavailable = true }',
+    "accept explicit blocked denial codes")
+hub = replace_once(hub,
+    'local STATES = {\n\t\tReady = { icon = "lock", color = "Accent", title = "ks.state.ready", detail = "ks.detail.ready" },',
+    'Loc.add("en", { ["ks.state.blocked"] = "Access blocked", ["ks.detail.blocked"] = "Access to this key or device has been blocked.", ["ks.detail.hwid"] = "The device identity check failed.", ["sel.loading"] = "LOADING" })\n\tLoc.add("es", { ["ks.state.blocked"] = "Acceso bloqueado", ["ks.detail.blocked"] = "El acceso de esta clave o dispositivo fue bloqueado.", ["ks.detail.hwid"] = "Falló la verificación de identidad del dispositivo.", ["sel.loading"] = "CARGANDO" })\n\tlocal STATES = {\n\t\tBlocked = { icon = "lock", color = "Red", title = "ks.state.blocked", detail = "ks.detail.blocked" },\n\t\tReady = { icon = "lock", color = "Accent", title = "ks.state.ready", detail = "ks.detail.ready" },',
+    "add localized blocked state")
+hub = replace_once(hub,
+    'net.FINAL = { expired = true, revoked = true, sessionrevoked = true, invalid = true, mismatch = true }',
+    'net.FINAL = { expired = true, revoked = true, sessionrevoked = true, invalid = true, mismatch = true, blocked = true, hwid_invalid = true, hwid_mismatch = true }',
+    "clear stored sessions for explicit device blocks")
+hub = replace_once(hub,
+    'local c = type(env.error) == "table" and env.error.code\n\t\tif c == "suspicious_bypass" then return "suspicious_bypass" end',
+    'local c = type(env.error) == "table" and env.error.code\n\t\tif c == "suspicious_bypass" then return "suspicious_bypass" end\n\t\tif c == "blocked" or c == "hwid_invalid" or c == "hwid_mismatch" then return c end',
+    "preserve explicit blocked reason codes")
+hub = replace_once(hub,
+    'invalid = { "InvalidKey", "ks.detail.invalid" }, mismatch = { "InvalidKey", "ks.detail.mismatch" }, revoked = { "InvalidKey", "ks.detail.revoked" }, sessionrevoked = { "ConnectionError", "ks.detail.sessionrevoked" },',
+    'invalid = { "InvalidKey", "ks.detail.invalid" }, mismatch = { "Blocked", "ks.detail.mismatch" }, revoked = { "Blocked", "ks.detail.revoked" }, blocked = { "Blocked", "ks.detail.blocked" }, hwid_invalid = { "Blocked", "ks.detail.hwid" }, hwid_mismatch = { "Blocked", "ks.detail.hwid" }, sessionrevoked = { "ConnectionError", "ks.detail.sessionrevoked" },',
+    "map explicit server denials to blocked card")
+hub = replace_once(hub,
+    'notify(STATES[v[1]].title, v[2], v[1] == "InvalidKey" and "Error" or "Warning")',
+    'notify(STATES[v[1]].title, v[2], (v[1] == "InvalidKey" or v[1] == "Blocked") and "Error" or "Warning")',
+    "blocked state uses error notification severity")
+hub = replace_once(hub, 'label(center, "LOADING", 10,', 'label(center, T("sel.loading"), 10,', "localize selector loading caption")
+
 # Compact selector refinement: keep the existing Core.Modules selection/load flow.
 hub = replace_once(hub, '\tlocal presenceStatusLabel\n', '', "remove obsolete presence status ref")
 hub = replace_once(hub,
