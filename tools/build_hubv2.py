@@ -99,14 +99,17 @@ hub = replace_once(hub,
 hub = replace_once(hub, 'label(center, "LOADING", 10,', 'label(center, T("sel.loading"), 10,', "localize selector loading caption")
 
 # Compact selector refinement: keep the existing Core.Modules selection/load flow.
-hub = replace_once(hub, '\tlocal presenceStatusLabel\n', '', "remove obsolete presence status ref")
-# Remove the obsolete warning by bounded source markers (indentation-independent).
-status_start = hub.index("if presenceStatusLabel and")
+# Keep the preload progress label, but never show presence failure text.
+render_start = hub.index("renderModal = function()")
+status_start = hub.index("if presenceStatusLabel and", render_start)
 status_end = hub.index("\n\t\tclear(modalList)", status_start)
 hub = hub[:status_start] + hub[status_end + 1:]
-selector_status_start = hub.index("presenceStatusLabel = label(panel")
-selector_status_end = hub.index("\n\t\tpcall(presence.fetchCounts)", selector_status_start)
-hub = hub[:selector_status_start] + hub[selector_status_end + 1:]
+refresh_start = hub.index("local function refreshPresenceStatus()")
+refresh_end = hub.index("\n\t\tend", refresh_start) + len("\n\t\tend")
+hub = hub[:refresh_start] + '''local function refreshPresenceStatus()
+\t\t\tif not presenceStatusLabel or not presenceStatusLabel.Parent then return end
+\t\t\tpresenceStatusLabel.Visible = false
+\t\tend''' + hub[refresh_end:]
 hub = replace_once(hub, 'pcall(presence.fetchCounts); refreshPresenceStatus()', 'pcall(presence.fetchCounts)', "remove obsolete presence status refresh")
 hub = replace_once(hub, 'local rowHeight, rowGap = 86, 8', 'local rowHeight, rowGap = 68, 6', "compact selector sizing")
 hub = replace_once(hub, 'local card = box(modalList, UDim2.new(1, -8, 0, 86), nil, C.Second, { BackgroundTransparency = 0.24 })',
