@@ -7879,7 +7879,7 @@ end
 if Core.Modules.booted then Core.Modules.load(definition.Id) end
 return true
 ]=])
-    register("untitled-boxing-game", "Untitled Boxing Game", "0.1.0-test", "free", 4730278139, 13621938427, [[-- BRAWL EMPIRE | Untitled Boxing Game module (V0.1)
+    register("untitled-boxing-game", "Untitled Boxing Game", "0.1.0-test", "premium", 4730278139, 13621938427, [[-- BRAWL EMPIRE | Untitled Boxing Game module (V0.1)
 -- Practice, reference and manual Ranked tracking only.
 -- This module does not inspect opponents, invoke game remotes, or automate PvP inputs.
 
@@ -8163,7 +8163,7 @@ local definition = {
     Name = "Untitled Boxing Game",
     Version = "0.1.0-test",
     Api = 1,
-    Tier = "free",
+    Tier = "premium",
     GameIds = { 4730278139 },
     PlaceIds = { 13621938427 },
     Icon = "activity",
