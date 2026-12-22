@@ -100,30 +100,13 @@ hub = replace_once(hub, 'label(center, "LOADING", 10,', 'label(center, T("sel.lo
 
 # Compact selector refinement: keep the existing Core.Modules selection/load flow.
 hub = replace_once(hub, '\tlocal presenceStatusLabel\n', '', "remove obsolete presence status ref")
-hub = replace_once(hub,
-    '''\t\tif presenceStatusLabel and presenceStatusLabel.Parent and not (presenceStatusLabel:GetAttribute("Preloading") == true) then
-\t\t\tlocal failed = presence.countsOk == false and presence.countsStatus ~= nil
-\t\t\tpresenceStatusLabel.Visible = failed
-\t\t\tif failed then
-\t\t\t\tpresenceStatusLabel.Text = "Online count unavailable"
-\t\t\t\tpresenceStatusLabel.TextColor3 = C.Yellow
-\t\t\tend
-\t\tend
-''', '', "remove unavailable presence warning")
-hub = replace_once(hub,
-    '''\t\tpresenceStatusLabel = label(panel, "", 8, UDim2.new(1, -24, 0, 14), UDim2.fromOffset(14, 45), C.Muted, true)
-\t\tpresenceStatusLabel.Name = "SelectorStatus"
-\t\tpresenceStatusLabel.Visible = false
-\t\tlocal function refreshPresenceStatus()
-\t\t\tif not presenceStatusLabel or not presenceStatusLabel.Parent or presenceStatusLabel:GetAttribute("Preloading") == true then return end
-\t\t\tlocal failed = presence.countsOk == false and presence.countsStatus ~= nil
-\t\t\tpresenceStatusLabel.Visible = failed
-\t\t\tif failed then
-\t\t\t\tpresenceStatusLabel.Text = "Online count unavailable"
-\t\t\t\tpresenceStatusLabel.TextColor3 = C.Yellow
-\t\t\tend
-\t\tend
-''', '', "remove selector presence warning widget")
+# Remove the obsolete warning by bounded source markers (indentation-independent).
+status_start = hub.index("if presenceStatusLabel and")
+status_end = hub.index("\n\t\tclear(modalList)", status_start)
+hub = hub[:status_start] + hub[status_end + 1:]
+selector_status_start = hub.index("presenceStatusLabel = label(panel")
+selector_status_end = hub.index("\n\t\tpcall(presence.fetchCounts)", selector_status_start)
+hub = hub[:selector_status_start] + hub[selector_status_end + 1:]
 hub = replace_once(hub, 'pcall(presence.fetchCounts); refreshPresenceStatus()', 'pcall(presence.fetchCounts)', "remove obsolete presence status refresh")
 hub = replace_once(hub, 'local rowHeight, rowGap = 86, 8', 'local rowHeight, rowGap = 68, 6', "compact selector sizing")
 hub = replace_once(hub, 'local card = box(modalList, UDim2.new(1, -8, 0, 86), nil, C.Second, { BackgroundTransparency = 0.24 })',
