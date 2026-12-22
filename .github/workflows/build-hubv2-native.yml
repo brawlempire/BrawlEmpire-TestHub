@@ -44,6 +44,15 @@ jobs:
       - name: Verify generated artifact
         run: |
           test -s HubV2.native.lua
+          ! grep -E 'Offline|Online count unavailable' HubV2.native.lua
+          grep -q 'local rowHeight, rowGap = 68, 6' HubV2.native.lua
+          grep -q 'presence.counts\[it.Id\]' HubV2.native.lua
+          grep -q 'Settings.Animations == false' HubV2.native.lua
+          grep -q 'ks.state.blocked' HubV2.native.lua
+          grep -q 'OTHER GAME' HubV2.native.lua
+          grep -q 'OTRO JUEGO' HubV2.native.lua
+          grep -q 'rebirth-champions-ultimate' HubV2.native.lua
+          grep -q 'untitled-boxing-game' HubV2.native.lua
           ! grep -E 'testhub\.lua|Universal\.loader\.lua|RCU\.loader\.lua|UntitledBoxing\.loader\.lua' HubV2.native.lua
           test "$(grep -o 'local modulesReady = false' HubV2.native.lua | wc -l)" -eq 1
           test "$(grep -o 'Core\.Modules\.boot()' HubV2.native.lua | wc -l)" -eq 1
