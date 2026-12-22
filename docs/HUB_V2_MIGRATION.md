@@ -59,11 +59,13 @@ The generated file is an artifact; edit the builder and source files rather than
 - Confirmed the generated artifact embeds the pinned RCU and UBG source bodies.
 - Kept original hub, loaders, and module files intact.
 
-## Not yet verified — do not treat as production-ready
-- The 557 KB artifact has **not** been compiled with the Luau CLI in this environment.
+## Validation status — TEST only; do not treat as production-ready
+- The generated artifact was compiled successfully with the official Luau CLI 0.751 in GitHub Actions run 51151722728. This checks Luau syntax and compiler-enforced local/upvalue limits.
+- The same CI run passed builder generation and static artifact guards.
 - It has **not** been executed in Roblox/Delta.
-- No claim is made that runtime behavior, UI rendering, module initialization, or the RCU native teleport overlay has passed a live test.
-- Do not replace the user's working Delta loader or deploy this artifact to production until it passes Luau compilation and a Delta test in the RCU and UBG experiences.
+- No claim is made that runtime behavior, UI rendering, module initialization, Key System denial presentation, or the RCU native teleport overlay has passed a live test.
+- The final loadstring still requires the user's Delta test in the RCU experience; UBG module runtime behavior also remains unverified.
+- Do not deploy this artifact to production or replace any production loader as part of this TEST task.
 
 ## Rollback
 Use the existing `HubV2.lua` loader or the untouched `testhub.lua` backup. The old loaders and original modules are also preserved. No production switch is part of this migration.
@@ -116,4 +118,4 @@ The native Key System maps explicit server denial statuses `revoked`, `mismatch`
 
 ### Validation status
 
-GitHub Actions regenerates `HubV2.native.lua`; no Termux command is required from the user. A successful builder run validates generation and static artifact guards, not Luau runtime behavior or Delta compatibility. The user must still test the final loadstring in Delta before this revision can be called runtime-verified.
+GitHub Actions regenerates `HubV2.native.lua`; no Termux command is required from the user. The latest CI run validates generation, static artifact guards, and Luau 0.751 compilation (including compiler-enforced local/upvalue limits). It does not validate Roblox runtime behavior or Delta compatibility. The final loadstring still requires the user's Delta test before this revision can be called runtime-verified.
