@@ -6,9 +6,9 @@ return function(api)
 	local new, box, label, round, line = ui.new, ui.box, ui.label, ui.round, ui.line
 
 	Loc.add("en", { ["hub2.load"] = "LOAD", ["hub2.retry"] = "RETRY", ["hub2.locked"] = "LOCKED",
-		["hub2.offline"] = "Offline", ["hub2.online"] = "%s online" })
+		["hub2.elsewhere"] = "OTHER GAME" })
 	Loc.add("es", { ["hub2.load"] = "CARGAR", ["hub2.retry"] = "REINTENTAR", ["hub2.locked"] = "BLOQUEADO",
-		["hub2.offline"] = "Sin conexión", ["hub2.online"] = "%s en línea" })
+		["hub2.elsewhere"] = "OTRO JUEGO" })
 
 	-- THEMES removed from Hub V2; a saved removed theme falls back to Wine Red before the hub applies it
 	local REMOVED = { Rakuzan = true, BlackHole = true, Ninja = true, Cyberpunk = true, BlackRed = true }
@@ -39,26 +39,30 @@ return function(api)
 		label(card, it.Name, 13, UDim2.new(1, -196, 0, 20), UDim2.fromOffset(88, 14), C.Text, true)
 		label(card, "v" .. tostring(it.Version) .. "  ·  " .. T("tier." .. it.Tier), 9, UDim2.new(1, -196, 0, 14), UDim2.fromOffset(88, 37), C.Muted)
 
+		-- Visual only: the real GameId/PlaceId check stays in Core.Modules.load
+		local here = table.find(it.GameIds, game.GameId) ~= nil or table.find(it.PlaceIds, game.PlaceId) ~= nil
+
 		local function badge(x, width, str, color)
 			local b = box(card, UDim2.fromOffset(width, 20), UDim2.fromOffset(x, 62), color, { BackgroundTransparency = 0.85 })
 			round(b, 10)
 			round(box(b, UDim2.fromOffset(6, 6), UDim2.fromOffset(8, 7), color), 3)
 			label(b, "", 8, UDim2.new(1, -20, 1, 0), UDim2.fromOffset(18, 0), color, true).Text = str
 		end
-		badge(88, 90, string.upper(T("status." .. it.Compat)), o.color)
-		local counts = o.presence
-		local perGame = gameId and counts.games[it.Id]
-		local raw = perGame and perGame[tostring(gameId)] or (not gameId and counts.counts[it.Id])
-		local online = tonumber(raw) or 0
-		local known = counts.loaded and counts.countsOk ~= false
-		badge(184, 84, known and T("hub2.online", tostring(online)) or T("hub2.offline"), known and online > 0 and C.Green or C.Muted)
+		badge(88, 90, string.upper(here and T("status." .. it.Compat) or T("hub2.elsewhere")), here and o.color or C.Muted)
+
+		-- Live users: counts.games[moduleId][gameId], else counts.counts[moduleId], else 0
+		local counts = o.presence or {}
+		local perGame = gameId and counts.games and counts.games[it.Id]
+		local raw = (perGame and perGame[tostring(gameId)]) or (counts.counts and counts.counts[it.Id])
+		ui.icon(card, "user", 14, UDim2.fromOffset(188, 65), C.Green)
+		label(card, "", 11, UDim2.fromOffset(48, 20), UDim2.fromOffset(206, 62), C.Green, true).Text = tostring(tonumber(raw) or 0)
 
 		local hit = new("TextButton", { Text = "", BackgroundTransparency = 1, AutoButtonColor = false,
 			Size = UDim2.fromScale(1, 1), ZIndex = 2 }, card)
 		hit.Activated:Connect(o.onSelect)
 
-		local enabled = it.Compat == "active" or it.Compat == "compatible" or it.Compat == "error"
-		local key = it.Compat == "error" and "hub2.retry" or it.Compat == "locked" and "hub2.locked" or "hub2.load"
+		local enabled = here and (it.Compat == "active" or it.Compat == "compatible" or it.Compat == "error")
+		local key = (here and it.Compat == "error") and "hub2.retry" or it.Compat == "locked" and "hub2.locked" or "hub2.load"
 		local load = ui.button(card, key, UDim2.fromOffset(88, 36), UDim2.new(1, -100, 0, 14), function()
 			if enabled then o.onLoad() end
 		end, enabled and C.Accent or C.Card)
