@@ -1,34 +1,69 @@
-# Hub V2: auditoría de dependencias y plan de migración
+# Hub V2 native migration — implementation record
 
-Base: `testhub.lua` (3253 líneas, igual en `c100df5` y `a275660`). Auditoría inicial por lectura y búsqueda, no en Roblox.
+## Scope and protected files
+All implementation changes are confined to `test/rcu-module-sync`. The following were not changed:
+- `main` or `Release`
+- `testhub.lua` (legacy hub backup)
+- `Modules/Universal.loader.lua`
+- `Modules/RCU.loader.lua`
+- `Modules/UntitledBoxing.loader.lua`
+- The original RCU and UBG module source files
+- Worker/Cloudflare production or TEST configuration
 
-## Secciones del hub original
-| Bloque | Líneas aprox. | Depende de |
-|---|---|---|
-| Servicios, Config, fuentes, iconos | 1-126 | executor: writefile, getcustomasset |
-| Temas y Settings | 127-187 | Config, readfile/writefile |
-| Localización | 188-457 | Settings |
-| Utilidades, GUI, sonidos, arrastre | 458-673 | C, F, Loc |
-| Ventana, avisos, modales, temas, componentes, pestañas, Home | 674-1260 | todo lo anterior |
-| Universal Core | 1261-1787 | Settings, Loc, iconos, pestañas |
-| Selector de juegos | 1788-2221 | Core.Modules, presencia (HTTP) |
-| Modal de idioma | 2232-2301 | Core.Modal |
-| Key System | 2302-3174 | Core.Auth, backend HTTP |
-| Stats y arranque de módulos | 3175-final | Core.Modules |
+The native artifact and builder are additive. The legacy files remain available for rollback and comparison.
 
-## Dependencias en tiempo de ejecución
-- `HubV2.lua` descarga `testhub.lua` (c100df5) y Shell, Polish y Panels (74aee9c).
-- El hub descarga `Modules/Universal.loader.lua` (79ebb44), que carga `RCU.loader.lua` y `UntitledBoxing.loader.lua`.
-- `RCU.loader.lua` aplica ediciones sobre `RCU.module.lua`.
-- `Config.KeySystem.Url` apunta al Worker de TEST. Cambiarlo para la versión oficial requiere permiso explícito.
+## Changes made
+### 1. `HubV2.native.lua`
+Created a standalone generated entrypoint. It contains:
+- The complete pinned hub body with the existing 19 anchored Hub V2 edits.
+- Native UI integration: `Modules/UI/Shell.lua`, `Polish.lua`, and `Panels.lua` are embedded and installed through the Hub V2 bridge.
+- RCU source embedded from the pinned base module, with the complete overlay folded into the source at build time.
+- UBG source embedded from its pinned module commit.
+- A native module registration stage that replaces the old runtime Universal loader download.
 
-## Orden de migración
-1. Copiar el hub completo dentro de `HubV2.lua` (o módulos) e integrar de forma nativa las 19 ediciones ancladas. Sin cambios de comportamiento.
-2. Integrar Shell, Panels y Polish sin el puente.
-3. Separar módulos de menor a mayor riesgo: iconos, localización, temas, UI, selector, Core y por último Key System.
-4. Tras cada etapa: compilar con Luau, revisar pares en/es, simular y probar en Delta.
+### 2. RCU overlay folded into the artifact
+Sources:
+- Base module commit: `cc6f27b82f7b88d17f5df6df777ff9ac6ee3726b`
+- Overlay loader commit: `b95d9af1490ffe5acf23bc21374b277c11288ced`
 
-Durante todo el proceso `testhub.lua` queda intacto como respaldo.
+The build applies the exact `MapNav.activate` replacement and **all 13** exact-string edits from the pinned RCU overlay. Each anchor must occur exactly once. The generator aborts on a missing, duplicated, or unexpected anchor. No RCU gameplay logic was rewritten by hand.
 
-## Pendiente de decidir
-- `HubV2.lua` único o varios módulos fijados por commit (más archivos implica más descargas que pueden fallar).
+### 3. UBG embedded
+Source commit: `de8500f6f80d3ad43a63a0ddbcc181ac89785ebf`. The module source is embedded without rewriting its registration or feature logic.
+
+### 4. Registration and boot ordering
+- RCU is considered compatible when GameId is `7178032757` or PlaceId is `74260430392611`.
+- UBG is considered compatible when GameId is `4730278139` or PlaceId is `13621938427`.
+- Each matching module is compiled and executed in an isolated `pcall`.
+- Registration is verified against the expected `Core.Modules.registry` ID.
+- The `modulesReady` gate remains. `Core.Modules.boot()` is called only after the embedded registration task finishes.
+- This preserves the original Universal loader's OR matching policy and the original delayed boot behavior.
+
+### 5. Reproducible builder
+Updated `tools/build_hubv2.py` to pin all source commits, read the original RCU overlay definitions, apply exact Hub and RCU edits at build time, embed the module source using collision-safe Lua long brackets, and generate `HubV2.native.lua`.
+
+Run from the repository root:
+```sh
+python -m pip install lupa==2.4
+python tools/build_hubv2.py
+```
+
+The generated file is an artifact; edit the builder and source files rather than hand-editing the artifact.
+
+## Static verification performed
+- Confirmed all 19 Hub V2 edit anchors were unique when generating the artifact.
+- Confirmed the RCU overlay contains and applies 13 edits, with unique anchors.
+- Confirmed the legacy Universal loader block was replaced by embedded registration.
+- Confirmed the artifact contains no references to `testhub.lua`, `Universal.loader.lua`, `RCU.loader.lua`, or `UntitledBoxing.loader.lua`.
+- Confirmed one `modulesReady` gate and one `Core.Modules.boot()` call in the generated artifact.
+- Confirmed the generated artifact embeds the pinned RCU and UBG source bodies.
+- Kept original hub, loaders, and module files intact.
+
+## Not yet verified — do not treat as production-ready
+- The 557 KB artifact has **not** been compiled with the Luau CLI in this environment.
+- It has **not** been executed in Roblox/Delta.
+- No claim is made that runtime behavior, UI rendering, module initialization, or the RCU native teleport overlay has passed a live test.
+- Do not replace the user's working Delta loader or deploy this artifact to production until it passes Luau compilation and a Delta test in the RCU and UBG experiences.
+
+## Rollback
+Use the existing `HubV2.lua` loader or the untouched `testhub.lua` backup. The old loaders and original modules are also preserved. No production switch is part of this migration.
