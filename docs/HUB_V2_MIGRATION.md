@@ -67,3 +67,9 @@ The generated file is an artifact; edit the builder and source files rather than
 
 ## Rollback
 Use the existing `HubV2.lua` loader or the untouched `testhub.lua` backup. The old loaders and original modules are also preserved. No production switch is part of this migration.
+
+
+## Implementation references
+- Native artifact initially added in commit `d2be17a95ff7c7a54e1ad63272388ffbdfd9bcbc`; its comment-only cleanup followed in `716aa57dff112519e5c5bd1d244f77bd27c70d7f`.
+- Builder integration and corrections are in `4ec50e95fb67caf676aa111e3cd1c48815d05efc`, `9aa4d8240e87baebd89635c65a2a4dd45f2104d1`, and `11fe4b5f147fc7c5ccaf6923867c811dba56ca38`.
+- This document is maintained on `test/rcu-module-sync`; it does not authorize a production switch.
