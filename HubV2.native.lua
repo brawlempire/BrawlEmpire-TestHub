@@ -379,9 +379,9 @@ return function(api)
 	local new, box, label, round, line = ui.new, ui.box, ui.label, ui.round, ui.line
 
 	Loc.add("en", { ["hub2.load"] = "LOAD", ["hub2.retry"] = "RETRY", ["hub2.locked"] = "LOCKED",
-		["hub2.offline"] = "Offline", ["hub2.online"] = "%s online" })
+		["hub2.elsewhere"] = "OTHER GAME" })
 	Loc.add("es", { ["hub2.load"] = "CARGAR", ["hub2.retry"] = "REINTENTAR", ["hub2.locked"] = "BLOQUEADO",
-		["hub2.offline"] = "Sin conexión", ["hub2.online"] = "%s en línea" })
+		["hub2.elsewhere"] = "OTRO JUEGO" })
 
 	-- THEMES removed from Hub V2; a saved removed theme falls back to Wine Red before the hub applies it
 	local REMOVED = { Rakuzan = true, BlackHole = true, Ninja = true, Cyberpunk = true, BlackRed = true }
@@ -412,26 +412,30 @@ return function(api)
 		label(card, it.Name, 13, UDim2.new(1, -196, 0, 20), UDim2.fromOffset(88, 14), C.Text, true)
 		label(card, "v" .. tostring(it.Version) .. "  ·  " .. T("tier." .. it.Tier), 9, UDim2.new(1, -196, 0, 14), UDim2.fromOffset(88, 37), C.Muted)
 
+		-- Visual only: the real GameId/PlaceId check stays in Core.Modules.load
+		local here = table.find(it.GameIds, game.GameId) ~= nil or table.find(it.PlaceIds, game.PlaceId) ~= nil
+
 		local function badge(x, width, str, color)
 			local b = box(card, UDim2.fromOffset(width, 20), UDim2.fromOffset(x, 62), color, { BackgroundTransparency = 0.85 })
 			round(b, 10)
 			round(box(b, UDim2.fromOffset(6, 6), UDim2.fromOffset(8, 7), color), 3)
 			label(b, "", 8, UDim2.new(1, -20, 1, 0), UDim2.fromOffset(18, 0), color, true).Text = str
 		end
-		badge(88, 90, string.upper(T("status." .. it.Compat)), o.color)
-		local counts = o.presence
-		local perGame = gameId and counts.games[it.Id]
-		local raw = perGame and perGame[tostring(gameId)] or (not gameId and counts.counts[it.Id])
-		local online = tonumber(raw) or 0
-		local known = counts.loaded and counts.countsOk ~= false
-		badge(184, 84, known and T("hub2.online", tostring(online)) or T("hub2.offline"), known and online > 0 and C.Green or C.Muted)
+		badge(88, 90, string.upper(here and T("status." .. it.Compat) or T("hub2.elsewhere")), here and o.color or C.Muted)
+
+		-- Live users: counts.games[moduleId][gameId], else counts.counts[moduleId], else 0
+		local counts = o.presence or {}
+		local perGame = gameId and counts.games and counts.games[it.Id]
+		local raw = (perGame and perGame[tostring(gameId)]) or (counts.counts and counts.counts[it.Id])
+		ui.icon(card, "user", 14, UDim2.fromOffset(188, 65), C.Green)
+		label(card, "", 11, UDim2.fromOffset(48, 20), UDim2.fromOffset(206, 62), C.Green, true).Text = tostring(tonumber(raw) or 0)
 
 		local hit = new("TextButton", { Text = "", BackgroundTransparency = 1, AutoButtonColor = false,
 			Size = UDim2.fromScale(1, 1), ZIndex = 2 }, card)
 		hit.Activated:Connect(o.onSelect)
 
-		local enabled = it.Compat == "active" or it.Compat == "compatible" or it.Compat == "error"
-		local key = it.Compat == "error" and "hub2.retry" or it.Compat == "locked" and "hub2.locked" or "hub2.load"
+		local enabled = here and (it.Compat == "active" or it.Compat == "compatible" or it.Compat == "error")
+		local key = (here and it.Compat == "error") and "hub2.retry" or it.Compat == "locked" and "hub2.locked" or "hub2.load"
 		local load = ui.button(card, key, UDim2.fromOffset(88, 36), UDim2.new(1, -100, 0, 14), function()
 			if enabled then o.onLoad() end
 		end, enabled and C.Accent or C.Card)
@@ -985,18 +989,18 @@ end
 
 end)()
 function HubUI.install(api)
-	shell(api)
-	polish(api)
-	panels(api)
+    shell(api)
+    polish(api)
+    panels(api)
 end
 function HubUI.reload(destroy)
-	destroy()
-	task.defer(function()
-		local url = "https://raw.githubusercontent.com/brawlempire/BrawlEmpire-TestHub/test/rcu-module-sync/HubV2.native.lua"
-		local chunk, problem = loadstring(game:HttpGet(url))
-		assert(chunk, problem)
-		chunk()
-	end)
+    destroy()
+    task.defer(function()
+        local url = "https://raw.githubusercontent.com/brawlempire/BrawlEmpire-TestHub/test/rcu-module-sync/HubV2.native.lua"
+        local chunk, problem = loadstring(game:HttpGet(url))
+        assert(chunk, problem)
+        chunk()
+    end)
 end
 end
 -- BRAWL EMPIRE HUB | LocalScript (StarterPlayerScripts)
@@ -4288,23 +4292,34 @@ refreshBrand()
 -- EMBEDDED MODULE REGISTRATION (Hub V2 native build)
 local modulesReady = false
 local function registerEmbeddedModules()
-	local env = (getgenv and getgenv()) or _G
-	local Core = env.BrawlEmpire
-	assert(type(Core) == "table" and type(Core.API) == "number" and type(Core.Modules) == "table", "Core API unavailable")
-	assert(Core.API >= 1, "Core API 1 required")
-	local registered, skipped, failed = 0, 0, 0
-	local function register(id, name, matches, source)
-		if not matches then skipped += 1 return end
-		local ok, reason = pcall(function()
-			local chunk, compileError = loadstring(source)
-			assert(type(chunk) == "function", compileError or (name .. " compilation failed"))
-			local loaded, why = chunk()
-			assert(loaded ~= false, why or (name .. " returned false"))
-			assert(type(Core.Modules.registry) == "table" and Core.Modules.registry[id], name .. " did not register its module Id")
-		end)
-		if ok then registered += 1 else failed += 1 warn("[Brawl Empire] " .. name .. " registration failed: " .. tostring(reason)) end
-	end
-	register("rebirth-champions-ultimate", "RCU", game.GameId == 7178032757 or game.PlaceId == 74260430392611, [=[-- BRAWL EMPIRE | Rebirth Champions: Ultimate module
+    local env = (getgenv and getgenv()) or _G
+    local Core = env.BrawlEmpire
+    assert(type(Core) == "table" and type(Core.API) == "number" and type(Core.Modules) == "table", "Core API unavailable")
+    assert(Core.API >= 1, "Core API 1 required")
+    local registered, skipped, failed = 0, 0, 0
+    local function register(id, name, version, tier, gameId, placeId, source)
+        local matches = game.GameId == gameId or game.PlaceId == placeId
+        local ok, reason = pcall(function()
+            if not matches then
+                local done, why = Core.Modules.register({
+                    Id = id, Name = name, Version = version, Api = 1, Tier = tier,
+                    GameIds = { gameId }, PlaceIds = { placeId }, Icon = "activity", Defaults = {},
+                    Tabs = { { Name = name, Icon = "activity", Build = function() end } },
+                })
+                assert(done, why)
+                return
+            end
+            local chunk, compileError = loadstring(source)
+            assert(type(chunk) == "function", compileError or (name .. " compilation failed"))
+            local loaded, why = chunk()
+            assert(loaded ~= false, why or (name .. " returned false"))
+            assert(type(Core.Modules.registry) == "table" and Core.Modules.registry[id], name .. " did not register its module Id")
+        end)
+        if not ok then failed += 1 warn("[Brawl Empire] " .. name .. " registration failed: " .. tostring(reason))
+        elseif matches then registered += 1
+        else skipped += 1 end
+    end
+    register("rebirth-champions-ultimate", "Rebirth Champions: Ultimate", "0.2.24-test", "premium", 7178032757, 74260430392611, [=[-- BRAWL EMPIRE | Rebirth Champions: Ultimate module
 -- API 1 | PlaceId restricted | English-first | safe, explicit actions only
 -- Load after the Brawl Empire hub has exposed getgenv().BrawlEmpire.
 
@@ -7852,7 +7867,7 @@ end
 if Core.Modules.booted then Core.Modules.load(definition.Id) end
 return true
 ]=])
-	register("untitled-boxing-game", "UBG", game.GameId == 4730278139 or game.PlaceId == 13621938427, [[-- BRAWL EMPIRE | Untitled Boxing Game module (V0.1)
+    register("untitled-boxing-game", "Untitled Boxing Game", "0.1.0-test", "free", 4730278139, 13621938427, [[-- BRAWL EMPIRE | Untitled Boxing Game module (V0.1)
 -- Practice, reference and manual Ranked tracking only.
 -- This module does not inspect opponents, invoke game remotes, or automate PvP inputs.
 
@@ -8180,21 +8195,21 @@ if Core.Modules.booted then
 end
 return true
 ]])
-	return { registered = registered, skipped = skipped, failed = failed }
+    return { registered = registered, skipped = skipped, failed = failed }
 end
 local function bootModulesWhenReady()
-	while not modulesReady and not Core.closed do task.wait() end
-	if not Core.closed then Core.Modules.boot() end
+    while not modulesReady and not Core.closed do task.wait() end
+    if not Core.closed then Core.Modules.boot() end
 end
 task.spawn(function()
-	local ok, summary = pcall(registerEmbeddedModules)
-	if not ok then
-		warn("[Brawl Empire] Embedded module registration failed: " .. tostring(summary))
-		notify("Modules", "Some game modules could not be loaded. Check connection.", "Warning", 8)
-	elseif summary.failed > 0 then
-		notify("Modules", "Some game modules could not be registered. Check the console.", "Warning", 8)
-	end
-	modulesReady = true
+    local ok, summary = pcall(registerEmbeddedModules)
+    if not ok then
+        warn("[Brawl Empire] Embedded module registration failed: " .. tostring(summary))
+        notify("Modules", "Some game modules could not be loaded. Check connection.", "Warning", 8)
+    elseif summary.failed > 0 then
+        notify("Modules", "Some game modules could not be registered. Check the console.", "Warning", 8)
+    end
+    modulesReady = true
 end)
 showTab("Home")
 if Config.KeySystem.ShowOnStart and Core.Auth.tier ~= "premium" then
