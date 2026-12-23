@@ -17,7 +17,9 @@ loadstring(game:HttpGet("https://raw.githubusercontent.com/brawlempire/BrawlEmpi
 ## Privacidad (solo en `HubV2.native.lua`)
 - **Hide All HUD**: al activarlo se minimiza el menú, la cápsula se resalta ~1,5 s y queda invisible. La zona táctil es
   el propio botón de abrir de la cápsula, ampliado a todo su tamaño; el botón de cerrar queda oculto. Toasts ocultos,
-  módulos en marcha. Se desactiva desde Settings. DESCONOCIDO: pendiente de probar en Delta.
+  módulos en marcha. Se desactiva desde Settings.
+  VERIFICADO en Delta Android (prueba del usuario, 2026-12-22): ocultar y reabrir tocando la zona invisible.
+  DESCONOCIDO: desactivar el ajuste y recargar con el ajuste guardado.
 - **Hide from recording**: NO DISPONIBLE. Excluir la interfaz de capturas/grabaciones en Android requiere
   `FLAG_SECURE` desde código nativo de la app. No se conoce ninguna función de Luau ni de Delta que lo haga, así que la
   fila aparece deshabilitada y no se simula. Si un ejecutor documenta una API real, integrarla y probarla antes.
