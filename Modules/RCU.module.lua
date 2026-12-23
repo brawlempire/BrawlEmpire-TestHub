@@ -480,7 +480,96 @@ local function teleportFunctionDeepSummary(object, name)
                         if type(c) == "string" or type(c) == "number" or type(c) == "boolean" then values[#values+1] = tostring(c) end
                     end
                 end
-                protoDetails[#protoDetails+1] = "#" .. tostring(i) .. "{" .. table.concat(values, ",") .. "}"
+                local argInfo = "args=?"
+                if debug and type(debug.info) == "function" then
+                    local aOk, count, variadic = pcall(debug.info, proto, "a")
+                    if aOk then argInfo = "args=" .. tostring(count) .. (variadic and ",vararg" or "") end
+                end
+                local protoUps = {}
+                if debug and type(debug.getupvalue) == "function" then
+                    for u = 1, 12 do
+                        local upName, upValue = readFunctionUpvalue(proto, u)
+                        if upName == nil then break end
+                        local upText = tostring(upName) .. "=" .. valueSummary(upValue)
+                        if type(upValue) == "function" and debug.getconstants then
+                            local uOk, uConstants = pcall(debug.getconstants, upValue)
+                            if uOk and type(uConstants) == "table" then
+                                local uNames = {}
+                                for _, uc in ipairs(uConstants) do
+                                    if type(uc) == "string" or type(uc) == "number" then uNames[#uNames+1] = tostring(uc) end
+                                    if #uNames >= 12 then break end
+                                end
+                                if #uNames > 0 then upText = upText .. "[const:" .. table.concat(uNames, ",") .. "]" end
+                            end
+                        end
+                        protoUps[#protoUps+1] = upText
+                    end
+                end
+                local protoSource = ""
+                if type(decompile) == "function" then
+                    local dOk, source = pcall(decompile, proto)
+                    if dOk and type(source) == "string" and source ~= "" then
+                        source = source:gsub("%s+", " ")
+                        if #source > 700 then source = source:sub(1,697) .. "..." end
+                        protoSource = " source=" .. source
+                    end
+                end
+                -- Some executors expose getprotos as constant-only prototypes. Try
+                -- getproto as a separate, read-only route to the actual nested closure.
+                local closureDetail = ""
+                if debug and type(debug.getproto) == "function" then
+                    local gOk, closure = pcall(debug.getproto, fn, i)
+                    if gOk and type(closure) == "function" then
+                        local cArgs = "args=?"
+                        if type(debug.info) == "function" then
+                            local aOk, count, variadic = pcall(debug.info, closure, "a")
+                            if aOk then cArgs = "args=" .. tostring(count) .. (variadic and ",vararg" or "") end
+                        end
+                        local cConstants = ""
+                        if type(debug.getconstants) == "function" then
+                            local cOk, list = pcall(debug.getconstants, closure)
+                            if cOk and type(list) == "table" then
+                                local readable = {}
+                                for _, item in ipairs(list) do
+                                    if type(item) == "string" or type(item) == "number" or type(item) == "boolean" then
+                                        readable[#readable+1] = tostring(item)
+                                    end
+                                    if #readable >= 48 then break end
+                                end
+                                cConstants = " constants={" .. table.concat(readable, "|") .. "}"
+                            end
+                        end
+                        local cUps = {}
+                        if type(debug.getupvalue) == "function" then
+                            for u = 1, 12 do
+                                local upName, upValue = readFunctionUpvalue(closure, u)
+                                if upName == nil then break end
+                                cUps[#cUps+1] = tostring(upName) .. "=" .. valueSummary(upValue)
+                            end
+                        end
+                        local cSource = ""
+                        if type(decompile) == "function" then
+                            local dOk, source = pcall(decompile, closure)
+                            if dOk and type(source) == "string" and source ~= "" then
+                                source = source:gsub("%s+", " ")
+                                if #source > 1000 then source = source:sub(1,997) .. "..." end
+                                cSource = " source=" .. source
+                            end
+                        end
+                        closureDetail = " getproto={" .. cArgs .. cConstants
+                            .. (#cUps > 0 and " upvalues={" .. table.concat(cUps, ";") .. "}" or "")
+                            .. cSource .. "}"
+                    elseif not gOk then
+                        closureDetail = " getproto-error=" .. short(closure)
+                    else
+                        closureDetail = " getproto-type=" .. typeof(closure)
+                    end
+                else
+                    closureDetail = " getproto=unsupported"
+                end
+                protoDetails[#protoDetails+1] = "#" .. tostring(i) .. "[" .. argInfo .. "]{" .. table.concat(values, ",") .. "}"
+                    .. ( #protoUps > 0 and " upvalues=" .. table.concat(protoUps, ";") or "")
+                    .. protoSource .. closureDetail
                 if #protoDetails >= 12 then break end
             end
         end
@@ -1478,6 +1567,161 @@ function MapNav.highlight(info)
     return false
 end
 
+
+local function nativeTeleportCallbackSummary()
+    local rows = {}
+    local ok, holder = pcall(function()
+        return player.PlayerGui.MainUI.Menus.TeleportFrame.Main.List.Holder
+    end)
+    if not ok or not holder then return "Holder unavailable" end
+    local node = player:FindFirstChild("PlayerScripts")
+    node = node and node:FindFirstChild("Client")
+    for _, part in ipairs({"Components", "UI", "Frames", "TeleportFrame"}) do
+        node = node and node:FindFirstChild(part)
+    end
+    if node and node:IsA("ModuleScript") then
+        local required, object = pcall(require, node)
+        if required and type(object) == "table" then
+            for _, name in ipairs({"setupFrames", "teleportToPosition"}) do
+                if type(object[name]) == "function" then
+                    rows[#rows+1] = functionConstantSummary(object, name)
+                    rows[#rows+1] = functionUpvalueSummary(object, name)
+                    rows[#rows+1] = functionUpvalueTableDetails(object, name, 12)
+                    rows[#rows+1] = functionSourceSummary(object, name)
+                    rows[#rows+1] = teleportFunctionDeepSummary(object, name)
+                end
+            end
+            -- Inspect (never invoke) the actual nested callback that builds each
+            -- map row. Its constants previously identified teleportToPosition.
+            local setup = object.setupFrames
+            if type(setup) == "function" then
+                local protoApi = debug and debug.getproto
+                if type(protoApi) == "function" then
+                    for protoIndex = 1, 3 do
+                        local protoOk, callback = pcall(protoApi, setup, protoIndex)
+                        local cloneOk, clonedCallback = pcall(protoApi, setup, protoIndex, true)
+                        if type(clonedCallback) == "function" then
+                            callback = clonedCallback
+                            protoOk = cloneOk
+                        end
+                        if not protoOk then
+                            rows[#rows+1] = "setupFrames proto #" .. protoIndex .. " getproto error: " .. short(callback)
+                        elseif type(callback) == "function" then
+                            local parts = {"setupFrames nested callback #" .. protoIndex}
+                            if debug and type(debug.info) == "function" then
+                                local infoOk, argc, variadic = pcall(debug.info, callback, "a")
+                                if infoOk then parts[#parts+1] = "args=" .. tostring(argc) .. (variadic and "+vararg" or "") end
+                            end
+                            if debug and type(debug.getconstants) == "function" then
+                                local constOk, constants = pcall(debug.getconstants, callback)
+                                if constOk and type(constants) == "table" then
+                                    local values = {}
+                                    for _, value in ipairs(constants) do
+                                        if type(value) == "string" or type(value) == "number" or type(value) == "boolean" then
+                                            values[#values+1] = tostring(value)
+                                        end
+                                        if #values >= 64 then break end
+                                    end
+                                    parts[#parts+1] = "constants={" .. table.concat(values, "|") .. "}"
+                                end
+                            end
+                            if debug and type(debug.getupvalue) == "function" then
+                                local ups = {}
+                                for upIndex = 1, 16 do
+                                    local upName, value = readFunctionUpvalue(callback, upIndex)
+                                    if upName == nil then break end
+                                    ups[#ups+1] = tostring(upName) .. "=" .. valueSummary(value)
+                                end
+                                if #ups > 0 then parts[#parts+1] = "upvalues={" .. table.concat(ups, ";") .. "}" end
+                            end
+                            if type(decompile) == "function" then
+                                local sourceOk, source = pcall(decompile, callback)
+                                if sourceOk and type(source) == "string" and source ~= "" then
+                                    source = source:gsub("%s+", " ")
+                                    if #source > 2600 then source = source:sub(1, 2597) .. "..." end
+                                    parts[#parts+1] = "source=" .. source
+                                else
+                                    parts[#parts+1] = "source unavailable: " .. short(source)
+                                end
+                            end
+                            rows[#rows+1] = table.concat(parts, " || ")
+                        elseif callback ~= nil then
+                            rows[#rows+1] = "setupFrames proto #" .. protoIndex .. " type=" .. typeof(callback)
+                        end
+                    end
+                else
+                    rows[#rows+1] = "setupFrames nested callback inspection unsupported (debug.getproto unavailable)"
+                end
+            end
+        else
+            rows[#rows+1] = "TeleportFrame require failed: " .. short(object)
+        end
+    else
+        rows[#rows+1] = "TeleportFrame module unavailable"
+    end
+    local count = 0
+    for _, row in ipairs(holder:GetChildren()) do
+        if row:IsA("GuiObject") then
+            count += 1
+            local details = {row.Name .. "<" .. row.ClassName .. ">"}
+            for _, item in ipairs(row:GetDescendants()) do
+                if #details >= 24 then break end
+                local desc = item.Name .. "<" .. item.ClassName .. ">"
+                if item:IsA("TextLabel") or item:IsA("TextButton") then
+                    desc = desc .. "=" .. tostring(item.Text):sub(1, 48)
+                end
+                details[#details+1] = desc
+                if item:IsA("GuiButton") and type(getconnections) == "function" then
+                    for _, signalName in ipairs({"Activated", "MouseButton1Click", "MouseButton1Down", "MouseButton1Up"}) do
+                        local signalOk, signal = pcall(function() return item[signalName] end)
+                        if signalOk and signal then
+                            local connOk, connections = pcall(getconnections, signal)
+                            if connOk and type(connections) == "table" then
+                                details[#details+1] = signalName .. " connections=" .. tostring(#connections)
+                                for j = 1, math.min(#connections, 2) do
+                                    local connection = connections[j]
+                                    local callback = connection and (connection.Function or connection.Callback)
+                                    if type(callback) == "function" then
+                                        local args = "?"
+                                        if debug and type(debug.info) == "function" then
+                                            local sigOk, n, variadic = pcall(debug.info, callback, "a")
+                                            if sigOk then args = tostring(n) .. (variadic and "+vararg" or "") end
+                                        end
+                                        details[#details+1] = "callback args=" .. args
+                                        if debug and type(debug.getconstants) == "function" then
+                                            local constOk, constants = pcall(debug.getconstants, callback)
+                                            if constOk and type(constants) == "table" then
+                                                local values = {}
+                                                for _, value in ipairs(constants) do
+                                                    if type(value) == "string" and #values < 10 then values[#values+1] = value:sub(1, 40) end
+                                                end
+                                                details[#details+1] = "callback constants={" .. table.concat(values, "|") .. "}"
+                                            end
+                                        end
+                                        if debug and type(debug.getupvalue) == "function" then
+                                            local ups = {}
+                                            for n = 1, 6 do
+                                                local upName, value = readFunctionUpvalue(callback, n)
+                                                if upName == nil then break end
+                                                ups[#ups+1] = tostring(upName) .. "=" .. valueSummary(value)
+                                            end
+                                            if #ups > 0 then details[#details+1] = "callback upvalues={" .. table.concat(ups, "|") .. "}" end
+                                        end
+                                    end
+                                end
+                            end
+                        end
+                    end
+                end
+            end
+            rows[#rows+1] = "ROW " .. tostring(count) .. ": " .. table.concat(details, " ; ")
+            if count >= 12 then break end
+        end
+    end
+    rows[#rows+1] = "Rows inspected=" .. tostring(count) .. "; callbacks inspected only, never invoked"
+    return table.concat(rows, "\n")
+end
+
 local scanEggNetworkObjects
 
 local function buildEggs(ctx, page)
@@ -1588,7 +1832,10 @@ local function buildEggs(ctx, page)
         task.spawn(function()
             local menuOk, menuResult = pcall(nativeTeleportMenuSummary)
             local apiOk, apiResult = pcall(travelApiDiscoverySummary)
+            local callbackOk, callbackResult = pcall(nativeTeleportCallbackSummary)
             local report = (menuOk and tostring(menuResult) or ("Menu inspection failed: " .. short(menuResult)))
+                .. "\\n--- NATIVE ROW CALLBACKS + TELEPORTFRAME INTERNALS (READ ONLY) ---\\n"
+                .. (callbackOk and tostring(callbackResult) or ("Callback inspection failed: " .. short(callbackResult)))
                 .. "\\n--- WORLD / MAP TRAVEL APIs ---\\n"
                 .. (apiOk and tostring(apiResult) or ("Travel API discovery failed: " .. short(apiResult)))
             teleportMenuStatus.Text = short(report, 1800)

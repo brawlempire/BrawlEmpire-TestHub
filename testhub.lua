@@ -1276,7 +1276,7 @@ local Core = {
 		onChange = function(fn) table.insert(themeHooks, fn) return function() local i = table.find(themeHooks, fn) if i then table.remove(themeHooks, i) end end end },
 	Icons = {},
 	Auth = { tier = "free", state = "Ready" }, -- Fase 3 (Key System) establecera "premium" solo tras validar con el backend
-	Modules = { registry = {}, order = {}, active = {}, state = {}, booted = false },
+	Modules = { registry = {}, order = {}, active = {}, state = {}, loading = {}, booted = false },
 }
 
 function Core.Auth.has(tier) return tier == "free" or Core.Auth.tier == tier end
@@ -1300,14 +1300,70 @@ end
 do -- helpers privados: los locales de este bloque se liberan al terminar
 	local M = Core.Modules
 	local env = (getgenv and getgenv()) or _G
+	local registry, order, active, states, loading = {}, {}, {}, {}, {}
+	local function readonly(source, name, project)
+		local proxy = setmetatable({}, {
+			__index = function(_, key)
+				local value = source[key]
+				return project and project(value) or value
+			end,
+			__newindex = function() error("Core.Modules." .. name .. " is read-only", 2) end,
+			__iter = function()
+				local key
+				return function()
+					key = next(source, key)
+					if key ~= nil then
+						local value = source[key]
+						return key, project and project(value) or value
+					end
+				end
+			end,
+			__len = function() return #source end,
+		})
+		if type(table.freeze) == "function" then pcall(table.freeze, proxy) end
+		return proxy
+	end
+	M.registry, M.order = readonly(registry, "registry"), readonly(order, "order")
+	M.active, M.state, M.loading = readonly(active, "active", function(inst) return inst and true or nil end),
+		readonly(states, "state"), readonly(loading, "loading")
 	local listeners = {}
-	local function emit() for _, fn in ipairs(listeners) do pcall(fn) end end -- avisa a quien observe cambios (p. ej. el Game Selector)
+	local function emit() -- snapshot: los listeners pueden suscribirse/cancelarse durante una notificacion
+		for _, fn in ipairs(table.clone(listeners)) do
+			if table.find(listeners, fn) then pcall(fn) end
+		end
+	end
 
-	local function copy(v)
+	local function copy(v, seen)
 		if type(v) ~= "table" then return v end
+		seen = seen or {}
+		if seen[v] then return seen[v] end
 		local t = {}
-		for k, x in pairs(v) do t[k] = copy(x) end
+		seen[v] = t
+		for k, x in pairs(v) do t[copy(k, seen)] = copy(x, seen) end
 		return t
+	end
+	local function freeze(v, seen)
+		if type(v) ~= "table" then return v end
+		seen = seen or {}
+		if seen[v] then return v end
+		seen[v] = true
+		for _, child in pairs(v) do freeze(child, seen) end
+		if type(table.freeze) == "function" then pcall(table.freeze, v) end
+		return v
+	end
+	local requestGeneration = 0
+	local loadTokens, unloading = {}, {}
+	local function advanceRequest(targetId)
+		requestGeneration = requestGeneration + 1
+		for id, token in pairs(loadTokens) do
+			if id == targetId and not token.cancelled then
+				token.generation = requestGeneration
+			else
+				token.cancelled = true
+				unloading[id] = token
+			end
+		end
+		return { generation = requestGeneration, id = targetId }
 	end
 	local function matches(def) -- GameId (universo) o PlaceId REALES: se leen de `game` en cada comprobacion.
 		local gid, pid = game.GameId, game.PlaceId -- Core.Experience es solo informativo: modificarlo no puede falsear la validacion
@@ -1315,26 +1371,66 @@ do -- helpers privados: los locales de este bloque se liberan al terminar
 		for _, v in ipairs(def.PlaceIds or {}) do if pid ~= 0 and v == pid then return true end end
 		return false
 	end
+	local function scheduleQueuedResolve(id, operation)
+		if operation and operation.retryGeneration == requestGeneration and M.selected == id
+			and registry[id] and not Core.closed then
+			task.defer(function()
+				local def = registry[id]
+				if not Core.closed and M.selected == id and def and matches(def)
+					and Core.Auth.has(def.Tier or "free") then
+					M.resolve()
+				end
+			end)
+		end
+	end
+	local function clearLoad(id, token)
+		if loadTokens[id] == token then
+			loadTokens[id] = nil
+			loading[id] = nil
+		end
+		if unloading[id] == token then
+			unloading[id] = nil
+			scheduleQueuedResolve(id, token)
+		end
+	end
+	local function loadIsCurrent(id, def, token)
+		return not Core.closed and not token.cancelled and token.generation == requestGeneration
+			and registry[id] == def and matches(def) and Core.Auth.has(def.Tier or "free")
+	end
+	local function validIdArray(ids, field)
+		if ids == nil then return 0 end
+		if type(ids) ~= "table" then return nil, field .. " debe ser una lista" end
+		local n, count = #ids, 0
+		for key in pairs(ids) do
+			if type(key) ~= "number" or key % 1 ~= 0 or key < 1 or key > n then
+				return nil, field .. " debe ser una lista densa"
+			end
+			count = count + 1
+		end
+		if n == 0 or count ~= n then return nil, field .. " debe ser una lista no vacia y densa" end
+		for i = 1, n do
+			local value = ids[i]
+			if type(value) ~= "number" or value <= 0 or value % 1 ~= 0 then
+				return nil, field .. " solo admite enteros positivos"
+			end
+		end
+		return n
+	end
 	local function validate(def) -- devuelve nil si es valido, o el motivo del rechazo
 		if type(def) ~= "table" then return "el modulo debe ser una tabla" end
 		if type(def.Id) ~= "string" or #def.Id > 40 or not def.Id:match("^[%w_%-]+$") then return "Id invalido (letras, numeros, _ y -; max. 40)" end
 		if type(def.Name) ~= "string" or def.Name == "" then return "Name es obligatorio" end
 		if type(def.Version) ~= "string" then return "Version es obligatoria (texto, p. ej. \"0.1.0\")" end
 		if def.Tier ~= nil and def.Tier ~= "free" and def.Tier ~= "premium" then return "Tier debe ser \"free\" o \"premium\"" end
-		if def.Api ~= nil and (type(def.Api) ~= "number" or def.Api > Core.API) then return "requiere un Core mas nuevo (API " .. tostring(def.Api) .. ")" end
-		if M.registry[def.Id] then return "ya existe un modulo con el Id " .. def.Id .. " (usa Core.Modules.unregister)" end
-		local count = 0
-		for _, field in ipairs({ "GameIds", "PlaceIds" }) do
-			local ids = def[field]
-			if ids ~= nil then
-				if type(ids) ~= "table" then return field .. " debe ser una lista" end
-				for _, v in ipairs(ids) do
-					if type(v) ~= "number" or v <= 0 or v % 1 ~= 0 then return field .. " solo admite enteros positivos" end
-					count = count + 1
-				end
-			end
+		if def.Api ~= nil and (type(def.Api) ~= "number" or def.Api < 1 or def.Api % 1 ~= 0 or def.Api > Core.API) then
+			return "Api debe ser un entero positivo compatible con Core API " .. tostring(Core.API)
 		end
-		if count == 0 then return "declara al menos un GameId o PlaceId" end
+		if registry[def.Id] then return "ya existe un modulo con el Id " .. def.Id .. " (usa Core.Modules.unregister)" end
+		local gameCount, gameError = validIdArray(def.GameIds, "GameIds")
+		if not gameCount then return gameError end
+		local placeCount, placeError = validIdArray(def.PlaceIds, "PlaceIds")
+		if not placeCount then return placeError end
+		if gameCount + placeCount == 0 then return "declara al menos un GameId o PlaceId" end
 		for _, field in ipairs({ "Tabs", "Icons", "IconData" }) do
 			if def[field] ~= nil and type(def[field]) ~= "table" then return field .. " debe ser una tabla" end
 		end
@@ -1370,7 +1466,7 @@ do -- helpers privados: los locales de este bloque se liberan al terminar
 		local mine = type(Settings.Modules) == "table" and Settings.Modules[id]
 		if type(mine) ~= "table" then return false end
 		for k in pairs(mine) do mine[k] = nil end
-		for k, v in pairs(M.registry[id] and M.registry[id].Defaults or {}) do mine[k] = copy(v) end
+		for k, v in pairs(registry[id] and registry[id].Defaults or {}) do mine[k] = copy(v) end
 		save()
 		return true
 	end
@@ -1424,168 +1520,250 @@ do -- helpers privados: los locales de este bloque se liberan al terminar
 
 	function M.register(def)
 		if Core.closed then return false, "el Core esta cerrado" end
-		local err = validate(def)
+		if type(def) ~= "table" then return false, "el modulo debe ser una tabla" end
+		local normalized = copy(def)
+		local err = validate(normalized)
 		if err then
 			warn("BrawlEmpire: modulo no registrado -", err)
 			return false, err
 		end
-		for name, data in pairs(def.IconData or {}) do -- iconos propios del modulo (se añaden, nunca reemplazan)
+		for name, data in pairs(normalized.IconData or {}) do
 			local ok, why = Core.Icons.register(name, data)
-			if not ok then warn("BrawlEmpire modulo " .. def.Id .. ":", why) end
+			if not ok then warn("BrawlEmpire modulo " .. normalized.Id .. ":", why) end
 		end
-		for _, name in ipairs(def.Icons or {}) do
-			if not Core.Icons.has(name) then warn("BrawlEmpire modulo " .. def.Id .. ": icono no registrado:", name) end
+		for _, name in ipairs(normalized.Icons or {}) do
+			if not Core.Icons.has(name) then warn("BrawlEmpire modulo " .. normalized.Id .. ": icono no registrado:", name) end
 		end
-		for _, t in ipairs(def.Tabs or {}) do
-			if t.Icon and not Core.Icons.has(t.Icon) then warn("BrawlEmpire modulo " .. def.Id .. ": icono no registrado:", t.Icon) end
+		for _, t in ipairs(normalized.Tabs or {}) do
+			if t.Icon and not Core.Icons.has(t.Icon) then warn("BrawlEmpire modulo " .. normalized.Id .. ": icono no registrado:", t.Icon) end
 		end
-		if def.Icon and not Core.Icons.has(def.Icon) then warn("BrawlEmpire modulo " .. def.Id .. ": icono no registrado:", def.Icon) end
-		M.registry[def.Id] = def
-		table.insert(M.order, def.Id)
-		M.state[def.Id] = "registered"
+		if normalized.Icon and not Core.Icons.has(normalized.Icon) then warn("BrawlEmpire modulo " .. normalized.Id .. ": icono no registrado:", normalized.Icon) end
+		freeze(normalized)
+		registry[normalized.Id] = normalized
+		table.insert(order, normalized.Id)
+		states[normalized.Id] = "registered"
 		emit()
-		if M.booted then M.load(def.Id) end
-		return true, def.Id
+		local loadOk, loadReason
+		if M.booted then loadOk, loadReason = M.load(normalized.Id) end
+		-- First two returns preserve the registration contract. The third/fourth explicitly report auto-load outcome.
+		return true, normalized.Id, loadOk, loadReason
 	end
 
-	function M.load(id)
-		local def = M.registry[id]
-		if not def then return false, "modulo no registrado" end
-		if M.active[id] then return true end
+	function M.load(id, request)
 		if Core.closed then return false, "el Core esta cerrado" end
-		if not matches(def) then M.state[id] = "incompatible" emit() return false, "no coincide con esta experiencia" end
-		if not Core.Auth.has(def.Tier or "free") then M.state[id] = "locked" emit() return false, "requiere Premium" end
+		local def = registry[id]
+		if not def then return false, "modulo no registrado" end
+		if active[id] then return true, "active" end
+		if unloading[id] then
+			if M.selected == id then
+				unloading[id].retryGeneration = requestGeneration
+				return true, "queued"
+			end
+			return false, "el modulo sigue descargandose o cancelandose"
+		end
+		if loadTokens[id] then
+			local pending = loadTokens[id]
+			if not pending.cancelled and pending.generation == requestGeneration then return true, "loading" end
+			return false, "el modulo anterior sigue cancelandose"
+		end
+		if not matches(def) then states[id] = "incompatible" emit() return false, "no coincide con esta experiencia" end
+		if not Core.Auth.has(def.Tier or "free") then states[id] = "locked" emit() return false, "requiere Premium" end
+		if not request then request = advanceRequest(id) end
+		if request.generation ~= requestGeneration then return false, "solicitud de carga obsoleta" end
+		local token = { generation = request.generation, cancelled = false }
+		loadTokens[id], loading[id], states[id] = token, true, "loading"
 		local inst = { def = def, tabs = {}, conns = {}, cleanups = {} }
 		inst.ctx = makeContext(def, inst)
 		local ok, err = pcall(function()
 			if def.OnLoad then def.OnLoad(inst.ctx) end
 			for _, t in ipairs(def.Tabs or {}) do
-				local key = def.Id .. "/" .. t.Name -- clave unica: nunca choca con pestañas del Core ni de otros modulos
+				local key = def.Id .. "/" .. t.Name
 				local page = addTab(t.Name, t.Icon or "home", key)
 				table.insert(inst.tabs, key)
 				t.Build(inst.ctx, page)
 			end
 		end)
-		if not ok then
+		local current = loadIsCurrent(id, def, token)
+		if not ok or not current then
+			unloading[id] = token
+			states[id] = "unloading"
+			if def.OnUnload then
+				local cleanOk, cleanErr = pcall(def.OnUnload, inst.ctx)
+				if not cleanOk then warn("BrawlEmpire modulo " .. id .. " (OnUnload tras carga fallida/cancelada):", cleanErr) end
+			end
 			teardown(inst)
-			M.state[id] = "error"
-			warn("BrawlEmpire modulo " .. id .. ":", err)
-			notify(def.Name, Core.T("mod.error"), "Error")
+			clearLoad(id, token)
+			if registry[id] == def then
+				if not matches(def) then states[id] = "incompatible"
+				elseif not Core.Auth.has(def.Tier or "free") then states[id] = "locked"
+				elseif not ok then states[id] = "error"
+				else states[id] = "registered" end
+			end
+			if not ok then
+				warn("BrawlEmpire modulo " .. id .. ":", err)
+				if registry[id] == def and token.generation == requestGeneration then
+					notify(def.Name, Core.T("mod.error"), "Error")
+				end
+			end
 			emit()
-			return false, tostring(err)
+			return false, not ok and tostring(err) or "solicitud de carga cancelada u obsoleta"
 		end
-		M.active[id], M.state[id] = inst, "active"
-		relayout() -- da tamaño a las columnas de las pestañas nuevas
+		clearLoad(id, token)
+		active[id], states[id] = inst, "active"
+		relayout()
 		notify(def.Name, Core.T("mod.loaded", def.Version), "Success")
 		emit()
 		return true
 	end
 
 	function M.unload(id)
-		local inst = M.active[id]
+		if unloading[id] then return false, "el modulo ya se esta descargando" end
+		local pending = loadTokens[id]
+		if pending then
+			pending.cancelled = true
+			unloading[id] = pending
+			states[id] = "unloading"
+			emit()
+			return true, "cancelacion de carga solicitada"
+		end
+		local inst = active[id]
 		if not inst then return false end
-		M.active[id], M.state[id] = nil, "registered"
+		unloading[id] = inst
+		active[id], states[id] = nil, "unloading"
+		emit()
 		if inst.def.OnUnload then
 			local ok, err = pcall(inst.def.OnUnload, inst.ctx)
 			if not ok then warn("BrawlEmpire modulo " .. id .. " (OnUnload):", err) end
 		end
 		teardown(inst)
+		local retry = unloading[id] == inst and inst.retryGeneration == requestGeneration and M.selected == id
+		if unloading[id] == inst then unloading[id] = nil end
+		if registry[id] then states[id] = "registered" end
 		emit()
+		if retry then scheduleQueuedResolve(id, { retryGeneration = requestGeneration }) end
 		return true
 	end
 
-	function M.unregister(id) -- permite recargar un modulo (volver a ejecutar su archivo)
-		if not M.registry[id] then return false end
+	function M.unregister(id)
+		if not registry[id] then return false end
 		M.unload(id)
-		M.registry[id], M.state[id] = nil, nil
+		local pending = loadTokens[id]
+		if pending then
+			pending.cancelled = true
+			unloading[id] = pending
+		end
+		registry[id], states[id] = nil, nil
 		if M.selected == id then M.selected = nil end
-		table.remove(M.order, table.find(M.order, id))
+		local index = table.find(order, id)
+		if index then table.remove(order, index) end
 		emit()
 		return true
 	end
 
-	function M.resolve() -- una sola experiencia activa: solo un modulo compatible mantiene pestañas a la vez
+	function M.resolve()
 		local target = M.selected
-		if not target or not M.registry[target] or not matches(M.registry[target]) then
+		if not target or not registry[target] or not matches(registry[target])
+			or not Core.Auth.has(registry[target].Tier or "free") then
 			target = nil
-			for _, id in ipairs(M.order) do
-				if matches(M.registry[id]) then target = id break end
+			for _, id in ipairs(order) do
+				local def = registry[id]
+				if def and matches(def) and Core.Auth.has(def.Tier or "free") then target = id break end
 			end
 		end
-		for _, id in ipairs(table.clone(M.order)) do
-			if id ~= target and M.active[id] then M.unload(id) end
+		local request = advanceRequest(target)
+		M.selected = target
+		for _, id in ipairs(table.clone(order)) do
+			if id ~= target and active[id] then M.unload(id) end
 		end
 		if target then
-			M.selected = target
-			if M.state[target] ~= "error" then M.load(target) end
+			if states[target] ~= "error" then
+				local loaded, reason = M.load(target, request)
+				return loaded, target, reason
+			end
 		else
 			M.selected = nil
 		end
+		return true, target
 	end
+
 	function M.boot()
 		if M.booted then return end
 		M.booted = true
 		M.resolve()
 	end
-	function M.compatible(id) return M.registry[id] ~= nil and matches(M.registry[id]) end
-	function M.status(id) return M.state[id] end -- registered | active | incompatible | locked | error | nil
+	function M.compatible(id) return registry[id] ~= nil and matches(registry[id]) end
+	function M.status(id) return states[id] end -- registered | active | incompatible | locked | error | nil
 	function M.activeList()
 		local out = {}
-		for _, id in ipairs(M.order) do if M.active[id] then table.insert(out, id) end end
+		for _, id in ipairs(order) do if active[id] then table.insert(out, id) end end
 		return out
 	end
 	-- Compatibilidad = lo que ve el usuario. active (cargado) | compatible (coincide, no cargado) | incompatible | locked | error
 	function M.compat(id)
-		local d = M.registry[id]
+		local d = registry[id]
 		if not d then return nil end
-		if M.active[id] then return "active" end
-		if M.state[id] == "error" then return "error" end
+		if active[id] then return "active" end
+		if states[id] == "error" then return "error" end
 		if not matches(d) then return "incompatible" end
 		if not Core.Auth.has(d.Tier or "free") then return "locked" end
 		return "compatible"
 	end
 	function M.describe(id)
-		local d = M.registry[id]
+		local d = registry[id]
 		if not d then return nil end
 		return { Id = id, Name = d.Name, Version = d.Version, Tier = d.Tier or "free", Icon = d.Icon or "games",
-			GameIds = d.GameIds or {}, PlaceIds = d.PlaceIds or {}, State = M.state[id], Compat = M.compat(id) }
+			GameIds = copy(d.GameIds or {}), PlaceIds = copy(d.PlaceIds or {}), State = states[id], Compat = M.compat(id) }
 	end
 	function M.info()
 		local out = {}
-		for _, id in ipairs(M.order) do table.insert(out, M.describe(id)) end
+		for _, id in ipairs(order) do table.insert(out, M.describe(id)) end
 		return out
 	end
 	function M.supported() -- ¿algun modulo registrado coincide con esta experiencia?
-		for _, id in ipairs(M.order) do if matches(M.registry[id]) then return true end end
+		for _, id in ipairs(order) do if matches(registry[id]) then return true end end
 		return false
 	end
 	-- Seleccion = puntero de interfaz. NUNCA salta la validacion: M.load vuelve a comprobar los ids reales y el plan.
 	function M.select(id)
-		if not M.registry[id] then return false, "modulo no registrado" end
+		local def = registry[id]
+		if not def then return false, "modulo no registrado" end
 		Core.Experience.refresh()
-		M.selected = id
-		if not matches(M.registry[id]) then -- seleccionar un juego incompatible no debe descargar el modulo de la experiencia actual
-			M.state[id] = "incompatible"
+		if not matches(def) then
+			-- Una seleccion incompatible tambien reemplaza la solicitud anterior:
+			-- una carga suspendida no debe activarse despues de cambiar el selector.
+			advanceRequest(nil)
+			M.selected = id
+			states[id] = "incompatible"
 			emit()
 			return true, "incompatible"
 		end
-		for _, other in ipairs(table.clone(M.order)) do
-			if other ~= id and M.active[other] then M.unload(other) end
+		if not Core.Auth.has(def.Tier or "free") then
+			states[id] = "locked"
+			emit()
+			return false, "requiere Premium"
 		end
-		if not M.active[id] then M.load(id) end
+		local request = advanceRequest(id)
+		M.selected = id
+		for _, other in ipairs(table.clone(order)) do
+			if other ~= id and active[other] then M.unload(other) end
+		end
+		local loaded, reason = true, nil
+		if not active[id] then loaded, reason = M.load(id, request) end
 		emit()
+		if not loaded then return false, reason end
 		return true, M.compat(id)
 	end
+
 	function M.current() -- seleccion del usuario; si no hay, el primer modulo que coincide con esta experiencia
-		if M.selected and M.registry[M.selected] then return M.selected end
-		for _, id in ipairs(M.order) do
+		if M.selected and registry[M.selected] then return M.selected end
+		for _, id in ipairs(order) do
 			local c = M.compat(id)
 			if c == "active" or c == "compatible" then return id end
 		end
 		return nil
 	end
 	function M.open(id) -- muestra la primera pestaña de un modulo cargado
-		local inst = M.active[id]
+		local inst = active[id]
 		local key = inst and inst.tabs[1]
 		if key and pages[key] then showTab(key) return true end
 		return false
@@ -1601,7 +1779,7 @@ do -- helpers privados: los locales de este bloque se liberan al terminar
 	if Config.ExposeCore then env.BrawlEmpire = Core end -- permite cargar modulos desde archivos externos
 	gui.Destroying:Connect(function()
 		Core.closed = true
-		for _, id in ipairs(M.order) do pcall(M.unload, id) end
+		for _, id in ipairs(table.clone(order)) do pcall(M.unload, id) end
 		if env.BrawlEmpire == Core then env.BrawlEmpire = nil end
 	end)
 end
@@ -2379,6 +2557,7 @@ do
 			local d = Core.Modules.describe(id)
 			if d and d.Tier == "premium" then pcall(Core.Modules.unload, id) end
 		end
+		pcall(Core.Modules.resolve) -- al volver a Free, activa el primer modulo compatible y autorizado
 		net.fail(net.view[code] and code or "default")
 		notify("ks.state.expired", "ks.session.ended", "Warning")
 		if code == "expired" then pcall(KS.open) end -- muestra como generar otra con LootLabs
@@ -3030,29 +3209,30 @@ relayout()
 applyTheme(Settings.Theme)
 refreshBrand()
 
--- RCU MODULE (TEST): wait for registration before booting modules; otherwise a fast key restore can race the HTTP download.
-local rcuModuleReady = game.PlaceId ~= 74260430392611
+-- UNIVERSAL MODULE LOADER (TEST): register compatible modules before Core.Modules.boot().
+local modulesReady = false
 local function bootModulesWhenReady()
-	while not rcuModuleReady and not Core.closed do task.wait() end
+	while not modulesReady and not Core.closed do task.wait() end
 	if not Core.closed then Core.Modules.boot() end
 end
-if game.PlaceId == 74260430392611 then
-	task.spawn(function()
-		local url = "https://raw.githubusercontent.com/brawlempire/BrawlEmpire-TestHub/a3d1f848a5787bdbf32a343faecb60665f1df245/Modules/RCU.module.lua"
-		local ok, err = pcall(function()
-			local source = game:HttpGet(url)
-			local chunk, compileError = loadstring(source)
-			assert(chunk, compileError or "module compilation failed")
-			local loaded, reason = chunk()
-			assert(loaded ~= false, reason or "module registration failed")
-		end)
-		if not ok then
-			warn("[Brawl Empire] RCU module could not load: " .. tostring(err))
-			notify("RCU Module", "Could not load module. Check connection and TEST branch.", "Error", 8)
-		end
-		rcuModuleReady = true
+task.spawn(function()
+	local url = "https://raw.githubusercontent.com/brawlempire/BrawlEmpire-TestHub/79ebb4411706d064baf9e3795356fd8b69ebb344/Modules/Universal.loader.lua"
+	local ok, err = pcall(function()
+		local source = game:HttpGet(url)
+		assert(type(source) == "string" and #source > 100, "universal loader download failed")
+		local chunk, compileError = loadstring(source)
+		assert(chunk, compileError or "universal loader compilation failed")
+		local loaded, summary = chunk()
+		assert(loaded ~= false, "universal module loader returned false")
+		assert(type(summary) == "table", "universal module loader returned no status summary")
+		assert((tonumber(summary.failed) or 0) == 0, "one or more compatible modules failed to register")
 	end)
-end
+	if not ok then
+		warn("[Brawl Empire] Universal module loader failed: " .. tostring(err))
+		notify("Modules", "Some game modules could not be loaded. Check connection.", "Warning", 8)
+	end
+	modulesReady = true
+end)
 
 showTab("Home")
 if Config.KeySystem.ShowOnStart and Core.Auth.tier ~= "premium" then

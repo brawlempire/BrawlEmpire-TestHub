@@ -1,0 +1,79 @@
+name: Build Hub V2 Native
+
+on:
+  push:
+    branches:
+      - test/rcu-module-sync
+    paths:
+      - "tools/build_hubv2.py"
+      - "Modules/UI/**"
+      - "Modules/RCU.loader.lua"
+      - "Modules/RCU.module.lua"
+      - "Modules/UntitledBoxing.module.lua"
+      - ".github/workflows/build-hubv2-native.yml"
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+concurrency:
+  group: hubv2-native-test
+  cancel-in-progress: false
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout TEST branch
+        uses: actions/checkout@v4
+        with:
+          ref: test/rcu-module-sync
+          fetch-depth: 0
+
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      - name: Install pinned builder dependency
+        run: python -m pip install "lupa==2.4"
+
+      - name: Generate native Hub
+        run: python tools/build_hubv2.py
+
+      - name: Verify generated artifact
+        run: |
+          test -s HubV2.native.lua
+          ! grep -E 'Offline|Online count unavailable' HubV2.native.lua
+          grep -q 'local rowHeight, rowGap = 68, 6' HubV2.native.lua
+          grep -q 'presence.counts\[it.Id\]' HubV2.native.lua
+          grep -q 'Settings.Animations == false' HubV2.native.lua
+          grep -q 'ks.state.blocked' HubV2.native.lua
+          grep -q 'OTHER GAME' HubV2.native.lua
+          grep -q 'OTRO JUEGO' HubV2.native.lua
+          grep -q 'rebirth-champions-ultimate' HubV2.native.lua
+          grep -q 'untitled-boxing-game' HubV2.native.lua
+          ! grep -E 'testhub\.lua|Universal\.loader\.lua|RCU\.loader\.lua|UntitledBoxing\.loader\.lua' HubV2.native.lua
+          test "$(grep -o 'local modulesReady = false' HubV2.native.lua | wc -l)" -eq 1
+          test "$(grep -o 'Core\.Modules\.boot()' HubV2.native.lua | wc -l)" -eq 1
+
+      - name: Compile Luau and check compiler limits
+        run: |
+          curl -fsSL https://github.com/luau-lang/luau/releases/download/0.751/luau-ubuntu.zip -o /tmp/luau.zip
+          echo '5078ded062b0fbc9a9250974b4bcaa6cd10886c24ca4cefa75ef6ab6bd4af1e9  /tmp/luau.zip' | sha256sum -c -
+          mkdir -p /tmp/luau
+          unzip -q /tmp/luau.zip -d /tmp/luau
+          test -x /tmp/luau/luau-compile
+          /tmp/luau/luau-compile HubV2.native.lua >/dev/null
+
+      - name: Commit generated artifact on TEST branch
+        run: |
+          if git diff --quiet -- HubV2.native.lua; then
+            echo "Native artifact is already up to date."
+            exit 0
+          fi
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add HubV2.native.lua
+          git commit -m "Build HubV2.native.lua"
+          git push origin HEAD:test/rcu-module-sync
