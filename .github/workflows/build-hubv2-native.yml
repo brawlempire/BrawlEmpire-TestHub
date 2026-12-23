@@ -4,6 +4,17 @@ on:
   push:
     branches:
       - test/rcu-module-sync
+      - test/linkvertise-provider
+    paths:
+      - "tools/build_hubv2.py"
+      - "Modules/UI/**"
+      - "Modules/RCU.loader.lua"
+      - "Modules/RCU.module.lua"
+      - "Modules/UntitledBoxing.module.lua"
+      - ".github/workflows/build-hubv2-native.yml"
+  pull_request:
+    branches:
+      - main
     paths:
       - "tools/build_hubv2.py"
       - "Modules/UI/**"
@@ -27,7 +38,7 @@ jobs:
       - name: Checkout TEST branch
         uses: actions/checkout@v4
         with:
-          ref: test/rcu-module-sync
+          ref: ${{ github.event.pull_request.head.ref || github.ref_name }}
           fetch-depth: 0
 
       - name: Set up Python
@@ -49,6 +60,8 @@ jobs:
           grep -q 'presence.counts\[it.Id\]' HubV2.native.lua
           grep -q 'Settings.Animations == false' HubV2.native.lua
           grep -q 'ks.state.blocked' HubV2.native.lua
+          grep -q 'ks.prov.linkvertise' HubV2.native.lua
+          grep -q 'id = "Linkvertise"' HubV2.native.lua
           grep -q 'OTHER GAME' HubV2.native.lua
           grep -q 'OTRO JUEGO' HubV2.native.lua
           grep -q 'rebirth-champions-ultimate' HubV2.native.lua
@@ -76,4 +89,5 @@ jobs:
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
           git add HubV2.native.lua
           git commit -m "Build HubV2.native.lua"
-          git push origin HEAD:test/rcu-module-sync
+          TARGET_BRANCH="${GITHUB_HEAD_REF:-$GITHUB_REF_NAME}"
+          git push origin "HEAD:${TARGET_BRANCH}"

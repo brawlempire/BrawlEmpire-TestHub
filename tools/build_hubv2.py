@@ -161,6 +161,36 @@ hub = replace_once(hub,
 hub = hub.replace("local install, reload = ...", "local install, reload = HubUI.install, HubUI.reload")
 assert hub.count("local install, reload = HubUI.install, HubUI.reload") == 1
 
+# Linkvertise shares the existing provider selector and Premium session flow; only its provider ID differs.
+hub = replace_once(hub,
+    '["ks.prov.lootlabs"] = "LootLabs", ["ks.prov.lootlabs.desc"] = "Completa las tareas y recibe tu clave",',
+    '["ks.prov.lootlabs"] = "LootLabs", ["ks.prov.lootlabs.desc"] = "Completa las tareas y recibe tu clave", ["ks.prov.linkvertise"] = "Linkvertise", ["ks.prov.linkvertise.desc"] = "Completa las tareas y recibe tu clave Premium",',
+    "add Spanish Linkvertise provider label")
+hub = replace_once(hub,
+    '["ks.prov.lootlabs"] = "LootLabs", ["ks.prov.lootlabs.desc"] = "Complete the tasks and get your key",',
+    '["ks.prov.lootlabs"] = "LootLabs", ["ks.prov.lootlabs.desc"] = "Complete the tasks and get your key", ["ks.prov.linkvertise"] = "Linkvertise", ["ks.prov.linkvertise.desc"] = "Complete the tasks and get your Premium key",',
+    "add English Linkvertise provider label")
+hub = replace_once(hub,
+    '["ks.detail.expired"] = "La clave caducó. Pulsa Obtener clave y genera otra con LootLabs.",',
+    '["ks.detail.expired"] = "La clave caducó. Pulsa Obtener clave y genera otra con LootLabs o Linkvertise.",',
+    "update Spanish provider expiry guidance")
+hub = replace_once(hub,
+    '["ks.detail.expired"] = "The key has expired. Press Get Key and get a new one with LootLabs.",',
+    '["ks.detail.expired"] = "The key has expired. Press Get Key and get a new one with LootLabs or Linkvertise.",',
+    "update English provider expiry guidance")
+hub = replace_once(hub,
+    '["ks.privacy"] = "La IP de conexión se compara con la que reporta LootLabs para prevenir bypass; solo se conserva una huella HMAC, nunca la IP en claro. No se recopilan HWID ni datos del executor. El token de sesión se guarda en este dispositivo.",',
+    '["ks.privacy"] = "La verificación se realiza en el servidor: LootLabs confirma tareas mediante postback y Linkvertise valida hashes de un solo uso. No se recopilan HWID ni datos del executor. El token de sesión se guarda en este dispositivo.",',
+    "update Spanish provider privacy explanation")
+hub = replace_once(hub,
+    '["ks.privacy"] = "Your connection IP is compared with the IP reported by LootLabs to prevent bypass; only an HMAC fingerprint is stored, never the raw IP. No HWID or executor data is collected. The session token stays on this device.",',
+    '["ks.privacy"] = "Verification is server-side: LootLabs confirms tasks through postbacks and Linkvertise validates one-time hashes. No HWID or executor data is collected. The session token stays on this device.",',
+    "update English provider privacy explanation")
+hub = replace_once(hub,
+    'Providers.register({ id = "LootLabs", name = "ks.prov.lootlabs", desc = "ks.prov.lootlabs.desc", badge = "LL" })',
+    'Providers.register({ id = "LootLabs", name = "ks.prov.lootlabs", desc = "ks.prov.lootlabs.desc", badge = "LL" })\n\tProviders.register({ id = "Linkvertise", name = "ks.prov.linkvertise", desc = "ks.prov.linkvertise.desc", badge = "LV" })',
+    "register Linkvertise in native provider selector")
+
 # Fold the exact runtime RCU overlay into the pinned RCU base at build time.
 rcu_loader = show(RCU_OVERLAY, "Modules/RCU.loader.lua")
 start = rcu_loader.index("local NEW_ACTIVATE = ") + len("local NEW_ACTIVATE = ")
