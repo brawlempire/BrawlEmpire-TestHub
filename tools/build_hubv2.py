@@ -72,6 +72,21 @@ hub_edits = extract_table(hub_block, "EDITS")
 assert len(hub_edits) == 19, "expected all 19 Hub V2 edits"
 hub = apply_hub(hub_edits, show(HUB, "testhub.lua"))
 
+# Register Linkvertise alongside LootLabs in the native Key System selector.
+hub = replace_once(hub,
+    '["ks.prov.lootlabs"] = "LootLabs", ["ks.prov.lootlabs.desc"] = "Completa las tareas y recibe tu clave",',
+    '["ks.prov.lootlabs"] = "LootLabs", ["ks.prov.lootlabs.desc"] = "Completa las tareas y recibe tu clave", ["ks.prov.linkvertise"] = "Linkvertise", ["ks.prov.linkvertise.desc"] = "Completa la tarea de Linkvertise y recibe tu clave",',
+    "add Spanish Linkvertise provider labels")
+hub = replace_once(hub,
+    '["ks.prov.lootlabs"] = "LootLabs", ["ks.prov.lootlabs.desc"] = "Complete the tasks and get your key",',
+    '["ks.prov.lootlabs"] = "LootLabs", ["ks.prov.lootlabs.desc"] = "Complete the tasks and get your key", ["ks.prov.linkvertise"] = "Linkvertise", ["ks.prov.linkvertise.desc"] = "Complete the Linkvertise task and receive your key",',
+    "add English Linkvertise provider labels")
+hub = replace_once(hub,
+    'Providers.register({ id = "LootLabs", name = "ks.prov.lootlabs", desc = "ks.prov.lootlabs.desc", badge = "LL" })',
+    'Providers.register({ id = "LootLabs", name = "ks.prov.lootlabs", desc = "ks.prov.lootlabs.desc", badge = "LL" })\n\tProviders.register({ id = "Linkvertise", name = "ks.prov.linkvertise", desc = "ks.prov.linkvertise.desc", badge = "LV" })',
+    "register Linkvertise provider")
+
+
 # Localized blocked-access presentation. The server remains the authority; this only maps explicit denial codes.
 hub = replace_once(hub, 'local KNOWN = { ok = true, pending = true, invalid = true, expired = true, revoked = true, mismatch = true, rate_limited = true, bad_request = true, unavailable = true }',
     'local KNOWN = { ok = true, pending = true, invalid = true, expired = true, revoked = true, mismatch = true, blocked = true, hwid_invalid = true, hwid_mismatch = true, rate_limited = true, bad_request = true, unavailable = true }',

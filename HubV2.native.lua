@@ -1436,7 +1436,7 @@ Loc.add("es", {
 	["ks.input.placeholder"] = "Introduce tu clave premium...", ["ks.input.copied"] = "Clave copiada", ["ks.clipboard.none"] = "Tu executor no permite usar el portapapeles",
 	["ks.privacy"] = "La IP de conexión se compara con la que reporta LootLabs para prevenir bypass; solo se conserva una huella HMAC, nunca la IP en claro. No se recopilan HWID ni datos del executor. El token de sesión se guarda en este dispositivo.",
 	["ks.btn.free"] = "Versión Free", ["ks.btn.get"] = "Obtener clave", ["ks.btn.enter"] = "Validar", ["ks.providers"] = "Elige un proveedor",
-	["ks.prov.lootlabs"] = "LootLabs", ["ks.prov.lootlabs.desc"] = "Completa las tareas y recibe tu clave",
+	["ks.prov.lootlabs"] = "LootLabs", ["ks.prov.lootlabs.desc"] = "Completa las tareas y recibe tu clave", ["ks.prov.linkvertise"] = "Linkvertise", ["ks.prov.linkvertise.desc"] = "Completa la tarea de Linkvertise y recibe tu clave",
 	["ks.free.kept"] = "Continúas con la versión gratuita", ["ks.settings"] = "Key System", ["ks.settings.row"] = "Autenticación premium", ["ks.settings.desc"] = "Free sigue disponible sin clave",
 	["ks.load.title"] = "BRAWL EMPIRE", ["ks.load.sub"] = "Universal Core", ["ks.load.interface"] = "Preparando interfaz...", ["ks.load.player"] = "Identificando jugador: %s...",
 	["ks.load.plan"] = "Comprobando plan: %s...", ["ks.load.modules"] = "Cargando módulos...", ["ks.load.ready"] = "¡Listo!",
@@ -1518,7 +1518,7 @@ Loc.add("en", {
 	["ks.input.placeholder"] = "Enter your premium key...", ["ks.input.copied"] = "Key copied", ["ks.clipboard.none"] = "Your executor does not support the clipboard",
 	["ks.privacy"] = "Your connection IP is compared with the IP reported by LootLabs to prevent bypass; only an HMAC fingerprint is stored, never the raw IP. No HWID or executor data is collected. The session token stays on this device.",
 	["ks.btn.free"] = "Free Version", ["ks.btn.get"] = "Get Key", ["ks.btn.enter"] = "Enter Key", ["ks.providers"] = "Choose a provider",
-	["ks.prov.lootlabs"] = "LootLabs", ["ks.prov.lootlabs.desc"] = "Complete the tasks and get your key",
+	["ks.prov.lootlabs"] = "LootLabs", ["ks.prov.lootlabs.desc"] = "Complete the tasks and get your key", ["ks.prov.linkvertise"] = "Linkvertise", ["ks.prov.linkvertise.desc"] = "Complete the Linkvertise task and receive your key",
 	["ks.free.kept"] = "Continuing with the free version", ["ks.settings"] = "Key System", ["ks.settings.row"] = "Premium authentication", ["ks.settings.desc"] = "Free stays available without a key",
 	["ks.load.title"] = "BRAWL EMPIRE", ["ks.load.sub"] = "Universal Core", ["ks.load.interface"] = "Preparing interface...", ["ks.load.player"] = "Identifying player: %s...",
 	["ks.load.plan"] = "Checking plan: %s...", ["ks.load.modules"] = "Loading modules...", ["ks.load.ready"] = "Ready!",
@@ -3745,6 +3745,7 @@ do
 	function Auth.validate(key) return net.validate(net.begin(), key) end -- true solo si el backend confirma; si no: nil, codigo
 	Auth.Providers = Providers
 	Providers.register({ id = "LootLabs", name = "ks.prov.lootlabs", desc = "ks.prov.lootlabs.desc", badge = "LL" })
+	Providers.register({ id = "Linkvertise", name = "ks.prov.linkvertise", desc = "ks.prov.linkvertise.desc", badge = "LV" })
 
 	-- Entrada: solo comprobacion de FORMATO (8-128, letras/numeros/-/_). Que la clave sea valida lo decide unicamente el backend.
 	function KS.cleanKey(text)
