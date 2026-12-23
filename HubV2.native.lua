@@ -1423,7 +1423,7 @@ Loc.add("es", {
 	["ks.state.ready"] = "Listo para autenticar", ["ks.state.authenticating"] = "Autenticando...", ["ks.state.activated"] = "Premium activado",
 	["ks.state.invalid"] = "Clave inválida", ["ks.state.expired"] = "Clave expirada", ["ks.state.connection"] = "Error de conexión",
 	["ks.detail.ready"] = "Introduce tu clave o pulsa Obtener clave.", ["ks.detail.authenticating"] = "Validando con el servicio...",
-	["ks.detail.activated"] = "Cuenta Premium · sesión activa.", ["ks.detail.invalid"] = "La clave no es válida.", ["ks.detail.expired"] = "La clave caducó. Pulsa Obtener clave y genera otra con LootLabs.", ["ks.timeleft"] = "Tiempo restante:", ["ks.notime"] = "Sin contador", ["ks.notime.short"] = "Sin hora del servidor.", ["ks.notime.detail"] = "Contador no disponible: falta la hora del servidor. El servidor controla la expiración.", ["ks.warn.title"] = "Premium por expirar", ["ks.warn.60"] = "Quedan menos de 60 minutos.", ["ks.warn.10"] = "Quedan menos de 10 minutos.",
+	["ks.detail.activated"] = "Cuenta Premium · sesión activa.", ["ks.detail.invalid"] = "La clave no es válida.", ["ks.detail.expired"] = "La clave caducó. Pulsa Obtener clave y genera otra con LootLabs o Linkvertise.", ["ks.timeleft"] = "Tiempo restante:", ["ks.notime"] = "Sin contador", ["ks.notime.short"] = "Sin hora del servidor.", ["ks.notime.detail"] = "Contador no disponible: falta la hora del servidor. El servidor controla la expiración.", ["ks.warn.title"] = "Premium por expirar", ["ks.warn.60"] = "Quedan menos de 60 minutos.", ["ks.warn.10"] = "Quedan menos de 10 minutos.",
 	["ks.detail.connection"] = "No se pudo contactar con el servicio.",
 	["ks.detail.nobackend"] = "Servicio de claves no configurado: Premium aún no está disponible. Free funciona igual.",
 	["ks.detail.format"] = "Formato no válido (8-128 caracteres: letras, números, - y _). No se envió nada.",
@@ -1434,9 +1434,9 @@ Loc.add("es", {
 	["ks.detail.badresponse"] = "Respuesta no válida del servicio. Free funciona igual.", ["ks.detail.timeout"] = "El servicio tardó demasiado en responder.", ["ks.detail.sessionexpired"] = "La sesión caducó antes de completar las tareas. Pulsa Obtener clave otra vez.", ["ks.detail.suspicious"] = "Posible bypass detectado: no se verificó la IP de LootLabs. Completa las tareas de nuevo e inténtalo otra vez.",
 	["ks.link.copied"] = "Enlace copiado. Pégalo en tu navegador y completa las tareas: Premium se activa solo.", ["ks.link.manual"] = "No se pudo copiar el enlace. Cópialo a mano:", ["ks.session.ended"] = "Tu sesión Premium terminó. Vuelves a Free.",
 	["ks.input.placeholder"] = "Introduce tu clave premium...", ["ks.input.copied"] = "Clave copiada", ["ks.clipboard.none"] = "Tu executor no permite usar el portapapeles",
-	["ks.privacy"] = "La IP de conexión se compara con la que reporta LootLabs para prevenir bypass; solo se conserva una huella HMAC, nunca la IP en claro. No se recopilan HWID ni datos del executor. El token de sesión se guarda en este dispositivo.",
+	["ks.privacy"] = "La verificación se realiza en el servidor: LootLabs confirma tareas mediante postback y Linkvertise valida hashes de un solo uso. No se recopilan HWID ni datos del executor. El token de sesión se guarda en este dispositivo.",
 	["ks.btn.free"] = "Versión Free", ["ks.btn.get"] = "Obtener clave", ["ks.btn.enter"] = "Validar", ["ks.providers"] = "Elige un proveedor",
-	["ks.prov.lootlabs"] = "LootLabs", ["ks.prov.lootlabs.desc"] = "Completa las tareas y recibe tu clave",
+	["ks.prov.lootlabs"] = "LootLabs", ["ks.prov.lootlabs.desc"] = "Completa las tareas y recibe tu clave", ["ks.prov.linkvertise"] = "Linkvertise", ["ks.prov.linkvertise.desc"] = "Completa las tareas y recibe tu clave Premium",
 	["ks.free.kept"] = "Continúas con la versión gratuita", ["ks.settings"] = "Key System", ["ks.settings.row"] = "Autenticación premium", ["ks.settings.desc"] = "Free sigue disponible sin clave",
 	["ks.load.title"] = "BRAWL EMPIRE", ["ks.load.sub"] = "Universal Core", ["ks.load.interface"] = "Preparando interfaz...", ["ks.load.player"] = "Identificando jugador: %s...",
 	["ks.load.plan"] = "Comprobando plan: %s...", ["ks.load.modules"] = "Cargando módulos...", ["ks.load.ready"] = "¡Listo!",
@@ -1505,7 +1505,7 @@ Loc.add("en", {
 	["ks.state.ready"] = "Ready for Authentication", ["ks.state.authenticating"] = "Authenticating...", ["ks.state.activated"] = "Premium Activated",
 	["ks.state.invalid"] = "Invalid Key", ["ks.state.expired"] = "Expired Key", ["ks.state.connection"] = "Connection Error",
 	["ks.detail.ready"] = "Enter your key or press Get Key.", ["ks.detail.authenticating"] = "Validating with the service...",
-	["ks.detail.activated"] = "Premium account · session active.", ["ks.detail.invalid"] = "The key is not valid.", ["ks.detail.expired"] = "The key has expired. Press Get Key and get a new one with LootLabs.", ["ks.timeleft"] = "Time left:", ["ks.notime"] = "No timer", ["ks.notime.short"] = "No server time.", ["ks.notime.detail"] = "Timer unavailable: no server time. The server still controls expiry.", ["ks.warn.title"] = "Premium expiring", ["ks.warn.60"] = "Less than 60 minutes left.", ["ks.warn.10"] = "Less than 10 minutes left.",
+	["ks.detail.activated"] = "Premium account · session active.", ["ks.detail.invalid"] = "The key is not valid.", ["ks.detail.expired"] = "The key has expired. Press Get Key and get a new one with LootLabs or Linkvertise.", ["ks.timeleft"] = "Time left:", ["ks.notime"] = "No timer", ["ks.notime.short"] = "No server time.", ["ks.notime.detail"] = "Timer unavailable: no server time. The server still controls expiry.", ["ks.warn.title"] = "Premium expiring", ["ks.warn.60"] = "Less than 60 minutes left.", ["ks.warn.10"] = "Less than 10 minutes left.",
 	["ks.detail.connection"] = "Could not reach the service.",
 	["ks.detail.nobackend"] = "Key service not configured: Premium is not available yet. Free works as usual.",
 	["ks.detail.format"] = "Invalid format (8-128 characters: letters, numbers, - and _). Nothing was sent.",
@@ -1516,9 +1516,9 @@ Loc.add("en", {
 	["ks.detail.badresponse"] = "Invalid response from the service. Free works as usual.", ["ks.detail.timeout"] = "The service took too long to respond.", ["ks.detail.sessionexpired"] = "The session expired before the tasks were completed. Press Get Key again.", ["ks.detail.suspicious"] = "Possible bypass detected: LootLabs IP verification failed. Complete the tasks again and retry.",
 	["ks.link.copied"] = "Link copied. Paste it in your browser and complete the tasks: Premium activates by itself.", ["ks.link.manual"] = "Could not copy the link. Copy it by hand:", ["ks.session.ended"] = "Your Premium session ended. Back to Free.",
 	["ks.input.placeholder"] = "Enter your premium key...", ["ks.input.copied"] = "Key copied", ["ks.clipboard.none"] = "Your executor does not support the clipboard",
-	["ks.privacy"] = "Your connection IP is compared with the IP reported by LootLabs to prevent bypass; only an HMAC fingerprint is stored, never the raw IP. No HWID or executor data is collected. The session token stays on this device.",
+	["ks.privacy"] = "Verification is server-side: LootLabs confirms tasks through postbacks and Linkvertise validates one-time hashes. No HWID or executor data is collected. The session token stays on this device.",
 	["ks.btn.free"] = "Free Version", ["ks.btn.get"] = "Get Key", ["ks.btn.enter"] = "Enter Key", ["ks.providers"] = "Choose a provider",
-	["ks.prov.lootlabs"] = "LootLabs", ["ks.prov.lootlabs.desc"] = "Complete the tasks and get your key",
+	["ks.prov.lootlabs"] = "LootLabs", ["ks.prov.lootlabs.desc"] = "Complete the tasks and get your key", ["ks.prov.linkvertise"] = "Linkvertise", ["ks.prov.linkvertise.desc"] = "Complete the tasks and get your Premium key",
 	["ks.free.kept"] = "Continuing with the free version", ["ks.settings"] = "Key System", ["ks.settings.row"] = "Premium authentication", ["ks.settings.desc"] = "Free stays available without a key",
 	["ks.load.title"] = "BRAWL EMPIRE", ["ks.load.sub"] = "Universal Core", ["ks.load.interface"] = "Preparing interface...", ["ks.load.player"] = "Identifying player: %s...",
 	["ks.load.plan"] = "Checking plan: %s...", ["ks.load.modules"] = "Loading modules...", ["ks.load.ready"] = "Ready!",
@@ -3745,6 +3745,7 @@ do
 	function Auth.validate(key) return net.validate(net.begin(), key) end -- true solo si el backend confirma; si no: nil, codigo
 	Auth.Providers = Providers
 	Providers.register({ id = "LootLabs", name = "ks.prov.lootlabs", desc = "ks.prov.lootlabs.desc", badge = "LL" })
+	Providers.register({ id = "Linkvertise", name = "ks.prov.linkvertise", desc = "ks.prov.linkvertise.desc", badge = "LV" })
 
 	-- Entrada: solo comprobacion de FORMATO (8-128, letras/numeros/-/_). Que la clave sea valida lo decide unicamente el backend.
 	function KS.cleanKey(text)
