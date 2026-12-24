@@ -1421,7 +1421,7 @@ Loc.add("es", {
 	["ks.info"] = "Información", ["ks.profile"] = "Perfil de usuario", ["ks.discord"] = "Discord", ["ks.game"] = "Juego", ["ks.version"] = "Versión", ["ks.unset"] = "No configurado",
 	["ks.free.info"] = "Freemium: la clave es opcional.\nIntroduce una clave para desbloquear las funciones premium.",
 	["ks.state.ready"] = "Listo para autenticar", ["ks.state.authenticating"] = "Autenticando...", ["ks.state.activated"] = "Premium activado",
-	["ks.state.invalid"] = "Clave inválida", ["ks.state.expired"] = "Clave expirada", ["ks.state.connection"] = "Error de conexión",
+	["ks.state.invalid"] = "Clave inválida", ["ks.state.expired"] = "Clave expirada", ["ks.state.connection"] = "Error de conexión", ["ks.state.provider"] = "Proveedor no disponible",
 	["ks.detail.ready"] = "Introduce tu clave o pulsa Obtener clave.", ["ks.detail.authenticating"] = "Validando con el servicio...",
 	["ks.detail.activated"] = "Cuenta Premium · sesión activa.", ["ks.detail.invalid"] = "La clave no es válida.", ["ks.detail.expired"] = "La clave caducó. Pulsa Obtener clave y genera otra con LootLabs.", ["ks.timeleft"] = "Tiempo restante:", ["ks.notime"] = "Sin contador", ["ks.notime.short"] = "Sin hora del servidor.", ["ks.notime.detail"] = "Contador no disponible: falta la hora del servidor. El servidor controla la expiración.", ["ks.warn.title"] = "Premium por expirar", ["ks.warn.60"] = "Quedan menos de 60 minutos.", ["ks.warn.10"] = "Quedan menos de 10 minutos.",
 	["ks.detail.connection"] = "No se pudo contactar con el servicio.",
@@ -1429,12 +1429,12 @@ Loc.add("es", {
 	["ks.detail.format"] = "Formato no válido (8-128 caracteres: letras, números, - y _). No se envió nada.",
 	["ks.detail.demo"] = "Vista de demostración: no es un resultado real.", ["ks.demo"] = "DEMO",
 	["ks.detail.creating"] = "Creando sesión de clave...", ["ks.detail.mismatch"] = "Esta clave pertenece a otra cuenta.", ["ks.detail.revoked"] = "La clave fue revocada.", ["ks.detail.sessionrevoked"] = "La sesión guardada fue reemplazada o revocada. Vuelve a introducir tu clave; puede seguir activa.",
-	["ks.detail.ratelimited"] = "Demasiados intentos. Espera un momento.", ["ks.detail.provider"] = "Este proveedor aún no está disponible.", ["ks.detail.nohttp"] = "Tu executor no permite peticiones HTTP. Free funciona igual.",
+	["ks.detail.ratelimited"] = "Demasiados intentos. Espera un momento.", ["ks.detail.provider"] = "Este proveedor no está disponible en este momento. Elige otro proveedor o inténtalo más tarde.", ["ks.detail.nohttp"] = "Tu executor no permite peticiones HTTP. Free funciona igual.",
 	["ks.detail.badresponse"] = "Respuesta no válida del servicio. Free funciona igual.", ["ks.detail.timeout"] = "El servicio tardó demasiado en responder.", ["ks.detail.sessionexpired"] = "La sesión caducó antes de completar las tareas. Pulsa Obtener clave otra vez.",
 	["ks.detail.badresponse"] = "Respuesta no válida del servicio. Free funciona igual.", ["ks.detail.timeout"] = "El servicio tardó demasiado en responder.", ["ks.detail.sessionexpired"] = "La sesión caducó antes de completar las tareas. Pulsa Obtener clave otra vez.", ["ks.detail.suspicious"] = "Posible bypass detectado: no se verificó la IP de LootLabs. Completa las tareas de nuevo e inténtalo otra vez.",
 	["ks.link.copied"] = "Enlace copiado. Pégalo en tu navegador y completa las tareas: Premium se activa solo.", ["ks.link.manual"] = "No se pudo copiar el enlace. Cópialo a mano:", ["ks.session.ended"] = "Tu sesión Premium terminó. Vuelves a Free.",
 	["ks.input.placeholder"] = "Introduce tu clave premium...", ["ks.input.copied"] = "Clave copiada", ["ks.clipboard.none"] = "Tu executor no permite usar el portapapeles",
-	["ks.privacy"] = "La IP de conexión se compara con la que reporta LootLabs para prevenir bypass; solo se conserva una huella HMAC, nunca la IP en claro. No se recopilan HWID ni datos del executor. El token de sesión se guarda en este dispositivo.",
+	["ks.privacy"] = "La IP de conexión se comprueba con los datos de verificación del proveedor para ayudar a evitar bypass; solo se conserva una huella HMAC, nunca la IP en claro. No se recopilan HWID ni datos del executor. El token de sesión se guarda en este dispositivo.",
 	["ks.btn.free"] = "Versión Free", ["ks.btn.get"] = "Obtener clave", ["ks.btn.enter"] = "Validar", ["ks.providers"] = "Elige un proveedor",
 	["ks.prov.lootlabs"] = "LootLabs", ["ks.prov.lootlabs.desc"] = "Completa las tareas y recibe tu clave",
 	["ks.free.kept"] = "Continúas con la versión gratuita", ["ks.settings"] = "Key System", ["ks.settings.row"] = "Autenticación premium", ["ks.settings.desc"] = "Free sigue disponible sin clave",
@@ -1503,7 +1503,7 @@ Loc.add("en", {
 	["ks.info"] = "Information", ["ks.profile"] = "User Profile", ["ks.discord"] = "Discord", ["ks.game"] = "Game", ["ks.version"] = "Version", ["ks.unset"] = "Not set",
 	["ks.free.info"] = "Freemium: the key is optional.\nEnter a key to unlock the premium features.",
 	["ks.state.ready"] = "Ready for Authentication", ["ks.state.authenticating"] = "Authenticating...", ["ks.state.activated"] = "Premium Activated",
-	["ks.state.invalid"] = "Invalid Key", ["ks.state.expired"] = "Expired Key", ["ks.state.connection"] = "Connection Error",
+	["ks.state.invalid"] = "Invalid Key", ["ks.state.expired"] = "Expired Key", ["ks.state.connection"] = "Connection Error", ["ks.state.provider"] = "Provider Unavailable",
 	["ks.detail.ready"] = "Enter your key or press Get Key.", ["ks.detail.authenticating"] = "Validating with the service...",
 	["ks.detail.activated"] = "Premium account · session active.", ["ks.detail.invalid"] = "The key is not valid.", ["ks.detail.expired"] = "The key has expired. Press Get Key and get a new one with LootLabs.", ["ks.timeleft"] = "Time left:", ["ks.notime"] = "No timer", ["ks.notime.short"] = "No server time.", ["ks.notime.detail"] = "Timer unavailable: no server time. The server still controls expiry.", ["ks.warn.title"] = "Premium expiring", ["ks.warn.60"] = "Less than 60 minutes left.", ["ks.warn.10"] = "Less than 10 minutes left.",
 	["ks.detail.connection"] = "Could not reach the service.",
@@ -1511,12 +1511,12 @@ Loc.add("en", {
 	["ks.detail.format"] = "Invalid format (8-128 characters: letters, numbers, - and _). Nothing was sent.",
 	["ks.detail.demo"] = "Demo preview: not a real result.", ["ks.demo"] = "DEMO",
 	["ks.detail.creating"] = "Creating key session...", ["ks.detail.mismatch"] = "This key belongs to another account.", ["ks.detail.revoked"] = "The key was revoked.", ["ks.detail.sessionrevoked"] = "The saved session was revoked or replaced. Re-enter your key; it may still be active.",
-	["ks.detail.ratelimited"] = "Too many attempts. Wait a moment.", ["ks.detail.provider"] = "This provider is not available yet.", ["ks.detail.nohttp"] = "Your executor does not allow HTTP requests. Free works as usual.",
+	["ks.detail.ratelimited"] = "Too many attempts. Wait a moment.", ["ks.detail.provider"] = "This provider is currently unavailable. Please choose another provider or try again later.", ["ks.detail.nohttp"] = "Your executor does not allow HTTP requests. Free works as usual.",
 	["ks.detail.badresponse"] = "Invalid response from the service. Free works as usual.", ["ks.detail.timeout"] = "The service took too long to respond.", ["ks.detail.sessionexpired"] = "The session expired before the tasks were completed. Press Get Key again.",
 	["ks.detail.badresponse"] = "Invalid response from the service. Free works as usual.", ["ks.detail.timeout"] = "The service took too long to respond.", ["ks.detail.sessionexpired"] = "The session expired before the tasks were completed. Press Get Key again.", ["ks.detail.suspicious"] = "Possible bypass detected: LootLabs IP verification failed. Complete the tasks again and retry.",
 	["ks.link.copied"] = "Link copied. Paste it in your browser and complete the tasks: Premium activates by itself.", ["ks.link.manual"] = "Could not copy the link. Copy it by hand:", ["ks.session.ended"] = "Your Premium session ended. Back to Free.",
 	["ks.input.placeholder"] = "Enter your premium key...", ["ks.input.copied"] = "Key copied", ["ks.clipboard.none"] = "Your executor does not support the clipboard",
-	["ks.privacy"] = "Your connection IP is compared with the IP reported by LootLabs to prevent bypass; only an HMAC fingerprint is stored, never the raw IP. No HWID or executor data is collected. The session token stays on this device.",
+	["ks.privacy"] = "Your connection IP is checked against the provider verification data to help prevent bypass. Only an HMAC fingerprint is stored, never the raw IP. No HWID or executor data is collected. The session token stays on this device.",
 	["ks.btn.free"] = "Free Version", ["ks.btn.get"] = "Get Key", ["ks.btn.enter"] = "Enter Key", ["ks.providers"] = "Choose a provider",
 	["ks.prov.lootlabs"] = "LootLabs", ["ks.prov.lootlabs.desc"] = "Complete the tasks and get your key",
 	["ks.free.kept"] = "Continuing with the free version", ["ks.settings"] = "Key System", ["ks.settings.row"] = "Premium authentication", ["ks.settings.desc"] = "Free stays available without a key",
@@ -3447,6 +3447,7 @@ do
 		InvalidKey = { icon = "circle_x", color = "Red", title = "ks.state.invalid", detail = "ks.detail.invalid" },
 		ExpiredKey = { icon = "alert_triangle", color = "Yellow", title = "ks.state.expired", detail = "ks.detail.expired" },
 		ConnectionError = { icon = "wifi", color = "Red", title = "ks.state.connection", detail = "ks.detail.connection" },
+		ProviderUnavailable = { icon = "alert_triangle", color = "Yellow", title = "ks.state.provider", detail = "ks.detail.provider" },
 	}
 	KS.states = STATES
 
@@ -3599,7 +3600,7 @@ do
 	net.view = {
 		default = { "ConnectionError", "ks.detail.connection" }, nobackend = { "ConnectionError", "ks.detail.nobackend" }, nohttp = { "ConnectionError", "ks.detail.nohttp" },
 		timeout = { "ConnectionError", "ks.detail.timeout" }, badresponse = { "ConnectionError", "ks.detail.badresponse" }, badnonce = { "ConnectionError", "ks.detail.badresponse" },
-		rate_limited = { "ConnectionError", "ks.detail.ratelimited" }, provider = { "ConnectionError", "ks.detail.provider" },
+		rate_limited = { "ConnectionError", "ks.detail.ratelimited" }, provider = { "ProviderUnavailable", "ks.detail.provider" },
 		invalid = { "InvalidKey", "ks.detail.invalid" }, mismatch = { "Blocked", "ks.detail.mismatch" }, revoked = { "Blocked", "ks.detail.revoked" }, blocked = { "Blocked", "ks.detail.blocked" }, hwid_invalid = { "Blocked", "ks.detail.hwid" }, hwid_mismatch = { "Blocked", "ks.detail.hwid" }, sessionrevoked = { "ConnectionError", "ks.detail.sessionrevoked" },
 		suspicious_bypass = { "InvalidKey", "ks.detail.suspicious" },
 		expired = { "ExpiredKey", "ks.detail.expired" }, sessionexpired = { "ExpiredKey", "ks.detail.sessionexpired" },
@@ -3607,7 +3608,9 @@ do
 	function net.fail(code)
 		local v = net.view[code] or net.view.default
 		setState(v[1], v[2])
-		notify(STATES[v[1]].title, v[2], (v[1] == "InvalidKey" or v[1] == "Blocked") and "Error" or "Warning")
+		if v[1] ~= "ProviderUnavailable" then
+			notify(STATES[v[1]].title, v[2], (v[1] == "InvalidKey" or v[1] == "Blocked") and "Error" or "Warning")
+		end
 	end
 	function net.cancel() -- cerrar / salir / Free / otra accion: lo que estuviera en vuelo ya no puede cambiar nada
 		net.begin()
@@ -3759,9 +3762,14 @@ do
 			if type(text) == "string" and text ~= "" then Loc.track(lbl, "Text", "") lbl.Text = text else Loc.bind(lbl, fallback or "ks.unset") end
 		end
 		put(ui.vDiscord, (tostring(Config.Links.Discord or ""):gsub("^https?://", "")))
-		put(ui.vGame, Core.Experience and Core.Experience.Name, "common.na")
+		local experienceName = Core.Experience and Core.Experience.Name
+		if type(experienceName) ~= "string" or experienceName == "" then
+			local knownGames = { [7178032757] = "Rebirth Champions: Ultimate", [4730278139] = "Untitled Boxing Game" }
+			experienceName = knownGames[game.GameId] or knownGames[game.PlaceId]
+		end
+		put(ui.vGame, experienceName, "common.na")
 		put(ui.vVersion, Config.Version)
-		ui.shownGame = Core.Experience and Core.Experience.Name
+		ui.shownGame = experienceName
 	end
 	local function renderPlan() -- el indicador sigue a Core.Auth.tier (solo "premium" muestra Premium)
 		if not ui then return end
@@ -4158,7 +4166,7 @@ do
 		end
 		u.input.FocusLost:Connect(function(enter) if enter then KS.submit(u.input.Text) end end)
 
-		local pv = label(u.right, "ks.privacy", 9, UDim2.new(1, -6, 0, 24), nil, C.Muted)
+		local pv = label(u.right, "ks.privacy", 8, UDim2.new(1, -6, 0, 48), nil, C.Muted)
 		pv.TextWrapped, pv.TextTruncate, pv.TextYAlignment = true, Enum.TextTruncate.None, Enum.TextYAlignment.Top
 
 		local row = box(u.right, UDim2.new(1, -6, 0, 32))
