@@ -1090,7 +1090,7 @@ local Config = {
 	File = "BrawlEmpire.json",
 	Logo = "https://i.imgur.com/Nd5iGsQ.png",
 	Links = { Discord = "", TikTok = "" }, -- pon tus enlaces
-	KeySystem = { Url = "https://ab7ea9b2-brawl-empire-api.brawlempire26.workers.dev", ShowOnStart = true, Timeout = 10, ExtraButtons = false, Remember = true }, -- Remember: guarda el token de sesion (nunca la key). Url: servicio de claves (backend, solo HTTPS; NO es un secreto). Vacia = autenticacion premium NO disponible (Free funciona igual). Opcionales: PollInterval=3, RecheckSeconds=300, PollMaxSeconds=2100, OpenBrowser=true. Nunca pongas secretos aqui
+	KeySystem = { Url = "https://linkvertise-pr18-brawl-empire-api.brawlempire26.workers.dev", ShowOnStart = true, Timeout = 10, ExtraButtons = false, Remember = true }, -- Remember: guarda el token de sesion (nunca la key). Url: servicio de claves (backend, solo HTTPS; NO es un secreto). Vacia = autenticacion premium NO disponible (Free funciona igual). Opcionales: PollInterval=3, RecheckSeconds=300, PollMaxSeconds=2100, OpenBrowser=true. Nunca pongas secretos aqui
 	ExposeCore = true, -- true: publica Core en getgenv().BrawlEmpire para cargar modulos desde archivos externos (false si todo va en este archivo)
 }
 local function rgb(hex) return Color3.fromHex(hex) end
