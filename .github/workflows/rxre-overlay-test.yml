@@ -4,6 +4,7 @@ on:
   push:
     branches:
       - test/rxre-overlay-provider-fix
+      - test/hub-device-identity
     paths:
       - "HubV2.rxre.lua"
       - "tests/test_rxre_overlay.lua"
