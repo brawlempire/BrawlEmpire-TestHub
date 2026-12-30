@@ -67,7 +67,7 @@ check(not out.source:find("No HWID or executor data is collected", 1, true), "ol
 check(not out.source:find("No se recopilan HWID", 1, true), "old ES notice removed")
 check(out.source:find("HMAC fingerprints", 1, true) and out.source:find("huellas HMAC", 1, true), "new notice EN and ES")
 
-local from = assert(out.source:find("function net.device()", 1, true))
+local from = assert(out.source:find("local function base64(data)", 1, true))
 local to = assert(out.source:find("function net.create(my, id)", from, true))
 local deviceSource = "local net = {}\n" .. out.source:sub(from, to - 1) .. "return net.device()"
 local RAW = string.char(0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20, 21, 22, 23, 24, 25, 26, 27, 28, 29, 30, 31)
