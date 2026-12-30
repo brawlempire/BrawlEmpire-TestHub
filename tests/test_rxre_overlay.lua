@@ -1,3 +1,4 @@
+-- Device identity regression: validate raw crypt bytes are Base64-encoded before persistence.
 -- Static tests (plain Lua, no Roblox): run from the repository root with `texlua tests/test_rxre_overlay.lua`.
 local function read(path) local f = assert(io.open(path, "rb")) local s = f:read("*a") f:close() return s end
 local loaderSource = read("HubV2.rxre.lua")
