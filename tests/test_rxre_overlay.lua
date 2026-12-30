@@ -70,27 +70,31 @@ check(out.source:find("HMAC fingerprints", 1, true) and out.source:find("huellas
 local from = assert(out.source:find("function net.device()", 1, true))
 local to = assert(out.source:find("function net.create(my, id)", from, true))
 local deviceSource = "local net = {}\n" .. out.source:sub(from, to - 1) .. "return net.device()"
-local SECRET = string.rep("A", 43) .. "="
+local RAW = string.char(0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20, 21, 22, 23, 24, 25, 26, 27, 28, 29, 30, 31)
+local SECRET = "AAECAwQFBgcICQoLDA0ODxAREhMUFRYXGBkaGxwdHh8="
 local function device(o)
-	local files, env = o.files or {}, { type = type, pcall = pcall }
+	local files, env = o.files or {}, { type = type, pcall = pcall, string = string, math = math, table = table }
 	if o.fs ~= false then
 		env.readfile = function(p) return files[p] or error("missing") end
 		env.writefile = function(p, s) if o.persist ~= false then files[p] = s end end
 		env.isfile = function(p) return files[p] ~= nil end
 	end
-	if o.crypt ~= false then env.crypt = { generatebytes = function(n) assert(n == 32) return o.random or SECRET end } end
+	if o.crypt ~= false then env.crypt = { generatebytes = function(n) assert(n == 32) return o.random or RAW end } end
 	return assert(load(deviceSource, "device", "t", env))(), files
 end
 local value, files = device({})
-check(value == SECRET and files["BrawlEmpire_device.txt"] == SECRET, "generated and persisted")
+check(value == SECRET and files["BrawlEmpire_device.txt"] == SECRET, "32 raw bytes are Base64-encoded and persisted")
+check(#value == 44 and value:sub(-1) == "=", "Base64 output has the expected 44-character padding")
+check(not files["BrawlEmpire_device.txt"]:find(RAW, 1, true), "raw random bytes are never persisted")
 check(device({ files = files, crypt = false }) == SECRET, "stored secret is reused")
-check(device({ files = files, random = string.rep("B", 43) .. "=" }) == SECRET, "stored secret is not replaced")
+check(device({ files = files, random = string.rep("B", 32) }) == SECRET, "stored secret is not replaced")
 check(device({ fs = false }) == nil, "no files: nothing is sent")
 check(device({ crypt = false }) == nil, "no crypt: nothing is sent")
 check(device({ persist = false }) == nil, "not persisted: nothing is sent")
 check(device({ random = "short" }) == nil, "bad generator output: nothing is sent")
+check(device({ random = string.rep("\\0", 31) }) == nil, "31 bytes are rejected")
+check(device({ random = string.rep("\\0", 33) }) == nil, "33 bytes are rejected")
 check(device({ files = { ["BrawlEmpire_device.txt"] = "junk" } }) == SECRET, "corrupt file is regenerated")
-
 -- A changed Key System anchor skips identity AND notice together.
 local moved = FIXTURE:gsub("local pv = label", "local pv2 = label")
 out = runLoader(moved)
