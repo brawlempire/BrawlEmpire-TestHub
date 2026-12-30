@@ -3,7 +3,7 @@
 -- The pinned artifact uses the current Linkvertise provider registration and TEST API endpoint.
 local REPO = "https://raw.githubusercontent.com/brawlempire/BrawlEmpire-TestHub/"
 local BASE_URL = REPO .. "b7751d4da14cc772364559d2072c7408a321c7c2/HubV2.native.lua"
-local SELF_URL = REPO .. "test/rxre-linkvertise-current/HubV2.rxre.lua"
+local SELF_URL = REPO .. "test/hub-device-identity/HubV2.rxre.lua"
 
 -- RXRE is identified only through the executor's own functions, never through console text.
 local DETECTOR = [==[local function isRXRE()
@@ -23,6 +23,33 @@ local DETECTOR = [==[local function isRXRE()
 	local function recordingRow(parent)
 		local rxre = isRXRE()]==]
 
+-- Per-install secret: 32 random bytes from the executor's crypt library, kept in a file and never printed.
+-- Without files or crypt.generatebytes nothing is sent and the backend falls back to the IP fingerprint.
+local DEVICE = [==[	function net.device()
+		local file = "BrawlEmpire_device.txt"
+		if type(readfile) ~= "function" or type(writefile) ~= "function" then return nil end
+		local function read()
+			local ok, s = pcall(readfile, file)
+			if ok and type(s) == "string" and #s == 44 and s:match("^[%w+/]+=$") then return s end
+			return nil
+		end
+		local saved = read()
+		if saved then return saved end
+		if type(isfile) == "function" then
+			local ok, exists = pcall(isfile, file)
+			if ok and exists and not pcall(readfile, file) then return nil end -- unreadable: never overwrite it
+		end
+		local generate = type(crypt) == "table" and crypt.generatebytes
+		if type(generate) ~= "function" then return nil end
+		local ok, s = pcall(generate, 32)
+		if not ok or type(s) ~= "string" then return nil end
+		pcall(writefile, file, s)
+		return read() -- sent only if it really persisted
+	end
+	function net.create(my, id) -- POST /v1/session
+		local env, code = net.call("POST", "/v1/session", { provider = id, userId = player.UserId, placeId = game.PlaceId, coreVersion = Config.Version, deviceSecret = net.device() })
+]==]
+
 local GROUPS = {
 	-- RXRE dev guidance: only Drawing objects support HideOnStream. This menu is Roblox UI, so the row
 	-- stays non-interactive and says so. Other executors keep the previous text.
@@ -36,6 +63,19 @@ local GROUPS = {
 		{ [==[local r = srow(parent, "shield", "64748B", "record", 72)]==],
 		  [==[local r = srow(parent, "shield", "64748B", rxre and "recordx" or "record", 72)]==] },
 		{ [==[label(r, "hub2.record.na", 9,]==], [==[label(r, rxre and "hub2.recordx.na" or "hub2.record.na", 9,]==] },
+	} },
+	-- Device identity and its privacy notice live in ONE group: the secret is never sent without the notice.
+	{ name = "identity", edits = {
+		{ [==[	function net.create(my, id) -- POST /v1/session
+		local env, code = net.call("POST", "/v1/session", { provider = id, userId = player.UserId, placeId = game.PlaceId, coreVersion = Config.Version })
+]==], DEVICE },
+		{ [==[["ks.privacy"] = "El proveedor seleccionado procesa los datos necesarios para verificar la visita y prevenir abusos. No se recopilan HWID ni datos del executor. El token de sesión se guarda en este dispositivo.",]==],
+		  [==[["ks.privacy"] = "El servicio de keys recibe tu ID de usuario de Roblox, el ID del juego, la versión del Hub, tu IP y, si el executor lo permite, un identificador secreto aleatorio de esta instalación. De la IP y del identificador solo almacena huellas HMAC, no los originales, para reutilizar tu key, reconocer la instalación y limitar abusos. La limpieza no tiene horario fijo: los contadores de límites por IP se conservan al menos 1 día; las huellas en las sesiones, al menos 7 días (unos 8 tras verificar, con keys de 24 h); la huella de instalación de una key, al menos 7 días después de que expire. El proveedor elegido trata datos según su propia política. El servicio no almacena ningún ID de hardware. El token de sesión y el identificador se guardan en este dispositivo.",]==] },
+		{ [==[["ks.privacy"] = "The selected provider processes the data needed to verify the visit and prevent abuse. No HWID or executor data is collected. The session token stays on this device.",]==],
+		  [==[["ks.privacy"] = "The key service receives your Roblox user ID, place ID, Hub version, IP address and, if your executor supports it, a random secret install ID. It stores only HMAC fingerprints of the IP and install ID, not the originals, to reuse your key, recognise this install and limit abuse. Cleanup has no fixed schedule: IP limit counters are kept at least 1 day; fingerprints in sessions at least 7 days (about 8 after verification, with 24 h keys); a key's install fingerprint at least 7 days after the key expires. The provider you choose processes data under its own policy. The service does not store a hardware ID. The session token and install ID are saved on this device.",]==] },
+		{ [==[local pv = label(u.right, "ks.privacy", 8, UDim2.new(1, -6, 0, 48), nil, C.Muted)]==],
+		  [==[local pv = label(u.right, "ks.privacy", 8, UDim2.new(1, -6, 0, 128), nil, C.Muted)
+		pv.LayoutOrder = 1 -- long text: below the buttons in the scrolling column]==] },
 	} },
 	-- UBG icons that are not registered, mapped to names the same module already uses without warnings.
 	{ name = "icons", edits = {
