@@ -45,7 +45,7 @@ end
 
 local out = runLoader(FIXTURE)
 check(#out.warnings == 0, "all groups apply")
-check(out.url:find("3df9d23ee069a3154688f7cd155cd781c5ae0ed0", 1, true), "pinned base")
+check(out.url:find("b7751d4da14cc772364559d2072c7408a321c7c2", 1, true), "pinned base")
 for _, name in ipairs({ "graduation-cap", "clipboard", "circle", "square", "arrow_up", "move" }) do
 	check(not out.source:find('"' .. name .. '"', 1, true), "icon replaced: " .. name)
 end

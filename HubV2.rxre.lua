@@ -2,7 +2,7 @@
 -- Loads the pinned Hub V2 build and applies exact, all-or-nothing text edits per group.
 -- The pinned artifact uses the current Linkvertise provider registration and TEST API endpoint.
 local REPO = "https://raw.githubusercontent.com/brawlempire/BrawlEmpire-TestHub/"
-local BASE_URL = REPO .. "3df9d23ee069a3154688f7cd155cd781c5ae0ed0/HubV2.native.lua"
+local BASE_URL = REPO .. "b7751d4da14cc772364559d2072c7408a321c7c2/HubV2.native.lua"
 local SELF_URL = REPO .. "test/rxre-linkvertise-current/HubV2.rxre.lua"
 
 -- RXRE is identified only through the executor's own functions, never through console text.
