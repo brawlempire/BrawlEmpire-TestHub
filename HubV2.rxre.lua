@@ -23,9 +23,23 @@ local DETECTOR = [==[local function isRXRE()
 	local function recordingRow(parent)
 		local rxre = isRXRE()]==]
 
--- Per-install secret: 32 random bytes from the executor's crypt library, kept in a file and never printed.
+-- Per-install secret: crypt.generatebytes returns 32 raw bytes; encode them before persistence/API use.
 -- Without files or crypt.generatebytes nothing is sent and the backend falls back to the IP fingerprint.
-local DEVICE = [==[	function net.device()
+local DEVICE = [==[	local function base64(data)
+		local alphabet = "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/"
+		local out = {}
+		for i = 1, #data, 3 do
+			local a, b, c = string.byte(data, i, i + 2)
+			local n = a * 65536 + (b or 0) * 256 + (c or 0)
+			local x1, x2, x3, x4 = math.floor(n / 262144) % 64, math.floor(n / 4096) % 64, math.floor(n / 64) % 64, n % 64
+			out[#out + 1] = alphabet:sub(x1 + 1, x1 + 1)
+			out[#out + 1] = alphabet:sub(x2 + 1, x2 + 1)
+			out[#out + 1] = b and alphabet:sub(x3 + 1, x3 + 1) or "="
+			out[#out + 1] = c and alphabet:sub(x4 + 1, x4 + 1) or "="
+		end
+		return table.concat(out)
+	end
+	function net.device()
 		local file = "BrawlEmpire_device.txt"
 		if type(readfile) ~= "function" or type(writefile) ~= "function" then return nil end
 		local function read()
@@ -37,14 +51,19 @@ local DEVICE = [==[	function net.device()
 		if saved then return saved end
 		if type(isfile) == "function" then
 			local ok, exists = pcall(isfile, file)
-			if ok and exists and not pcall(readfile, file) then return nil end -- unreadable: never overwrite it
+			if ok and exists then
+				local readable = pcall(readfile, file)
+				if not readable then return nil end -- unreadable: never overwrite it
+			end
 		end
 		local generate = type(crypt) == "table" and crypt.generatebytes
 		if type(generate) ~= "function" then return nil end
-		local ok, s = pcall(generate, 32)
-		if not ok or type(s) ~= "string" then return nil end
-		pcall(writefile, file, s)
-		return read() -- sent only if it really persisted
+		local ok, raw = pcall(generate, 32)
+		if not ok or type(raw) ~= "string" or #raw ~= 32 then return nil end
+		local encoded = base64(raw)
+		local wrote = pcall(writefile, file, encoded)
+		if not wrote then return nil end
+		return read() -- sent only if the encoded secret really persisted
 	end
 	function net.create(my, id) -- POST /v1/session
 		local env, code = net.call("POST", "/v1/session", { provider = id, userId = player.UserId, placeId = game.PlaceId, coreVersion = Config.Version, deviceSecret = net.device() })
