@@ -1,0 +1,29 @@
+name: RXRE overlay regression test
+
+on:
+  push:
+    branches:
+      - test/rxre-linkvertise-current
+  pull_request:
+    branches:
+      - test/rxre-linkvertise-current
+    paths:
+      - "HubV2.rxre.lua"
+      - "tests/test_rxre_overlay.lua"
+      - ".github/workflows/rxre-overlay-test.yml"
+
+permissions:
+  contents: read
+
+jobs:
+  lua-regression:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@v4
+      - name: Install Lua 5.4
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y lua5.4
+      - name: Run RXRE overlay regression tests
+        run: lua tests/test_rxre_overlay.lua
