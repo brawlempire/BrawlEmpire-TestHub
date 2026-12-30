@@ -1,4 +1,5 @@
 name: Hub V2 stability audit
+# Validation-only snapshot for the existing TEST/RCU baseline.
 
 on:
   push:
