@@ -1,0 +1,39 @@
+name: Hub V2 stability audit
+
+on:
+  push:
+    branches:
+      - test/hub-main-stability-audit
+      - test/hub-rcu-stability-audit
+    paths:
+      - "HubV2.native.lua"
+      - ".github/workflows/hub-stability-audit.yml"
+
+permissions:
+  contents: read
+
+jobs:
+  native-artifact:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Check out exact branch snapshot
+        uses: actions/checkout@v4
+      - name: Verify Hub V2 artifact
+        run: |
+          test -s HubV2.native.lua
+          grep -q 'Linkvertise' HubV2.native.lua
+          grep -q 'LootLabs' HubV2.native.lua
+          grep -q '74260430392611' HubV2.native.lua
+          grep -q '4730278139' HubV2.native.lua
+          test "$(grep -o 'local modulesReady = false' HubV2.native.lua | wc -l)" -eq 1
+          test "$(grep -o 'Core.Modules.boot()' HubV2.native.lua | wc -l)" -eq 1
+          ! grep -E 'testhub\.lua|Universal\.loader\.lua|RCU\.loader\.lua|UntitledBoxing\.loader\.lua' HubV2.native.lua
+      - name: Install Luau compiler
+        run: |
+          curl -fsSL https://github.com/luau-lang/luau/releases/download/0.751/luau-ubuntu.zip -o /tmp/luau.zip
+          echo '5078ded062b0fbc9a9250974b4bcaa6cd10886c24ca4cefa75ef6ab6bd4af1e9  /tmp/luau.zip' | sha256sum -c -
+          mkdir -p /tmp/luau
+          unzip -q /tmp/luau.zip -d /tmp/luau
+          test -x /tmp/luau/luau-compile
+      - name: Compile existing native artifact (no rebuild)
+        run: /tmp/luau/luau-compile HubV2.native.lua >/dev/null
