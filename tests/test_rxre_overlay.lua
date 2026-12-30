@@ -1,3 +1,4 @@
+-- Device identity regression: validate raw crypt bytes are Base64-encoded before persistence.
 -- Static tests (plain Lua, no Roblox): run from the repository root with `texlua tests/test_rxre_overlay.lua`.
 local function read(path) local f = assert(io.open(path, "rb")) local s = f:read("*a") f:close() return s end
 local loaderSource = read("HubV2.rxre.lua")
@@ -15,9 +16,18 @@ local function recordingRow(parent)
 		round(state, 8)
 	end
 ]==]
+-- Key System lines copied from HubV2.native.lua@b7751d4 (the pinned base).
+local KEYS = [==[
+	["ks.privacy"] = "El proveedor seleccionado procesa los datos necesarios para verificar la visita y prevenir abusos. No se recopilan HWID ni datos del executor. El token de sesión se guarda en este dispositivo.",
+	["ks.privacy"] = "The selected provider processes the data needed to verify the visit and prevent abuse. No HWID or executor data is collected. The session token stays on this device.",
+	function net.create(my, id) -- POST /v1/session
+		local env, code = net.call("POST", "/v1/session", { provider = id, userId = player.UserId, placeId = game.PlaceId, coreVersion = Config.Version })
+		if my ~= net.seq then return nil, "stale" end
+		local pv = label(u.right, "ks.privacy", 8, UDim2.new(1, -6, 0, 48), nil, C.Muted)
+]==]
 local FIXTURE = [==[
 	text("record.na", "Unavailable", "No disponible")
-	]==] .. ROW .. [==[
+	]==] .. ROW .. KEYS .. [==[
     ui.info(right, "Training tip", "Practice one action at a time before combining dash, block and punches.", "graduation-cap")
     local exportLabel = ui.info(right, "Export status", "No session exported yet.", "clipboard")
     end, { icon = "circle", desc = "Starts a fresh manual session; previous unsaved events are cleared.", width = 82 })
@@ -49,9 +59,51 @@ check(out.url:find("b7751d4da14cc772364559d2072c7408a321c7c2", 1, true), "pinned
 for _, name in ipairs({ "graduation-cap", "clipboard", "circle", "square", "arrow_up", "move" }) do
 	check(not out.source:find('"' .. name .. '"', 1, true), "icon replaced: " .. name)
 end
-check(out.source:find("test/rxre-linkvertise-current/HubV2.rxre.lua", 1, true), "reload stays on overlay")
+check(out.source:find("test/hub-device-identity/HubV2.rxre.lua", 1, true), "reload stays on overlay")
+
+-- Device identity: the request carries the secret, the notice is updated and sits below the buttons.
+check(out.source:find("deviceSecret = net.device()", 1, true), "session sends the device secret")
+check(out.source:find("pv.LayoutOrder = 1", 1, true), "notice below the buttons")
+check(not out.source:find("No HWID or executor data is collected", 1, true), "old EN notice removed")
+check(not out.source:find("No se recopilan HWID", 1, true), "old ES notice removed")
+check(out.source:find("HMAC fingerprints", 1, true) and out.source:find("huellas HMAC", 1, true), "new notice EN and ES")
+
+local from = assert(out.source:find("local function base64(data)", 1, true))
+local to = assert(out.source:find("function net.create(my, id)", from, true))
+local deviceSource = "local net = {}\n" .. out.source:sub(from, to - 1) .. "return net.device()"
+local RAW = string.char(0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20, 21, 22, 23, 24, 25, 26, 27, 28, 29, 30, 31)
+local SECRET = "AAECAwQFBgcICQoLDA0ODxAREhMUFRYXGBkaGxwdHh8="
+local function device(o)
+	local files, env = o.files or {}, { type = type, pcall = pcall, string = string, math = math, table = table }
+	if o.fs ~= false then
+		env.readfile = function(p) return files[p] or error("missing") end
+		env.writefile = function(p, s) if o.persist ~= false then files[p] = s end end
+		env.isfile = function(p) return files[p] ~= nil end
+	end
+	if o.crypt ~= false then env.crypt = { generatebytes = function(n) assert(n == 32) return o.random or RAW end } end
+	return assert(load(deviceSource, "device", "t", env))(), files
+end
+local value, files = device({})
+check(value == SECRET and files["BrawlEmpire_device.txt"] == SECRET, "32 raw bytes are Base64-encoded and persisted")
+check(#value == 44 and value:sub(-1) == "=", "Base64 output has the expected 44-character padding")
+check(not files["BrawlEmpire_device.txt"]:find(RAW, 1, true), "raw random bytes are never persisted")
+check(device({ files = files, crypt = false }) == SECRET, "stored secret is reused")
+check(device({ files = files, random = string.rep("B", 32) }) == SECRET, "stored secret is not replaced")
+check(device({ fs = false }) == nil, "no files: nothing is sent")
+check(device({ crypt = false }) == nil, "no crypt: nothing is sent")
+check(device({ persist = false }) == nil, "not persisted: nothing is sent")
+check(device({ random = "short" }) == nil, "bad generator output: nothing is sent")
+check(device({ random = string.rep("x", 31) }) == nil, "31 bytes are rejected")
+check(device({ random = string.rep("x", 33) }) == nil, "33 bytes are rejected")
+check(device({ files = { ["BrawlEmpire_device.txt"] = "junk" } }) == SECRET, "corrupt file is regenerated")
+-- A changed Key System anchor skips identity AND notice together.
+local moved = FIXTURE:gsub("local pv = label", "local pv2 = label")
+out = runLoader(moved)
+check(#out.warnings == 1 and out.warnings[1]:find("identity", 1, true), "identity mismatch warns")
+check(not out.source:find("deviceSecret", 1, true), "no secret without the new notice")
 
 -- Privacy row, executed from the patched text with stand-ins for the UI helpers.
+out = runLoader(FIXTURE)
 local first = assert(out.source:find("local function isRXRE()", 1, true))
 local last = assert(out.source:find("round(state, 8)\n\tend", first, true))
 local block = out.source:sub(first, last + #"round(state, 8)\n\tend")
