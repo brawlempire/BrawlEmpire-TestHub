@@ -613,6 +613,7 @@ local function buildFarmRoute(ctx, page)
                     progressLabel.Text = tostring(done) .. " / " .. tostring(total)
                     if #remaining == 0 then
                         stopTravel()
+                        setFarmNoclip(false)
                         statusLabel.Text = "Objectives complete · waiting for server reward update"
                         return
                     end
@@ -642,6 +643,7 @@ local function buildFarmRoute(ctx, page)
                             statusLabel.Text = "Waiting for " .. enemyName .. " respawn"
                         else
                             stopTravel()
+                            setFarmNoclip(false)
                             statusLabel.Text = "No live target or spawn point · waiting"
                         end
                     end
@@ -649,6 +651,7 @@ local function buildFarmRoute(ctx, page)
                     local quest = recommendedQuest(snapshot.level, snapshot.sea, farmGoal)
                     if not quest then
                         stopTravel()
+                        setFarmNoclip(false)
                         questLabel.Text, routeLabel.Text = "No repeatable quest found", "—"
                         statusLabel.Text = "No eligible quest in this Sea"
                         return
@@ -664,6 +667,7 @@ local function buildFarmRoute(ctx, page)
                     local npcInfo = guide and findNpcForQuest(guide, quest, root.Position)
                     if not npcInfo or typeof(npcInfo.Position) ~= "Vector3" then
                         stopTravel()
+                        setFarmNoclip(false)
                         statusLabel.Text = "Quest giver route unavailable in current Sea"
                         return
                     end
@@ -697,6 +701,7 @@ local function buildFarmRoute(ctx, page)
             task.wait(0.2)
         end
         stopTravel()
+        setFarmNoclip(false)
     end
 
     local function setFarm(value)
