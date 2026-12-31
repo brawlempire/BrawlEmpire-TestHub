@@ -51,6 +51,7 @@ jobs:
           grep -q 'OTHER GAME' HubV2.native.lua
           grep -q 'OTRO JUEGO' HubV2.native.lua
           grep -q 'blox-fruits' HubV2.native.lua
+          grep -q 'Blox Fruits' HubV2.native.lua
           grep -q 'Quest Planner' HubV2.native.lua
           ! grep -q 'rebirth-champions-ultimate' HubV2.native.lua
           grep -q 'untitled-boxing-game' HubV2.native.lua
