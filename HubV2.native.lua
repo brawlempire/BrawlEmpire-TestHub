@@ -4564,6 +4564,112 @@ local function buildQuestPlanner(ctx, page)
     })
 end
 
+
+local function buildFarmRoute(ctx, page)
+    local ui = ctx.ui
+    local left, right = makeTab(ctx, page, "Farming", "swords")
+    local selectedWeapon = ctx.settings.farmWeapon or "Melee"
+    local weaponOptions = { "Melee", "Sword", "Blox Fruit", "Gun" }
+    local levelLabel = ui.info(left, "Player level", "Reading…", "activity")
+    local routeLabel = ui.info(left, "Recommended route", "Checking GuideModule…", "map")
+    local npcLabel = ui.info(left, "Quest NPC", "—", "user")
+    local targetLabel = ui.info(left, "Quest targets", "—", "target")
+    local mobLabel = ui.info(right, "Matching NPCs nearby", "—", "users")
+    local routeLevelLabel = ui.info(right, "Guide level", "—", "book_open")
+    local statusLabel = ui.info(right, "Farm status", "Preview only · no movement or combat automation", "shield")
+    local sourceLabel = ui.info(right, "Route source", "ReplicatedStorage.GuideModule:GetNearestNPC", "database")
+
+    ui.dropdown(left, "Select Weapon", weaponOptions, function(value)
+        if table.find(weaponOptions, value) then
+            selectedWeapon = value
+            ctx.settings.farmWeapon = value
+            ctx.save()
+        end
+    end)
+    ui.info(left, "Selected weapon", selectedWeapon, "swords")
+
+    local function refresh()
+        local snapshot = readSnapshot()
+        levelLabel.Text = tostring(snapshot.level)
+        local guideModule = ReplicatedStorage:FindFirstChild("GuideModule")
+        local enemiesFolder = workspace:FindFirstChild("Enemies")
+        local root = player.Character and player.Character:FindFirstChild("HumanoidRootPart")
+        if not guideModule or not root then
+            routeLabel.Text, npcLabel.Text, targetLabel.Text = "Guide or character unavailable", "—", "—"
+            mobLabel.Text, routeLevelLabel.Text = "—", "—"
+            return
+        end
+
+        local ok, guide = pcall(require, guideModule)
+        if not ok or type(guide) ~= "table" or type(guide.GetNearestNPC) ~= "function" then
+            routeLabel.Text, npcLabel.Text, targetLabel.Text = "GuideModule unavailable", "—", "—"
+            mobLabel.Text, routeLevelLabel.Text = "—", "—"
+            return
+        end
+
+        local bestLevel
+        pcall(function() bestLevel = guide:GetBestQuestLevel(snapshot.level) end)
+        routeLevelLabel.Text = bestLevel and tostring(bestLevel) or "No standard quest level found"
+
+        local routeOk, route = pcall(function()
+            return guide:GetNearestNPC(root.Position, snapshot.level)
+        end)
+        if not routeOk or type(route) ~= "table" or typeof(route[1]) ~= "Vector3" then
+            routeLabel.Text = "No route returned by GuideModule"
+            npcLabel.Text, targetLabel.Text, mobLabel.Text = "—", "—", "0"
+            return
+        end
+
+        local routePosition = route[1]
+        local npcName = tostring(route[2] or "Unknown NPC")
+        local internalName = tostring(route[4] or "")
+        routeLabel.Text = npcName
+        npcLabel.Text = internalName ~= "" and (npcName .. " · " .. internalName) or npcName
+        local distance = (routePosition - root.Position).Magnitude
+        statusLabel.Text = "Route available · " .. tostring(math.floor(distance)) .. " studs away"
+
+        local catalogModule = ReplicatedStorage:FindFirstChild("Quests")
+        local questEntries
+        if catalogModule and internalName ~= "" then
+            local catalogOk, catalog = pcall(require, catalogModule)
+            if catalogOk and type(catalog) == "table" then questEntries = catalog[internalName] end
+        end
+        local targets, targetSet = {}, {}
+        for _, quest in ipairs(type(questEntries) == "table" and questEntries or {}) do
+            if tonumber(quest.LevelReq) == tonumber(bestLevel) then
+                for enemyName, amount in pairs(type(quest.Task) == "table" and quest.Task or {}) do
+                    targetSet[enemyName] = true
+                    table.insert(targets, enemyName .. " × " .. tostring(amount))
+                end
+                break
+            end
+        end
+        table.sort(targets)
+        targetLabel.Text = #targets > 0 and table.concat(targets, ", ") or "Target details not present in standard quest catalog"
+
+        local matching, alive = 0, 0
+        if enemiesFolder then
+            for _, enemy in ipairs(enemiesFolder:GetChildren()) do
+                if targetSet[enemy.Name] then
+                    matching += 1
+                    local humanoid = enemy:FindFirstChildOfClass("Humanoid")
+                    if humanoid and humanoid.Health > 0 then alive += 1 end
+                end
+            end
+        end
+        mobLabel.Text = tostring(alive) .. " alive / " .. tostring(matching) .. " present"
+    end
+
+    refresh()
+    ui.action(left, "Refresh live farm route", "Refresh", refresh, {
+        icon = "refresh",
+        desc = "Reads the game's own GuideModule route, quest catalog and nearby matching NPCs.",
+        width = 84
+    })
+    ui.info(right, "Automation boundary", "This page does not teleport, accept quests, move NPCs, expand hitboxes or generate attacks.", "shield")
+    ui.info(right, "Update 31 note", "If GuideModule has no route, inspect secret-level progression separately; do not fall back to an obsolete level table.", "info")
+end
+
 local function buildInventory(ctx, page)
     local ui = ctx.ui
     local left, right = makeTab(ctx, page, "Inventory", "backpack")
@@ -5135,11 +5241,12 @@ local definition = {
     GameIds = { 994732206 },
     PlaceIds = { 100117331123089 },
     Icon = "compass",
-    Defaults = { showMastery = true, espMaxDistance = 2500, espShowDistance = true, espThroughWalls = false, walkSpeed = 80, flySpeed = 90, flyMode = "MoveDirection", fpsCap = 60 },
+    Defaults = { showMastery = true, farmWeapon = "Melee", espMaxDistance = 2500, espShowDistance = true, espThroughWalls = false, walkSpeed = 80, flySpeed = 90, flyMode = "MoveDirection", fpsCap = 60 },
     Tabs = {
         { Name = "BF Home", Icon = "compass", Build = buildHome },
         { Name = "Visuals / ESP", Icon = "eye", Build = buildVisuals },
         { Name = "System", Icon = "settings", Build = buildSystem },
+        { Name = "Farming", Icon = "swords", Build = buildFarmRoute },
         { Name = "Quest Planner", Icon = "map", Build = buildQuestPlanner },
         { Name = "Inventory", Icon = "backpack", Build = buildInventory },
         { Name = "Build Planner", Icon = "chart-no-axes-combined", Build = buildBuildPlanner },
