@@ -2287,10 +2287,72 @@ local function buildIndex(ctx, page)
     end
     local definitions = eggList()
     local coverage, missing = eggIndexCompletionSummary(data, definitions)
-    ui.info(left, "Collection tracking", "Live read-only progress from the game's player data.", "book_open")
+    ui.info(left, "Collection tracking", "Live progress from the game's player data.", "book_open")
     addStatus(ui, right, "Egg catalog coverage", coverage, "book_open")
     addStatus(ui, right, "Missing catalog pets", missing, "list")
-    addStatus(ui, right, "Index rewards", "Use the game's native Index claim buttons; reward IDs are not guessed or fired.", "shield")
+
+    local autoClaim = false
+    local claimState = ui.info(left, "Auto Claim Index Rewards", "OFF", "gift")
+    ui.toggle(left, "Auto Claim Index Rewards", "Claims every Index reward you have already unlocked. Turn ON only if you want eligible rewards claimed automatically.", false, function(enabled)
+        autoClaim = enabled == true
+        claimState.Text = autoClaim and "ON · checking eligible rewards" or "OFF"
+        if not autoClaim then return end
+        task.spawn(function()
+            local S, serviceWhy = service("IndexService")
+            local P, controllerWhy = controller("PetController")
+            local F, functionsWhy = shared("Functions")
+            local rewards, rewardsWhy = shared("List.IndexRewards")
+            local indexUtils = type(F) == "table" and F.indexUtils or nil
+            if not S or not P or type(indexUtils) ~= "table" or type(indexUtils.countIndex) ~= "function" or type(rewards) ~= "table" then
+                autoClaim = false
+                claimState.Text = "Unavailable"
+                ctx.notify("Auto Claim Index", short(serviceWhy or controllerWhy or functionsWhy or rewardsWhy or "Native Index dependencies unavailable"), "Error")
+                return
+            end
+            local claimedCount = 0
+            while autoClaim do
+                local current = readData()
+                if type(current) ~= "table" or type(current.claimedIndexRewards) ~= "table" then
+                    claimState.Text = "Waiting for player data"
+                    task.wait(2)
+                    continue
+                end
+                local okCount, owned = pcall(function()
+                    return indexUtils.countIndex(current, P:getExistTable())
+                end)
+                if not okCount or type(owned) ~= "number" then
+                    autoClaim = false
+                    claimState.Text = "Stopped · Index data error"
+                    ctx.notify("Auto Claim Index", "Could not verify owned pets safely; automation stopped.", "Error")
+                    break
+                end
+                local didClaim = false
+                for rewardId, reward in ipairs(rewards) do
+                    if not autoClaim then break end
+                    local already = table.find(current.claimedIndexRewards, rewardId) ~= nil
+                    if not already and type(reward) == "table" and tonumber(reward.required) and owned >= reward.required then
+                        local okClaim, result = pcall(function()
+                            return S:claimIndexReward(rewardId)
+                        end)
+                        if okClaim and result == "success" then
+                            claimedCount += 1
+                            didClaim = true
+                            claimState.Text = "ON · claimed " .. tostring(claimedCount)
+                            task.wait(1.25)
+                            current = readData() or current
+                        else
+                            task.wait(1.5)
+                        end
+                    end
+                end
+                if not didClaim then
+                    claimState.Text = "ON · " .. tostring(claimedCount) .. " claimed"
+                    task.wait(3)
+                end
+            end
+            if not autoClaim then claimState.Text = "OFF" end
+        end)
+    end, "gift")
 end
 
 
@@ -2359,16 +2421,168 @@ local function buildProgression(ctx, page)
         ui.info(left, "Progression status", "Unavailable: " .. short(why), "trending_up")
         return
     end
-    local function show(key, label)
-        addStatus(ui, right, label, data[key] == nil and "Not present" or valueSummary(data[key]), "activity")
+    addStatus(ui, right, "Rebirths", valueSummary(data.rebirths), "trending_up")
+    addStatus(ui, right, "Angel Quest tier", valueSummary(data.angelQuestTier), "activity")
+    addStatus(ui, right, "Miner Quest tier", valueSummary(data.minerQuestTier), "pickaxe")
+    addStatus(ui, right, "Quest Machine XP", valueSummary(data.questMachineXp), "activity")
+
+    local rebirths, rebirthError = shared("List.Rebirths")
+    local variables, variablesError = shared("Variables")
+    local selectedTarget = type(rebirths) == "table" and tonumber(rebirths[1]) or nil
+    local targetOptions, targetLookup = {}, {}
+    if type(rebirths) == "table" then
+        for _, amount in ipairs(rebirths) do
+            local n = tonumber(amount)
+            if n then
+                local label = tostring(n) .. (n == 1 and " Rebirth" or " Rebirths")
+                targetOptions[#targetOptions + 1] = label
+                targetLookup[label] = n
+            end
+        end
     end
-    show("rebirths", "Rebirths")
-    show("selectedAutoRebirth", "Selected Auto Rebirth target")
-    show("isAutoRebirthing", "Auto Rebirth active")
-    show("angelQuestTier", "Angel Quest tier")
-    show("minerQuestTier", "Miner Quest tier")
-    show("questMachineXp", "Quest Machine XP")
-    ui.info(left, "Automation status", "Progression switches will be added only after the native rebirth and quest callbacks are verified. No unverified remote is invoked.", "shield")
+    if #targetOptions > 0 then
+        ui.dropdown(left, "Auto Rebirth target", targetOptions, function(choice)
+            selectedTarget = targetLookup[choice] or selectedTarget
+        end)
+    end
+    local autoRebirth = false
+    local rebirthState = ui.info(left, "Auto Rebirth", "OFF", "repeat")
+    if type(data.passes) == "table" and data.passes.autoRebirth == true then
+        ui.toggle(left, "Auto Rebirth", "Uses the game's native RebirthService and selected batch size. It spends clicks and requires the Auto Rebirth Game Pass.", false, function(enabled)
+            autoRebirth = enabled == true
+            if not autoRebirth then
+                rebirthState.Text = "OFF"
+                local S = service("RebirthService")
+                if S then pcall(function() S.setIsAutoRebirthing:Fire(false) end) end
+                return
+            end
+            if not selectedTarget or type(variables) ~= "table" or type(variables.rebirthPrice) ~= "number" or type(variables.rebirthPriceMultiplier) ~= "number" then
+                autoRebirth = false
+                rebirthState.Text = "Unavailable"
+                ctx.notify("Auto Rebirth", short(rebirthError or variablesError or "Rebirth settings unavailable"), "Error")
+                return
+            end
+            task.spawn(function()
+                local S, serviceWhy = service("RebirthService")
+                if not S then
+                    autoRebirth = false
+                    rebirthState.Text = "Unavailable"
+                    ctx.notify("Auto Rebirth", short(serviceWhy), "Error")
+                    return
+                end
+                local okStart, startError = pcall(function()
+                    S.setIsAutoRebirthing:Fire(true, selectedTarget)
+                end)
+                if not okStart then
+                    autoRebirth = false
+                    rebirthState.Text = "Unavailable"
+                    ctx.notify("Auto Rebirth", short(startError), "Error")
+                    return
+                end
+                local failures = 0
+                while autoRebirth do
+                    local current = readData()
+                    if type(current) ~= "table" or type(current.passes) ~= "table" or current.passes.autoRebirth ~= true then
+                        autoRebirth = false
+                        rebirthState.Text = "Stopped · pass/data unavailable"
+                        break
+                    end
+                    local amount = selectedTarget
+                    local price = (variables.rebirthPrice + (tonumber(current.rebirths) or 0) * variables.rebirthPriceMultiplier) * amount
+                        + variables.rebirthPriceMultiplier * (amount * (amount - 1) / 2)
+                    if (tonumber(current.clicks) or 0) >= price then
+                        local okRebirth, result = pcall(function()
+                            return S:rebirth(amount)
+                        end)
+                        if okRebirth and result == "success" then
+                            failures = 0
+                            rebirthState.Text = "ON · target " .. tostring(amount)
+                        else
+                            failures += 1
+                            if failures >= 4 then
+                                autoRebirth = false
+                                rebirthState.Text = "Stopped · native call failed"
+                                ctx.notify("Auto Rebirth", "Native rebirth failed repeatedly; automation stopped.", "Error")
+                                break
+                            end
+                        end
+                    else
+                        rebirthState.Text = "ON · waiting for clicks"
+                    end
+                    task.wait(1)
+                end
+                pcall(function() S.setIsAutoRebirthing:Fire(false) end)
+                if not autoRebirth then rebirthState.Text = "OFF" end
+            end)
+        end, "repeat")
+    else
+        rebirthState.Text = "Locked · Auto Rebirth Game Pass required"
+    end
+
+    local function addQuestAutomation(label, tierKey, progressKey, listPath, requiredMap, serviceMethod, iconName)
+        local enabled = false
+        local state = ui.info(left, label, "OFF", iconName)
+        ui.toggle(left, label, "Claims the current quest only after the game's native progress requirement is met. Rewards are claimed while this switch is ON.", false, function(value)
+            enabled = value == true
+            state.Text = enabled and "ON · waiting for completion" or "OFF"
+            if not enabled then return end
+            task.spawn(function()
+                local S, serviceWhy = service("QuestService")
+                local quests, listWhy = shared(listPath)
+                if not S or type(quests) ~= "table" or type(S[serviceMethod]) ~= "function" then
+                    enabled = false
+                    state.Text = "Unavailable"
+                    ctx.notify(label, short(serviceWhy or listWhy or "Native quest callback unavailable"), "Error")
+                    return
+                end
+                local lastClaimedTier = nil
+                local failures = 0
+                while enabled do
+                    local current = readData()
+                    local tier = type(current) == "table" and tonumber(current[tierKey]) or nil
+                    local progress = type(current) == "table" and tonumber(current[progressKey]) or nil
+                    local definition = tier and quests[tier] or nil
+                    local hasMap = type(current) == "table" and type(current.maps) == "table"
+                        and table.find(current.maps, requiredMap) ~= nil
+                    local required = type(definition) == "table" and type(definition.quest) == "table"
+                        and tonumber(definition.quest.amount) or nil
+                    if tier and tier ~= lastClaimedTier and hasMap and required and progress and progress >= required then
+                        local okClaim, result = pcall(function()
+                            return S[serviceMethod](S)
+                        end)
+                        if okClaim and result == "success" then
+                            lastClaimedTier = tier
+                            failures = 0
+                            state.Text = "ON · claimed tier " .. tostring(tier)
+                            task.wait(2)
+                        else
+                            failures += 1
+                            state.Text = "ON · claim retry pending"
+                            if failures >= 5 then
+                                enabled = false
+                                state.Text = "Stopped · repeated native errors"
+                                ctx.notify(label, "The native claim failed repeatedly; automation stopped.", "Error")
+                                break
+                            end
+                            task.wait(3)
+                        end
+                    else
+                        if tier and lastClaimedTier and tier ~= lastClaimedTier then
+                            state.Text = "ON · waiting for completion"
+                        elseif not hasMap then
+                            state.Text = "Locked · required map not unlocked"
+                        else
+                            state.Text = "ON · waiting for completion"
+                        end
+                        task.wait(2)
+                    end
+                end
+                if not enabled then state.Text = "OFF" end
+            end)
+        end, iconName)
+    end
+    addQuestAutomation("Auto Claim Angel Quests", "angelQuestTier", "angelQuestProgress", "List.AngelQuests", 10, "claimAngelQuest", "gift")
+    addQuestAutomation("Auto Claim Miner Quests", "minerQuestTier", "minerQuestProgress", "List.Mine.MinerQuests", 21, "claimMinerQuest", "pickaxe")
 end
 
 
