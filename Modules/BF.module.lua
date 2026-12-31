@@ -180,14 +180,15 @@ local function buildFarmRoute(ctx, page)
     local statusLabel = ui.info(right, "Farm status", "Preview only · no movement or combat automation", "shield")
     local sourceLabel = ui.info(right, "Route source", "ReplicatedStorage.GuideModule:GetNearestNPC", "database")
 
+    local selectedWeaponLabel = ui.info(left, "Selected weapon", selectedWeapon, "swords")
     ui.dropdown(left, "Select Weapon", weaponOptions, function(value)
         if table.find(weaponOptions, value) then
             selectedWeapon = value
+            selectedWeaponLabel.Text = value
             ctx.settings.farmWeapon = value
             ctx.save()
         end
     end)
-    ui.info(left, "Selected weapon", selectedWeapon, "swords")
 
     local function refresh()
         local snapshot = readSnapshot()
