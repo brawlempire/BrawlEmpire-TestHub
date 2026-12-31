@@ -286,7 +286,8 @@ local function buildFarmRoute(ctx, page)
         local npcList = guide and guide.Data and guide.Data.NPCList
         if type(npcList) ~= "table" then return nil end
         local questModule = ReplicatedStorage:FindFirstChild("Quests")
-        local questOk, catalog = questModule and pcall(require, questModule)
+        local questOk, catalog = false, nil
+        if questModule then questOk, catalog = pcall(require, questModule) end
         local entries = questOk and catalog and catalog[quest.series]
         local activeSea = detectSea()
         if type(entries) ~= "table" or seaForQuestSeries(entries) ~= activeSea then return nil end
@@ -382,7 +383,7 @@ local function buildFarmRoute(ctx, page)
         if root:FindFirstChild("BE_BF_FlyVelocity") then
             stopTravel()
             statusLabel.Text = "Pause: disable manual System Fly while Auto Farm moves"
-            return false
+            return nil
         end
         local delta = targetPosition - root.Position
         local distance = delta.Magnitude
@@ -485,6 +486,13 @@ local function buildFarmRoute(ctx, page)
             statusLabel.Text = "At quest location · waiting for NPC to stream in"
             return false
         end
+        local npcRoot = npc:FindFirstChild("HumanoidRootPart") or npc.PrimaryPart
+        local character = player.Character
+        local playerRoot = character and character:FindFirstChild("HumanoidRootPart")
+        if not npcRoot or not playerRoot or (npcRoot.Position - playerRoot.Position).Magnitude > 20 then
+            statusLabel.Text = "Quest giver is not in interaction range yet"
+            return false
+        end
         local remotes = ReplicatedStorage:FindFirstChild("Remotes")
         local talk = remotes and remotes:FindFirstChild("OnTalkToNPC")
         local comm = remotes and remotes:FindFirstChild("CommF_")
@@ -564,7 +572,10 @@ local function buildFarmRoute(ctx, page)
                         local targetRoot = rootOf(target)
                         local targetPosition = targetRoot.Position
                         local range = selectedWeapon == "Gun" and math.max(attackRange, 35) or attackRange
-                        if moveToward(targetPosition + Vector3.new(0, 3, 0), range * 0.8) then
+                        local arrived = moveToward(targetPosition + Vector3.new(0, 3, 0), range * 0.8)
+                        if arrived == nil then
+                            return
+                        elseif arrived then
                             local attacked = attackTarget(target)
                             statusLabel.Text = attacked and ("Attacking " .. enemyName .. " · normal combat") or statusLabel.Text
                         else
@@ -604,7 +615,9 @@ local function buildFarmRoute(ctx, page)
                     end
                     npcLabel.Text = tostring(npcInfo.NPCName)
                     local atNpc = moveToward(npcInfo.Position + Vector3.new(0, 4, 0), 10)
-                    if atNpc then
+                    if atNpc == nil then
+                        return
+                    elseif atNpc then
                         stopTravel()
                         acceptQuest(quest, npcInfo)
                     else
