@@ -3139,6 +3139,17 @@ local function buildMinions(ctx, page)
         return nil, tostring(result)
     end
 
+    local initialClickController = getClickController()
+    if initialClickController then
+        local stateOk, initialState = pcall(function()
+            return initialClickController:getAutoClicker()
+        end)
+        if stateOk then
+            clickActive = initialState == true
+            clickStatus.Text = clickActive and "ON · native Auto Clicker" or "OFF"
+        end
+    end
+
     local function toggleAutoClick(enabled)
         local controllerObject, why = getClickController()
         if not controllerObject then
