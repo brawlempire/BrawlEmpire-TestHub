@@ -199,7 +199,7 @@ local function buildFarmRoute(ctx, page)
     local left, right = makeTab(ctx, page, "Farming", "swords")
     local selectedWeapon = ctx.settings.farmWeapon or "Melee"
     local farmGoal = ctx.settings.farmGoal or "Level + Beli"
-    local travelSpeed = tonumber(ctx.settings.farmTravelSpeed) or 250
+    local travelSpeed = tonumber(ctx.settings.farmTravelSpeed) or 600
     local attackRange = tonumber(ctx.settings.farmAttackRange) or 14
     local weaponOptions = { "Melee", "Sword", "Blox Fruit", "Gun" }
     local goalOptions = { "Level + Beli", "Beli Priority" }
@@ -239,7 +239,7 @@ local function buildFarmRoute(ctx, page)
         ctx.settings.farmAttackRange = value
         ctx.save()
     end, "target")
-    ui.slider(right, "Travel Speed", 80, 400, travelSpeed, function(value)
+    ui.slider(right, "Travel Speed", 120, 800, travelSpeed, function(value)
         travelSpeed = value
         ctx.settings.farmTravelSpeed = value
         ctx.save()
@@ -294,6 +294,34 @@ local function buildFarmRoute(ctx, page)
         stopTravel()
         setFarmNoclip(false)
         statusLabel.Text = reason or "Stopped"
+    end
+
+    local lastAuraAttempt, auraWarned = 0, false
+
+    -- Aura (Buso/Enhancement) is the body armor that reduces incoming damage
+    -- and lets eligible non-boss NPC attacks connect through Elemental Reflex.
+    -- Keep it enabled while Auto Farm runs; never toggle it off if already active.
+    local function ensureAura()
+        local character = player.Character
+        if not character then return false end
+        if character:FindFirstChild("HasBuso") or character:GetAttribute("BusoEnabled") == true then
+            auraWarned = false
+            return true
+        end
+        if os.clock() - lastAuraAttempt < 2 then return false end
+        lastAuraAttempt = os.clock()
+        local remotes = ReplicatedStorage:FindFirstChild("Remotes")
+        local comm = remotes and remotes:FindFirstChild("CommF_")
+        if not comm then return false end
+        local ok, err = pcall(function()
+            comm:InvokeServer("Buso")
+        end)
+        if not ok and not auraWarned then
+            auraWarned = true
+            warn("[Brawl Empire BF Farm] Aura activation failed: " .. tostring(err))
+        end
+        return character:FindFirstChild("HasBuso") ~= nil
+            or character:GetAttribute("BusoEnabled") == true
     end
 
     local function getGuide()
@@ -448,7 +476,7 @@ local function buildFarmRoute(ctx, page)
             travelVelocity = Instance.new("BodyVelocity")
             travelVelocity.Name = "BE_BF_AutoFarmVelocity"
             travelVelocity.MaxForce = Vector3.new(1000000, 1000000, 1000000)
-            travelVelocity.P = 12000
+            travelVelocity.P = 50000
             travelVelocity.Parent = root
             travelGyro = Instance.new("BodyGyro")
             travelGyro.Name = "BE_BF_AutoFarmGyro"
@@ -457,7 +485,7 @@ local function buildFarmRoute(ctx, page)
             travelGyro.CFrame = root.CFrame
             travelGyro.Parent = root
         end
-        local speed = math.min(travelSpeed, math.max(18, distance * 1.4))
+        local speed = math.min(travelSpeed, math.max(120, distance * 2.5))
         travelVelocity.Velocity = delta.Unit * speed
         local flat = Vector3.new(delta.X, 0, delta.Z)
         if flat.Magnitude > 0.1 then
@@ -603,6 +631,8 @@ local function buildFarmRoute(ctx, page)
                     statusLabel.Text = "Waiting for character respawn"
                     return
                 end
+
+                ensureAura()
 
                 local active = activeQuestData()
                 if active and type(active.Info) == "table" then
@@ -1333,7 +1363,7 @@ local definition = {
     Tier = "premium",
     GameIds = { 994732206 },
     Icon = "compass",
-    Defaults = { showMastery = true, farmWeapon = "Melee", farmGoal = "Level + Beli", farmTravelSpeed = 250, farmAttackRange = 14, espMaxDistance = 2500, espShowDistance = true, espThroughWalls = false, walkSpeed = 80, flySpeed = 90, flyMode = "MoveDirection", fpsCap = 60 },
+    Defaults = { showMastery = true, farmWeapon = "Melee", farmGoal = "Level + Beli", farmTravelSpeed = 600, farmAttackRange = 14, espMaxDistance = 2500, espShowDistance = true, espThroughWalls = false, walkSpeed = 80, flySpeed = 90, flyMode = "MoveDirection", fpsCap = 60 },
     Tabs = {
         { Name = "BF Home", Icon = "compass", Build = buildHome },
         { Name = "Visuals / ESP", Icon = "eye", Build = buildVisuals },
