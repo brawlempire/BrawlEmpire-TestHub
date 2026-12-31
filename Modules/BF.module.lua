@@ -70,11 +70,21 @@ local function recommendedQuest(level)
     local ok, catalog = pcall(require, module)
     if not ok or type(catalog) ~= "table" then return nil end
     local best
-    for series, entries in pairs(catalog) do
+    local seriesNames = {}
+    for series in pairs(catalog) do table.insert(seriesNames, series) end
+    table.sort(seriesNames, function(a, b) return tostring(a) < tostring(b) end)
+    for _, series in ipairs(seriesNames) do
+        local entries = catalog[series]
         if type(entries) == "table" then
             for _, quest in ipairs(entries) do
                 local required = tonumber(quest.LevelReq)
-                if required and required <= level and (not best or required > best.required) then
+                -- Skip one-time story quests and single-target (boss) quests.
+                local repeatable = quest.MeetsRequirements == nil
+                local total = 0
+                for _, amount in pairs(type(quest.Task) == "table" and quest.Task or {}) do
+                    total = total + (tonumber(amount) or 0)
+                end
+                if repeatable and total > 1 and required and required <= level and (not best or required > best.required) then
                     local targetText = {}
                     for enemy, count in pairs(type(quest.Task) == "table" and quest.Task or {}) do
                         table.insert(targetText, tostring(enemy) .. " × " .. tostring(count))
@@ -109,7 +119,7 @@ local function buildHome(ctx, page)
     local beli = ui.info(left, "Beli", "Reading…", "coins")
     local fragments = ui.info(right, "Fragments", "Reading…", "gem")
     local mastery = ui.info(right, "Fruit mastery", "Reading…", "award")
-    local equipped = ui.info(right, "Equipped tools", "Reading…", "swords")
+    local equipped = ui.info(right, "Owned tools", "Reading…", "swords")
     local safety = ui.info(right, "Module scope", "Read-only game data and planning tools.", "shield")
     local function refresh()
         local s = readSnapshot()
@@ -151,7 +161,7 @@ local function buildQuestPlanner(ctx, page)
     end
     refresh()
     ui.action(left, "Refresh quest recommendation", "Refresh", refresh, {
-        icon = "refresh", desc = "Select the highest quest requirement not above your current level.", width = 82
+        icon = "refresh", desc = "Highest repeatable, non-boss quest at or below your level.", width = 82
     })
 end
 
@@ -163,9 +173,14 @@ local function buildInventory(ctx, page)
     local categories = ui.info(right, "Categories", "—", "layers")
     local fruit = ui.info(right, "Fruit in data", "—", "flame")
     local mastery = ui.info(right, "Fruit mastery", "—", "award")
+    local combatKinds = { Melee = true, Sword = true, Gun = true, ["Blox Fruit"] = true }
     local function refresh()
         local s = readSnapshot()
-        count.Text = tostring(#s.tools)
+        local combat = 0
+        for _, tool in ipairs(s.tools) do
+            if combatKinds[tool.kind] then combat = combat + 1 end
+        end
+        count.Text = tostring(combat)
         fruit.Text, mastery.Text = s.fruit, tostring(s.fruitMastery)
         local names, kinds = {}, {}
         for _, tool in ipairs(s.tools) do
