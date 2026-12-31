@@ -4692,6 +4692,12 @@ local function buildFarmRoute(ctx, page)
     local lastAttackAt, lastError, lastQuestAttempt = 0, nil, 0
     local farmCollisionState = {}
     local farmNoclipCharacter
+    -- Collect aggro naturally, then return to one stable player anchor.
+    -- This deliberately never edits NPC CFrames, ownership or hit registration.
+    local lureEnemyName, lureAnchor, lureCurrent, lurePhase = nil, nil, nil, "collect"
+    local lureSeen = {}
+    local fastAttackEnabled = ctx.settings.farmFastAttack ~= false
+    local bringMobEnabled = ctx.settings.farmBringMob ~= false
 
     local function setFarmNoclip(enabled)
         local character = player.Character
@@ -5042,6 +5048,44 @@ local function buildFarmRoute(ctx, page)
         return sum / count
     end
 
+    local function resetLure(enemyName, anchor)
+        lureEnemyName = enemyName
+        lureAnchor = anchor
+        lureCurrent = nil
+        lurePhase = "collect"
+        table.clear(lureSeen)
+    end
+
+    local function pruneLureTargets(models)
+        local alive = {}
+        for _, model in ipairs(models) do alive[model] = true end
+        for model in pairs(lureSeen) do
+            local hum = model and model:FindFirstChildOfClass("Humanoid")
+            if not alive[model] or not hum or hum.Health <= 0 then
+                lureSeen[model] = nil
+            end
+        end
+        if lureCurrent and not alive[lureCurrent] then
+            lureCurrent = nil
+            lurePhase = "return"
+        end
+    end
+
+    local function nextLureTarget(models, anchor)
+        local best, bestDistance
+        for _, model in ipairs(models) do
+            local hum = model:FindFirstChildOfClass("Humanoid")
+            local modelRoot = rootOf(model)
+            if hum and hum.Health > 0 and modelRoot and not lureSeen[model] then
+                local distance = (modelRoot.Position - anchor).Magnitude
+                if distance <= 85 and (not bestDistance or distance < bestDistance) then
+                    best, bestDistance = model, distance
+                end
+            end
+        end
+        return best
+    end
+
     local function attackTarget(target)
         local character = player.Character
         local humanoid = character and character:FindFirstChildOfClass("Humanoid")
@@ -5054,7 +5098,12 @@ local function buildFarmRoute(ctx, page)
 
         local flat = Vector3.new(targetRoot.Position.X - root.Position.X, 0, targetRoot.Position.Z - root.Position.Z)
         if flat.Magnitude > 0.1 then
-            root.CFrame = CFrame.lookAt(root.Position, root.Position + flat.Unit)
+            local facing = CFrame.lookAt(root.Position, root.Position + flat.Unit)
+            if travelGyro and travelRoot == root then
+                travelGyro.CFrame = facing
+            else
+                root.CFrame = facing
+            end
         end
 
         local tool = findWeaponTool()
@@ -5075,7 +5124,10 @@ local function buildFarmRoute(ctx, page)
             statusLabel.Text = "Waiting for " .. tool.Name .. " to equip"
             return false
         end
-        if os.clock() - lastAttackAt < 0.35 then return true end
+        -- The game's CombatController owns CanAttack, animation timing and hit detection.
+        -- Retry promptly; its own cooldown rejects attempts while an animation is active.
+        local attackInterval = fastAttackEnabled and 0.12 or 0.35
+        if os.clock() - lastAttackAt < attackInterval then return true end
         lastAttackAt = os.clock()
 
         if selectedWeapon == "Gun" then
@@ -5203,24 +5255,63 @@ local function buildFarmRoute(ctx, page)
                     mobLabel.Text = tostring(#targets) .. " alive"
                     local target = nearestModel(targets, root.Position)
                     if target then
-                        local anchor = getLureAnchor(targets, target)
+                        if lureEnemyName ~= enemyName or not lureAnchor then
+                            resetLure(enemyName, getLureAnchor(targets, target))
+                        end
+                        pruneLureTargets(targets)
+                        local anchor = lureAnchor or getLureAnchor(targets, target)
                         local range = selectedWeapon == "Gun" and math.max(attackRange, 35) or attackRange
-                        local arrived = moveToward(anchor + Vector3.new(0, 8, 0), 2.5, true)
-                        if arrived == nil then
-                            return
-                        elseif arrived then
-                            holdAbove(anchor, 8)
-                            local attackable = nearestModel(targets, root.Position)
-                            local attacked = attackable and attackTarget(attackable) or false
-                            if attacked then
-                                statusLabel.Text = "Luring " .. tostring(#targets) .. " " .. enemyName
-                                    .. " · hovering · attacking with " .. selectedWeapon
-                            else
-                                statusLabel.Text = "Holding aerial aggro point · " .. tostring(#targets)
-                                    .. " nearby · attack range " .. tostring(range)
+
+                        if bringMobEnabled then
+                            if lurePhase == "collect" and not lureCurrent then
+                                lureCurrent = nextLureTarget(targets, anchor)
                             end
-                        else
-                            statusLabel.Text = "Moving to aerial aggro point · " .. enemyName
+                            if lurePhase == "collect" and lureCurrent then
+                                local lureRoot = rootOf(lureCurrent)
+                                if not lureRoot then
+                                    lureCurrent = nil
+                                else
+                                    local approached = moveToward(lureRoot.Position + Vector3.new(0, 5, 0), 11, true)
+                                    if approached == nil then
+                                        return
+                                    elseif approached then
+                                        lureSeen[lureCurrent] = true
+                                        lureCurrent = nil
+                                        lurePhase = "return"
+                                    else
+                                        statusLabel.Text = "Drawing aggro · " .. enemyName
+                                    end
+                                end
+                            end
+                            if lurePhase == "return" then
+                                local returned = moveToward(anchor + Vector3.new(0, 5, 0), 2.5, true)
+                                if returned == nil then
+                                    return
+                                elseif returned then
+                                    lurePhase = "collect"
+                                else
+                                    statusLabel.Text = "Returning to safe lure point · " .. enemyName
+                                end
+                            end
+                        end
+
+                        if not bringMobEnabled or (lurePhase == "collect" and not nextLureTarget(targets, anchor)) then
+                            local arrived = moveToward(anchor + Vector3.new(0, 5, 0), 2.5, true)
+                            if arrived == nil then
+                                return
+                            elseif arrived then
+                                holdAbove(anchor, 5)
+                                local attackable = nearestModel(targets, root.Position)
+                                local attacked = attackable and attackTarget(attackable) or false
+                                if attacked then
+                                    statusLabel.Text = "Aggro group · hovering · native " .. selectedWeapon .. " attack"
+                                else
+                                    statusLabel.Text = "Holding aerial aggro point · " .. tostring(#targets)
+                                        .. " alive · native range " .. tostring(range)
+                                end
+                            else
+                                statusLabel.Text = "Moving to aerial aggro point · " .. enemyName
+                            end
                         end
                     else
                         local spawn = nearestSpawn(enemyName, root.Position)
