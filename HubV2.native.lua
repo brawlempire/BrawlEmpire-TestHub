@@ -5071,29 +5071,34 @@ local function buildFarmRoute(ctx, page)
     end
 
     local function fight(near, root)
-        local sum, health = Vector3.zero, 0
+        local health = 0
         for _, model in ipairs(near) do
-            local part, hum = alive(model)
-            sum = sum + part.Position
-            health = health + hum.Health
+            local _, hum = alive(model)
+            if hum then health = health + hum.Health end
         end
-        local center = sum / #near
-        local range = selectedWeapon == "Gun" and math.max(attackRange, 35) or attackRange
-        local height = math.clamp(range - 4, 3, 8)
-        local target = nearestModel(near, center)
-        local targetPos = rootOf(target).Position
-        local hover = (targetPos - (center + Vector3.new(0, height, 0))).Magnitude <= range - 1 and center or targetPos
-        drive(hover + Vector3.new(0, height, 0), 60)
+
+        -- Keep the player above the exact melee target, not above the batch
+        -- centroid. A spread-out group can otherwise leave the selected NPC
+        -- outside the game's native hit validation even while the UI says ready.
+        local target = nearestModel(near, root.Position)
+        local targetRoot = target and rootOf(target)
+        if not targetRoot then return end
+        local height = selectedWeapon == "Gun" and 8 or 3
+        drive(targetRoot.Position + Vector3.new(0, height, 0), 60)
+
         local now = os.clock()
         if G.count ~= #near then G.count, G.health, G.hitAt = #near, health, now end
         if health < G.health then G.hitAt = now end
         G.health = health
-        local sent = attackTarget(nearestModel(near, root.Position))
+
+        -- CombatController remains authoritative for native cooldown, range
+        -- and hit registration. Do not forge RegisterHit or extend server range.
+        local sent = attackTarget(target)
         if not sent then
             G.hitAt = now
-            statusLabel.Text = "Group ready · " .. #near .. " NPCs · moving into weapon range"
+            statusLabel.Text = "Closing to native melee range · " .. #near .. " NPCs"
         elseif now - G.hitAt > 4 then
-            statusLabel.Text = "Attacking group · no damage registered (check weapon/range)"
+            statusLabel.Text = "Attacking group · no damage registered (native range/cooldown)"
         else
             statusLabel.Text = "Attacking group · " .. #near .. " NPCs"
         end
