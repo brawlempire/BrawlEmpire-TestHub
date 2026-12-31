@@ -2,7 +2,7 @@
 
 UniverseId: 994732206. Current ScriptNow observation: the user's active Third Sea place reported PlaceId 100117331123089. The module matches the universe, so it is not limited to that one sea.
 
-## Read-only discovery
+## Live discovery
 
 - Player data folder: `Players.LocalPlayer.Data`.
 - Observed values: `Level`, `Beli`, `Fragments`, `Race`, `DevilFruit`, `SpawnPoint`, `SeaEventsCleared`.
@@ -13,14 +13,22 @@ UniverseId: 994732206. Current ScriptNow observation: the user's active Third Se
 
 ## Implemented module scope
 
-- Player overview and refreshable read-only snapshot.
-- Quest recommendation from the game's own quest catalog.
+- Player overview and refreshable player snapshot.
+- Quest recommendation from the game's own quest catalog (planner only; no quest acceptance yet).
 - Local inventory listing and mastery display.
-- Stat allocation reference.
-- Progression summary (spawn point, race, sea-event count and currencies).
+- Stat allocation reference and progression summary.
+- ESP for Players, Fruits, Chests, Berries, Flowers, Islands and Mobs, with max distance, distance labels and through-wall outlines. Berries/Flowers depend on collectible instances being present in the current region.
+- Local Walk Speed, Fly, NoClip, Low Graphics, Full Bright, Remove Fog and FPS Cap controls, with cleanup/restoration when the module unloads.
+
+## Pending implementation
+
+- Farm: quest acceptance, Auto Farm Level/Nearest/selected mob, boss selection and farming, mastery modes, chest collection and stop conditions.
+- Events: Christmas gift routes, gift box breaking/delivery, stockings, Candy Corn, Santa/Gacha and raid-chip flows.
+- Local settings still needing exact controller mapping: camera shake, damage numbers, ally effects, attack effects, reduced motion and black screen.
+- ESP collectible folders for berries/flowers must be confirmed when those collectibles are actually spawned in the current region.
 
 ## Explicit exclusions
 
-No silent aim, aimbot, PvP target selection, automated attacks, autofarm combat loops, remote abuse, anti-cheat bypass or anti-cheat tampering. No spending, respec, purchases, trades, fruit eating, quest acceptance, teleporting, reward claims or other state-changing actions.
+No silent aim, aimbot, PvP target selection or anti-cheat bypass/tampering. Do not assume undocumented remote arguments. No purchases, trades, fruit eating, reward claims or other irreversible actions without a separate explicit test approval.
 
 All changes remain on `test/bf-module-migration`. UBG is preserved. The previous RCU branch remains intact as a rollback/archive.
