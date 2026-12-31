@@ -1,5 +1,5 @@
 -- BRAWL EMPIRE | Blox Fruits module (TEST)
--- Read-only progression planner and inventory/build reference.
+-- TEST module: live player data, local ESP, movement and graphics controls; game automation is being added incrementally.
 -- No opponent inspection, combat automation, remote invocation, aim assistance or anti-cheat interference.
 
 local Players = game:GetService("Players")
@@ -256,10 +256,10 @@ local function buildVisuals(ctx, page)
     local left, right = makeTab(ctx, page, "Visuals / ESP", "eye")
     local categories = {
         Players = { color = Color3.fromRGB(80, 190, 255), icon = "users" },
-        Fruits = { color = Color3.fromRGB(255, 205, 75), icon = "apple" },
+        Fruits = { color = Color3.fromRGB(255, 205, 75), icon = "flame" },
         Chests = { color = Color3.fromRGB(255, 180, 65), icon = "box" },
         Berries = { color = Color3.fromRGB(235, 95, 155), icon = "sprout" },
-        Flowers = { color = Color3.fromRGB(170, 120, 255), icon = "flower" },
+        Flowers = { color = Color3.fromRGB(170, 120, 255), icon = "sprout" },
         Islands = { color = Color3.fromRGB(90, 220, 150), icon = "map" },
         Mobs = { color = Color3.fromRGB(255, 95, 95), icon = "target" },
     }
@@ -452,7 +452,7 @@ local function buildVisuals(ctx, page)
         showDistance = value
         ctx.settings.espShowDistance = value
         ctx.save()
-    end, "ruler")
+    end, "activity")
     ui.toggle(right, "Outline Through Walls", "Draw ESP outlines even when targets are occluded.", throughWalls, function(value)
         throughWalls = value
         ctx.settings.espThroughWalls = value
@@ -692,12 +692,8 @@ local function buildSystem(ctx, page)
             return
         end
         local direction = hum.MoveDirection
-        if flyMode == "Camera" and camera then
-            local flatLook = Vector3.new(camera.CFrame.LookVector.X, 0, camera.CFrame.LookVector.Z)
-            local flatRight = Vector3.new(camera.CFrame.RightVector.X, 0, camera.CFrame.RightVector.Z)
-            direction = (flatLook.Magnitude > 0 and flatLook.Unit or Vector3.zero) * (-direction:Dot(flatLook.Unit))
-                + (flatRight.Magnitude > 0 and flatRight.Unit or Vector3.zero) * direction:Dot(flatRight.Unit)
-        end
+        -- Humanoid.MoveDirection already contains the camera-relative movement vector in world space.
+        -- Camera mode changes only the facing direction below; it must not invert the movement vector.
         local vertical = 0
         if hum.Jump then vertical = 1 end
         local okDown, down = pcall(function() return UserInputService:IsKeyDown(Enum.KeyCode.LeftControl) end)
