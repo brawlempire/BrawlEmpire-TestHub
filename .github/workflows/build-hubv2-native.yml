@@ -80,8 +80,19 @@ jobs:
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
           git add HubV2.native.lua
           git commit -m "Build HubV2.native.lua"
-          # A manual TEST commit may arrive while the build is running.
-          # Rebase the generated artifact commit on the latest TEST branch before pushing.
-          git fetch origin "${GITHUB_REF_NAME}"
-          git rebase "origin/${GITHUB_REF_NAME}"
-          git push origin "HEAD:${GITHUB_REF_NAME}"
+          # A manual TEST commit may arrive after fetch/rebase but before push.
+          # Retry the fast-forward update instead of failing on that narrow race.
+          pushed=false
+          for attempt in 1 2 3 4 5; do
+            git fetch origin "${GITHUB_REF_NAME}"
+            git rebase "origin/${GITHUB_REF_NAME}"
+            if git push origin "HEAD:${GITHUB_REF_NAME}"; then
+              pushed=true
+              break
+            fi
+            echo "Push raced with another TEST update (attempt ${attempt}/5); retrying."
+          done
+          if [ "${pushed}" != "true" ]; then
+            echo "::error::Could not publish generated Hub artifact after 5 TEST-branch push attempts."
+            exit 1
+          fi
