@@ -48,6 +48,7 @@ hub_block = hub_loader[hub_loader.index("local EDITS = {"):hub_loader.index("\n\
 hub_edits = extract_table(hub_block, "EDITS")
 assert len(hub_edits) == 19, "expected all 19 Hub V2 edits"
 hub = apply_hub(hub_edits, show(HUB, "testhub.lua"))
+hub = hub.replace('-- "rebirth-champions-ultimate" -> "RCU" from the common first word of its tab names', "-- Module labels are derived from the common first word of their tab names.")
 
 # Localized blocked-access presentation. The server remains the authority; this only maps explicit denial codes.
 hub = replace_once(hub, 'local KNOWN = { ok = true, pending = true, invalid = true, expired = true, revoked = true, mismatch = true, rate_limited = true, bad_request = true, unavailable = true }',
