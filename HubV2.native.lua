@@ -4369,33 +4369,71 @@ refreshBrand()
 
 -- EMBEDDED MODULE REGISTRATION (Hub V2 native build)
 local modulesReady = false
+local function errorTrace(err)
+    local message = tostring(err)
+    if debug and type(debug.traceback) == "function" then
+        local ok, trace = pcall(debug.traceback, message, 2)
+        if ok then return trace end
+    end
+    return message
+end
 local function registerEmbeddedModules()
     local env = (getgenv and getgenv()) or _G
     local Core = env.BrawlEmpire
-    assert(type(Core) == "table" and type(Core.API) == "number" and type(Core.Modules) == "table", "Core API unavailable")
-    assert(Core.API >= 1, "Core API 1 required")
+    assert(type(Core) == "table", "Core global unavailable: getgenv().BrawlEmpire is not a table")
+    assert(type(Core.API) == "number" and Core.API >= 1, "Core API unavailable or unsupported")
+    assert(type(Core.Modules) == "table" and type(Core.Modules.register) == "function", "Core.Modules.register unavailable")
     local registered, skipped, failed = 0, 0, 0
-    local function register(id, name, version, tier, gameId, placeId, source)
+    local errors = {}
+    local function register(id, name, version, tier, gameId, placeId, source, sourcePath)
         local matches = game.GameId == gameId or game.PlaceId == placeId
-        local ok, reason = pcall(function()
+        local stage = "match"
+        local ok, reason = xpcall(function()
+            if type(source) ~= "string" or #source < 100 then
+                stage = "source validation"
+                error("embedded source missing or too short (" .. tostring(type(source)) .. ", " .. tostring(type(source) == "string" and #source or 0) .. " bytes)")
+            end
             if not matches then
+                stage = "metadata registration"
                 local done, why = Core.Modules.register({
                     Id = id, Name = name, Version = version, Api = 1, Tier = tier,
                     GameIds = { gameId }, PlaceIds = { placeId }, Icon = "activity", Defaults = {},
                     Tabs = { { Name = name, Icon = "activity", Build = function() end } },
                 })
-                assert(done, why)
-                return
+                if not done then error(tostring(why or "Core.Modules.register returned false")) end
+            else
+                stage = "module compilation"
+                local chunk, compileError = loadstring(source)
+                if type(chunk) ~= "function" then
+                    error("loadstring failed for " .. sourcePath .. ": " .. tostring(compileError or "no compiled function"))
+                end
+                stage = "module execution"
+                local loaded, detail = chunk()
+                if loaded ~= true then
+                    error("module chunk returned " .. tostring(loaded) .. " (" .. type(loaded) .. "): " .. tostring(detail or "expected true"))
+                end
             end
-            local chunk, compileError = loadstring(source)
-            assert(type(chunk) == "function", compileError or (name .. " compilation failed"))
-            local loaded, why = chunk()
-            assert(loaded ~= false, why or (name .. " returned false"))
-            assert(type(Core.Modules.registry) == "table" and Core.Modules.registry[id], name .. " did not register its module Id")
-        end)
-        if not ok then failed += 1 warn("[Brawl Empire] " .. name .. " registration failed: " .. tostring(reason))
-        elseif matches then registered += 1
-        else skipped += 1 end
+            stage = "registry verification"
+            if type(Core.Modules.registry) ~= "table" or not Core.Modules.registry[id] then
+                error("registration call completed but Core.Modules.registry['" .. id .. "'] is missing")
+            end
+        end, errorTrace)
+        if not ok then
+            failed += 1
+            local detail = tostring(reason)
+            table.insert(errors, { id = id, name = name, stage = stage, detail = detail })
+            warn("[Brawl Empire][ModuleLoader] id=" .. id .. " name=" .. name
+                .. " stage=" .. stage .. " source=" .. sourcePath
+                .. " gameId=" .. tostring(game.GameId) .. " placeId=" .. tostring(game.PlaceId)
+                .. " sourceBytes=" .. tostring(type(source) == "string" and #source or 0)
+                .. " error=" .. detail)
+        elseif matches then
+            registered += 1
+            print("[Brawl Empire][ModuleLoader] registered id=" .. id .. " source=" .. sourcePath)
+        else
+            skipped += 1
+            print("[Brawl Empire][ModuleLoader] metadata registered id=" .. id .. " (current game incompatible)")
+        end
     end
     register("blox-fruits", "Blox Fruits", "0.1.0-test", "premium", 994732206, 100117331123089, [[-- BRAWL EMPIRE | Blox Fruits module (TEST)
 -- TEST module: Blox Fruits live data, local ESP, movement, quest routing and standard PvE combat.
@@ -5762,7 +5800,7 @@ if Core.Modules.booted then
     if not loaded then return false, reason end
 end
 return true
-]])
+]], "Modules/BF.module.lua")
     register("untitled-boxing-game", "Untitled Boxing Game", "0.1.0-test", "premium", 4730278139, 13621938427, [[-- BRAWL EMPIRE | Untitled Boxing Game module (V0.1)
 -- Practice, reference and manual Ranked tracking only.
 -- This module does not inspect opponents, invoke game remotes, or automate PvP inputs.
@@ -6090,20 +6128,30 @@ if Core.Modules.booted then
     if not loaded then return false, reason end
 end
 return true
-]])
-    return { registered = registered, skipped = skipped, failed = failed }
+]], "Modules/UntitledBoxing.module.lua")
+    return { registered = registered, skipped = skipped, failed = failed, errors = errors }
 end
 local function bootModulesWhenReady()
     while not modulesReady and not Core.closed do task.wait() end
     if not Core.closed then Core.Modules.boot() end
 end
 task.spawn(function()
-    local ok, summary = pcall(registerEmbeddedModules)
+    local ok, summary = xpcall(registerEmbeddedModules, errorTrace)
     if not ok then
-        warn("[Brawl Empire] Embedded module registration failed: " .. tostring(summary))
-        notify("Modules", "Some game modules could not be loaded. Check connection.", "Warning", 8)
+        local detail = tostring(summary)
+        warn("[Brawl Empire][ModuleLoader] bootstrap failed stage=Core initialization error=" .. detail)
+        notify("Modules", "Core registration failed: " .. string.sub(detail, 1, 180), "Error", 12)
     elseif summary.failed > 0 then
-        notify("Modules", "Some game modules could not be registered. Check the console.", "Warning", 8)
+        local first = summary.errors[1]
+        local brief = first.name .. " / " .. first.stage .. ": " .. string.sub(first.detail, 1, 150)
+        warn("[Brawl Empire][ModuleLoader] summary registered=" .. summary.registered
+            .. " skipped=" .. summary.skipped .. " failed=" .. summary.failed)
+        notify("Modules", brief, "Warning", 12)
+    elseif summary.registered + summary.skipped == 0 then
+        warn("[Brawl Empire][ModuleLoader] no module entries were processed")
+        notify("Modules", "No module entries were processed. Check F9 console.", "Warning", 12)
+    else
+        print("[Brawl Empire][ModuleLoader] success registered=" .. summary.registered .. " skipped=" .. summary.skipped)
     end
     modulesReady = true
 end)
