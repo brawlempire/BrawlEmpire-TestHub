@@ -30,9 +30,10 @@ local function readSnapshot()
             if item:IsA("Tool") and not seen[item.Name] then
                 seen[item.Name] = true
                 local level = valueAt(item, "Level", nil)
+                local tooltip = tostring(item.ToolTip or "")
                 table.insert(tools, {
                     name = item.Name,
-                    kind = item.ToolTip ~= "" and item.ToolTip or "Unclassified",
+                    kind = tooltip ~= "" and tooltip or "Unclassified",
                     mastery = tonumber(level) or 0,
                 })
             end
