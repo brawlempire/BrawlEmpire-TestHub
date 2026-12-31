@@ -3,7 +3,7 @@ name: Build Hub V2 Native
 on:
   push:
     branches:
-      - test/rcu-module-sync
+      - test/rcu-functional-switches
     paths:
       - "tools/build_hubv2.py"
       - "Modules/UI/**"
@@ -27,7 +27,7 @@ jobs:
       - name: Checkout TEST branch
         uses: actions/checkout@v4
         with:
-          ref: test/rcu-module-sync
+          ref: test/rcu-functional-switches
           fetch-depth: 0
 
       - name: Set up Python
@@ -49,6 +49,10 @@ jobs:
           grep -q 'presence.counts\[it.Id\]' HubV2.native.lua
           grep -q 'Settings.Animations == false' HubV2.native.lua
           grep -q 'ks.state.blocked' HubV2.native.lua
+          grep -q 'Auto Mine' HubV2.native.lua
+          grep -q 'Auto Tree' HubV2.native.lua
+          grep -q 'Auto Farm Claim' HubV2.native.lua
+          grep -q 'Auto Dungeon' HubV2.native.lua
           grep -q 'OTHER GAME' HubV2.native.lua
           grep -q 'OTRO JUEGO' HubV2.native.lua
           grep -q 'rebirth-champions-ultimate' HubV2.native.lua
