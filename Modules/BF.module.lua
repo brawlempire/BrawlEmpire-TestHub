@@ -420,6 +420,7 @@ local function buildFarmRoute(ctx, page)
             return nil
         end
 
+        -- Cruise above the destination before crossing the sea; descend only near the island/NPC.
         local horizontal = Vector3.new(targetPosition.X - root.Position.X, 0, targetPosition.Z - root.Position.Z)
         local horizontalDistance = horizontal.Magnitude
         local destination = targetPosition
