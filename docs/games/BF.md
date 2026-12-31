@@ -33,3 +33,12 @@ UniverseId: 994732206. Current ScriptNow observation: the user's active Third Se
 No silent aim, aimbot, PvP target selection or anti-cheat bypass/tampering. Do not assume undocumented remote arguments. No purchases, trades, fruit eating, reward claims or other irreversible actions without a separate explicit test approval.
 
 All changes remain on `test/bf-module-migration`. UBG is preserved. The previous RCU branch remains intact as a rollback/archive.
+
+
+## Sea detection and repeatable quest rewards
+- The active Sea is read from the live `Workspace:GetAttribute("MAP")` value (verified in-game as `Sea3`); it is never inferred from player level.
+- The module matches the Blox Fruits universe `GameId` so it can load in Sea 1, Sea 2 and Sea 3. A Sea-specific PlaceId pin was removed to avoid excluding other seas.
+- Home, Quest Planner and Farming show the detected Sea and refresh when `MAP` changes.
+- Quest Planner filters quest series by their level band and the detected Sea, so an over-levelled player in Sea 1/2 is not routed to Sea 3 quests.
+- At level 2800, ordinary NPC quest grinding stops granting normal EXP; repeatable quests can still be used for their Beli rewards. Secret levels from 2800 to 3000 are obtained through First Sea Island Secrets (40 total, +5 each), not standard NPC EXP quests.
+- Farming route display is read-only at this stage; full quest acceptance/combat automation remains pending.
