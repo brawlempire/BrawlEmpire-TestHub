@@ -299,14 +299,16 @@ local function buildFarmRoute(ctx, page)
         statusLabel.Text = reason or "Stopped"
     end
 
-    local lastAuraAttempt, auraWarned = 0, false
+    local lastAuraAttempt, auraWarned, auraCharacter = 0, false, nil
 
-    -- Aura (Buso/Enhancement) is the body armor that reduces incoming damage
-    -- and lets eligible non-boss NPC attacks connect through Elemental Reflex.
-    -- Keep it enabled while Auto Farm runs; never toggle it off if already active.
+    -- Re-apply Enhancement after every respawn; only call the game's own Buso command.
     local function ensureAura()
         local character = player.Character
         if not character then return false end
+        if character ~= auraCharacter then
+            auraCharacter = character
+            lastAuraAttempt, auraWarned = 0, false
+        end
         if character:FindFirstChild("HasBuso") or character:GetAttribute("BusoEnabled") == true then
             auraWarned = false
             return true
@@ -323,8 +325,11 @@ local function buildFarmRoute(ctx, page)
             auraWarned = true
             warn("[Brawl Empire BF Farm] Aura activation failed: " .. tostring(err))
         end
-        return character:FindFirstChild("HasBuso") ~= nil
-            or character:GetAttribute("BusoEnabled") == true
+        local current = player.Character
+        return current ~= nil and (
+            current:FindFirstChild("HasBuso") ~= nil
+            or current:GetAttribute("BusoEnabled") == true
+        )
     end
 
     local function getGuide()
@@ -519,6 +524,83 @@ local function buildFarmRoute(ctx, page)
         return nil
     end
 
+    -- Equip the selected class as soon as the character is alive, not only once
+    -- an NPC is already inside attack range. This also runs again after respawn.
+    local function ensureSelectedWeapon()
+        local character = player.Character
+        local humanoid = character and character:FindFirstChildOfClass("Humanoid")
+        if not character or not humanoid or humanoid.Health <= 0 then return false end
+        local tool = findWeaponTool()
+        if not tool then
+            statusLabel.Text = "No " .. selectedWeapon .. " tool found"
+            return false
+        end
+        if tool.Parent == character then return true end
+        statusLabel.Text = "Equipping " .. tool.Name
+        local ok, err = pcall(function() humanoid:EquipTool(tool) end)
+        if not ok then
+            statusLabel.Text = "Equip failed: " .. tostring(err)
+            return false
+        end
+        task.wait(0.15)
+        return tool.Parent == character
+    end
+
+    -- Hold a stable aerial offset over the natural aggro point. Nearby quest NPCs
+    -- can converge on the player normally; their server-owned positions are untouched.
+    local function holdAbove(targetPosition, height)
+        local character = player.Character
+        local root = character and character:FindFirstChild("HumanoidRootPart")
+        if not root or typeof(targetPosition) ~= "Vector3" then return false end
+        setFarmNoclip(false)
+        if travelRoot ~= root then
+            stopTravel()
+            travelRoot = root
+            travelVelocity = Instance.new("BodyVelocity")
+            travelVelocity.Name = "BE_BF_AutoFarmVelocity"
+            travelVelocity.MaxForce = Vector3.new(1000000, 1000000, 1000000)
+            travelVelocity.P = 50000
+            travelVelocity.Parent = root
+            travelGyro = Instance.new("BodyGyro")
+            travelGyro.Name = "BE_BF_AutoFarmGyro"
+            travelGyro.MaxTorque = Vector3.new(1000000, 1000000, 1000000)
+            travelGyro.P = 12000
+            travelGyro.Parent = root
+        end
+        local desired = targetPosition + Vector3.new(0, height or 8, 0)
+        local delta = desired - root.Position
+        local distance = delta.Magnitude
+        if distance > 0.65 then
+            travelVelocity.Velocity = delta.Unit * math.min(85, distance * 6)
+        else
+            travelVelocity.Velocity = Vector3.zero
+        end
+        local facing = Vector3.new(targetPosition.X, root.Position.Y, targetPosition.Z)
+        if (facing - root.Position).Magnitude > 0.1 then
+            travelGyro.CFrame = CFrame.lookAt(root.Position, facing)
+        end
+        return distance <= 2
+    end
+
+    -- Natural lure anchor: average only valid quest NPCs already near the chosen
+    -- target. No enemy CFrame, hitbox, network ownership or hit-registration edits.
+    local function getLureAnchor(models, primary)
+        local primaryRoot = rootOf(primary)
+        if not primaryRoot then return nil end
+        local sum, count = Vector3.zero, 0
+        for _, model in ipairs(models) do
+            local modelRoot = rootOf(model)
+            local hum = model:FindFirstChildOfClass("Humanoid")
+            if modelRoot and hum and hum.Health > 0
+                and (modelRoot.Position - primaryRoot.Position).Magnitude <= 40 then
+                sum = sum + modelRoot.Position
+                count = count + 1
+            end
+        end
+        if count == 0 then return primaryRoot.Position end
+        return sum / count
+    end
+
     local function attackTarget(target)
         local character = player.Character
         local humanoid = character and character:FindFirstChildOfClass("Humanoid")
@@ -657,6 +739,7 @@ local function buildFarmRoute(ctx, page)
                 end
 
                 ensureAura()
+                ensureSelectedWeapon()
 
                 local active = activeQuestData()
                 if active and type(active.Info) == "table" then
@@ -679,17 +762,24 @@ local function buildFarmRoute(ctx, page)
                     mobLabel.Text = tostring(#targets) .. " alive"
                     local target = nearestModel(targets, root.Position)
                     if target then
-                        local targetRoot = rootOf(target)
-                        local targetPosition = targetRoot.Position
+                        local anchor = getLureAnchor(targets, target)
                         local range = selectedWeapon == "Gun" and math.max(attackRange, 35) or attackRange
-                        local arrived = moveToward(targetPosition + Vector3.new(0, 3, 0), range * 0.8)
+                        local arrived = moveToward(anchor + Vector3.new(0, 8, 0), 2.5)
                         if arrived == nil then
                             return
                         elseif arrived then
-                            local attacked = attackTarget(target)
-                            statusLabel.Text = attacked and ("Attacking " .. enemyName .. " · normal combat") or statusLabel.Text
+                            holdAbove(anchor, 8)
+                            local attackable = nearestModel(targets, root.Position)
+                            local attacked = attackable and attackTarget(attackable) or false
+                            if attacked then
+                                statusLabel.Text = "Luring " .. tostring(#targets) .. " " .. enemyName
+                                    .. " · hovering · attacking with " .. selectedWeapon
+                            else
+                                statusLabel.Text = "Holding aerial aggro point · " .. tostring(#targets)
+                                    .. " nearby · attack range " .. tostring(range)
+                            end
                         else
-                            statusLabel.Text = "Moving to " .. enemyName
+                            statusLabel.Text = "Moving to aerial aggro point · " .. enemyName
                         end
                     else
                         local spawn = nearestSpawn(enemyName, root.Position)
@@ -810,10 +900,11 @@ local function buildFarmRoute(ctx, page)
         desc = "Reads live Guide NPC data, the repeatable quest catalog and Beli rewards.",
         width = 84
     })
-    ui.info(right, "Movement / combat", "Uses local travel and the game's normal CombatController. No NPC manipulation, expanded hitboxes or forged RegisterHit calls.", "shield")
-    ui.info(right, "Respawn handling", "If no target is alive, waits at that enemy's real EnemySpawns location and searches again.", "clock")
+    ui.info(right, "Movement / combat", "Uses the normal CombatController. Nearby quest NPCs are lured naturally; server-owned NPC positions and hitboxes are never modified.", "shield")
+    ui.info(right, "Aerial farm", "Maintains an 8-stud hover over the nearby aggro cluster and attacks only within your configured Attack Range.", "wind")
+    ui.info(right, "Respawn handling", "Re-equips the selected weapon and reapplies Buso on the new character; waits at real EnemySpawns when no target is alive.", "clock")
     ui.info(right, "Gun note", "Gun M1 uses normal click input; keep the camera aimed at the NPC yourself.", "crosshair")
-    ui.info(right, "Travel note", "Temporary character noclip during transit and elevated cruise over water; original collisions are restored on arrival, stop or unload.", "wind")
+    ui.info(right, "Travel note", "Temporary character noclip is used only during transit; collisions are restored before aerial combat.", "wind")
     ui.info(right, "Secret Levels", "Island Secrets remain separate; normal repeatable quests continue for Beli at level cap.", "key")
 end
 
