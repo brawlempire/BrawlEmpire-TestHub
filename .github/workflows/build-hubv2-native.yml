@@ -3,7 +3,7 @@ name: Build Hub V2 Native
 on:
   push:
     branches:
-      - test/rcu-functional-switches
+      - test/rcu-functional-implementation
     paths:
       - "tools/build_hubv2.py"
       - "Modules/UI/**"
@@ -27,7 +27,7 @@ jobs:
       - name: Checkout TEST branch
         uses: actions/checkout@v4
         with:
-          ref: test/rcu-functional-switches
+          ref: ${{ github.ref }}
           fetch-depth: 0
 
       - name: Set up Python
@@ -80,4 +80,4 @@ jobs:
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
           git add HubV2.native.lua
           git commit -m "Build HubV2.native.lua"
-          git push origin HEAD:test/rcu-module-sync
+          git push origin "HEAD:${GITHUB_REF_NAME}"

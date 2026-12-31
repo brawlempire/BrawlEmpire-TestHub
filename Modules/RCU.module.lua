@@ -3592,7 +3592,7 @@ local definition = {
     Icon = "egg",
     Defaults = { },
     IconData = RCUIconData,
-    Icons = { "activity", "book_open", "calendar_days", "castle", "coins", "copy", "database", "egg", "hand", "list", "map", "package", "paw-print", "pickaxe", "refresh_cw", "scan", "shield", "store", "trending_up" },
+    Icons = { "activity", "book_open", "calendar_days", "castle", "coins", "copy", "database", "egg", "hand", "list", "map", "navigation", "package", "paw-print", "pickaxe", "play", "refresh_cw", "repeat", "scan", "shield", "sprout", "square", "store", "tree-pine", "trending_up" },
     Tabs = {
         { Name = "RCU Eggs", Icon = "egg", Build = buildEggs },
         { Name = "RCU Index", Icon = "book_open", Build = buildIndex },
