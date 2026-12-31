@@ -6770,71 +6770,21 @@ local function eggIndexCompletionSummary(data, definitions)
 end
 local function buildIndex(ctx, page)
     local ui = ctx.ui
-    local left, right = makeTab(ctx, page, "Index Assistant", "book_open")
-    local playerStatus = ui.info(left, "Player data", "Checking...", "database")
-
-    local function renderIndex(fresh)
-        if not fresh then return end
-        playerStatus.Text = "Connected"
-        local fields = sortedKeys(fresh)
-        local matched = {}
-        for _, key in ipairs(fields) do
-            local low = key:lower()
-            if low:find("pet", 1, true) or low:find("index", 1, true) or low:find("discover", 1, true) then
-                matched[#matched + 1] = key
-            end
-        end
-        addStatus(ui, right, "Collection fields detected", tostring(#matched), "database")
-        for _, key in ipairs({
-            "index", "claimedIndexRewards", "archivedPets", "equippedPets",
-            "equippedPetTeams", "christmaxIndex", "christmas2026PetsEquipped",
-        }) do
-            if fresh[key] ~= nil then
-                if key == "index" then
-                    addStatus(ui, right, key .. " sample", keyPreview(fresh[key], 5), "list")
-                else
-                    local count, sampleShape = 0, nil
-                    if type(fresh[key]) == "table" then
-                        for _, entry in pairs(fresh[key]) do
-                            count += 1
-                            if key ~= "equippedPetTeams" and not sampleShape and type(entry) == "table" then
-                                sampleShape = table.concat(sortedKeys(entry), ",")
-                            end
-                        end
-                    end
-                    addStatus(ui, right, key .. " summary", tostring(count) .. " entries" .. (sampleShape and ("; pet fields: " .. sampleShape) or ""), "list")
-                end
-            end
-        end
-        addStatus(ui, right, "Index-related fields", table.concat(matched, ", "), "book_open")
-        local definitions = eggList()
-        local coverage, missing = eggIndexCompletionSummary(fresh, definitions)
-        addStatus(ui, right, "Egg catalog coverage", coverage, "book_open")
-        addStatus(ui, right, "Missing catalog pets (first 35)", missing, "list")
-        addStatus(ui, right, "Index controller APIs", scanControllerMethods({ "index", "pet", "collection", "reward" }), "code")
-        addStatus(ui, right, "Index reward remotes / modules", scanProgressionNetworkObjects(), "network")
-    end
-
+    local left, right = makeTab(ctx, page, "Index Progress", "book_open")
     local data, why = readData()
-    if data then renderIndex(data)
-    else
-        playerStatus.Text = short(why)
-        addStatus(ui, right, "Index data", "Unavailable", "alert-circle")
+    if not data then
+        ui.info(left, "Index status", "Unavailable: " .. short(why), "book_open")
+        return
     end
-
-    ui.action(left, "Inspect Index APIs", "Inspect", function()
-        local fresh, err = readData()
-        if not fresh then ctx.notify("Index Assistant", short(err), "Error") return end
-        renderIndex(fresh)
-        local definitions, eggErr = eggList()
-        addStatus(ui, right, "Egg-to-Index mapping", indexEggMappingSummary(fresh, definitions), "search")
-        local petController = controller("PetController")
-        addStatus(ui, right, "PetController requestPets", functionConstantSummary(petController, "requestPets"), "code")
-        copyDiagnosticsNow(ctx, right, "Index")
-        ctx.notify("Index Assistant", "Read-only Index schema scan complete", "Success")
-    end, { icon = "scan", desc = "Samples Index and claimed-reward shapes and lists matching controller APIs.", width = 76 })
-    ui.info(left, "Safety", "Read-only scan. No pets are equipped, deleted, traded, or rewards claimed.", "shield")
+    local definitions = eggList()
+    local coverage, missing = eggIndexCompletionSummary(data, definitions)
+    ui.info(left, "Collection tracking", "Live read-only progress from the game's player data.", "book_open")
+    addStatus(ui, right, "Egg catalog coverage", coverage, "book_open")
+    addStatus(ui, right, "Missing catalog pets", missing, "list")
+    addStatus(ui, right, "Index rewards", "Use the game's native Index claim buttons; reward IDs are not guessed or fired.", "shield")
 end
+
+
 
 scanProgressionNetworkObjects = function()
     local roots = {}
@@ -6894,52 +6844,25 @@ end
 
 local function buildProgression(ctx, page)
     local ui = ctx.ui
-    local left, right = makeTab(ctx, page, "Progression Assistant", "trending_up")
-    local important = {
-        "rebirths", "selectedAutoRebirth", "isAutoRebirthing", "currentFishingWorld",
-        "angelQuestTier", "minerQuestTier", "questMachineXp", "season10Rebirths",
-        "christmasRebirths", "easterRebirths", "halloweenRebirths",
-        "eventRebirths250M", "libraryRebirths", "snowmanRebirths2026",
-    }
-
-    local function renderProgress(data)
-        local total, shown = 0, 0
-        for _, key in ipairs(sortedKeys(data)) do
-            local low = key:lower()
-            if low:find("upgrade", 1, true) or low:find("rebirth", 1, true)
-                or low:find("world", 1, true) or low:find("quest", 1, true) then
-                total += 1
-            end
-        end
-        addStatus(ui, right, "Progress fields detected", tostring(total), "list")
-        for _, key in ipairs(important) do
-            if data[key] ~= nil then
-                addStatus(ui, right, key, valueSummary(data[key]), "activity")
-                shown += 1
-            end
-        end
-        addStatus(ui, right, "Key progress values", tostring(shown) .. " summarized", "trending_up")
-        addStatus(ui, right, "Quest / rebirth controller APIs",
-            scanControllerMethods({ "quest", "rebirth", "upgrade", "angel", "miner", "progress" }), "code")
-        addStatus(ui, right, "Progression methods across all controllers",
-            scanProgressionMethodsAcrossControllers(), "scan")
-        addStatus(ui, right, "Progression remotes and modules",
-            scanProgressionNetworkObjects(), "network")
+    local left, right = makeTab(ctx, page, "Progression", "trending_up")
+    local data, why = readData()
+    if not data then
+        ui.info(left, "Progression status", "Unavailable: " .. short(why), "trending_up")
+        return
     end
-
-    local initial, initialError = readData()
-    if initial then renderProgress(initial)
-    else addStatus(ui, right, "Progress data", short(initialError), "alert-circle") end
-
-    ui.action(left, "Inspect progression APIs + network", "Inspect", function()
-        local data, why = readData()
-        if not data then ctx.notify("Progression", short(why), "Error") return end
-        renderProgress(data)
-        copyDiagnosticsNow(ctx, right, "Progression")
-        ctx.notify("Progression", "Read-only API and network scan complete. No remotes invoked.", "Success")
-    end, { icon = "scan", desc = "Refreshes progress fields, controller methods, RemoteEvents, RemoteFunctions and ModuleScripts. Read-only; never invokes remotes.", width = 76 })
-    ui.info(left, "Safety", "Read-only scan. No rebirth, upgrade, quest completion, or reward claim is triggered.", "shield")
+    local function show(key, label)
+        addStatus(ui, right, label, data[key] == nil and "Not present" or valueSummary(data[key]), "activity")
+    end
+    show("rebirths", "Rebirths")
+    show("selectedAutoRebirth", "Selected Auto Rebirth target")
+    show("isAutoRebirthing", "Auto Rebirth active")
+    show("angelQuestTier", "Angel Quest tier")
+    show("minerQuestTier", "Miner Quest tier")
+    show("questMachineXp", "Quest Machine XP")
+    ui.info(left, "Automation status", "Progression switches will be added only after the native rebirth and quest callbacks are verified. No unverified remote is invoked.", "shield")
 end
+
+
 
 local function buildMining(ctx, page)
     local ui = ctx.ui
@@ -7202,264 +7125,55 @@ endlocal function buildDungeon(ctx, page)
     ui.info(left, "Ticket protection", "Auto Dungeon is intentionally opt-in. It may consume tickets after each completed run.", "shield")
 endlocal function buildEvents(ctx, page)
     local ui = ctx.ui
-    local left, right = makeTab(ctx, page, "Event Manager", "calendar_days")
-    ui.action(left, "Check event data", "Scan", function()
-        local vars, why = shared("Variables")
-        if type(vars) ~= "table" then
-            addStatus(ui, right, "Event variables", short(why), "calendar")
-            ctx.notify("Events", "Event data unavailable", "Warning")
-            return
+    local left, right = makeTab(ctx, page, "Events", "calendar_days")
+    local eventController, why = controller("EventController")
+    local meteorStatus = ui.info(left, "Meteorites", "Checking...", "activity")
+    local pinataStatus = ui.info(left, "Piñatas", "Checking...", "activity")
+    addStatus(ui, right, "EventController", eventController and "Loaded" or short(why), "calendar_days")
+    ui.info(left, "Native event automation", "RCU's EventController listens to ClickController.onClick and handles nearby meteorites and piñatas. Enable Auto Click in Minions to trigger it.", "shield")
+    local lastRefresh = 0
+    local RunService = game:GetService("RunService")
+    ctx.connect(RunService.Heartbeat, function()
+        if os.clock() - lastRefresh < 2 then return end
+        lastRefresh = os.clock()
+        local meteors, pinatas = 0, 0
+        for _, object in ipairs(CollectionService:GetTagged("Meteor")) do
+            if object:IsDescendantOf(workspace) then meteors += 1 end
         end
-        local matches = {}
-        for k, v in pairs(vars) do
-            local low = tostring(k):lower()
-            if low:find("event", 1, true) or low:find("season", 1, true) or low:find("limited", 1, true) then
-                matches[#matches + 1] = tostring(k) .. "=" .. short(v)
-            end
+        for _, object in ipairs(CollectionService:GetTagged("PinataEventModel")) do
+            if object:IsDescendantOf(workspace) then pinatas += 1 end
         end
-        table.sort(matches)
-        addStatus(ui, right, "Event-related variables", #matches > 0 and table.concat(matches, " | ") or "No event variables found", "list")
-        addStatus(ui, right, "Event / season controller APIs", scanControllerMethods({ "event", "season", "reward", "quest" }), "code")
-        addStatus(ui, right, "Event remotes / modules", scanProgressionNetworkObjects(), "network")
-        copyDiagnosticsNow(ctx, right, "Events")
-        ctx.notify("Events", "Read-only event scan complete", "Success")
-    end, { icon = "scan", desc = "Reads game variables only; does not claim or spend event rewards.", width = 76 })
-    addStatus(ui, left, "Status", "Event eggs and rewards will be enabled after live event schema verification.", "activity")
+        meteorStatus.Text = tostring(meteors) .. " active in world"
+        pinataStatus.Text = tostring(pinatas) .. " active in world"
+    end)
 end
+
+
 
 local function buildMarket(ctx, page)
     local ui = ctx.ui
-    local left, right = makeTab(ctx, page, "Market & Minions", "store")
-    local selectedLabel, selectedIndex = nil, nil
-    local confirmAction, confirmUntil = nil, 0
-    local minPricePercent = tonumber(ctx.settings.MarketMinPrice) or 50
-    local minPrice = 0.5
-    local status = ui.info(left, "Market status", "Not inspected", "store")
-    local selection = ui.info(left, "Selected item", "None", "package")
-    local safety = ui.info(right, "Sale protection", "Material reservation enabled", "shield")
-
-    local function getMarketSnapshot()
-        local data, why = readData()
-        if not data then return nil, why end
-        local market, marketWhy = shared("List.Village.VillageMarket")
-        if type(market) ~= "table" then return nil, marketWhy or "Market list unavailable" end
-        local util, utilWhy = shared("Util")
-        if type(util) ~= "table" or not util.minionVillageUtils or not util.itemUtils then
-            return nil, utilWhy or "Market utilities unavailable"
-        end
-        -- Knit is stored under ReplicatedStorage.Packages, not Shared.
-        local okK, knitModule = pcall(function() return require(ReplicatedStorage.Packages.Knit) end)
-        if not okK then return nil, tostring(knitModule) end
-        local reserved = {}
-        local function itemKey(item)
-            return tostring(item:getClass()) .. ":" .. tostring(item:getName())
-        end
-        local buildings = shared("List.Buildings")
-        if type(buildings) ~= "table" then return nil, "Cannot verify reserved building materials; selling disabled" end
-        local countBuildings = 0
-        for id, building in pairs(buildings) do
-            if building.minionVillage then
-                countBuildings = countBuildings + 1
-                if not ((data.buildings or {})[id]) then
-                    for _, item in pairs(building.required or {}) do reserved[itemKey(item)] = true end
-                end
-            end
-        end
-        if countBuildings == 0 then return nil, "Building requirements unavailable; selling disabled" end
-        pcall(function()
-            local upgrades = shared("List.Village.VillageUpgrades")
-            for name, upgrade in pairs(upgrades) do
-                local current = data.villageUpgrades and data.villageUpgrades[name] or 0
-                local nextUpgrade = upgrade.upgrades[current + 1]
-                if nextUpgrade and nextUpgrade.cost and nextUpgrade.cost:getName() ~= "villageCoins" then
-                    reserved[itemKey(nextUpgrade.cost)] = true
-                end
-            end
-        end)
-        local now = knitModule.serverTimeNow
-        local rows = {}
-        for id, entry in pairs(market) do
-            local item = entry.item
-            if item then
-                local amountItem = util.itemUtils.getItemFromNameAndClass(data, item:getName(), item:getClass())
-                local amount = amountItem and amountItem:getAmount() or 0
-                local okPrice, _, position = pcall(util.minionVillageUtils.getMarketPrice, id, now)
-                rows[#rows + 1] = {
-                    id = id, item = item, name = tostring(item:getName()),
-                    class = tostring(item:getClass()), amount = tonumber(amount) or 0,
-                    reserved = reserved[itemKey(item)] == true,
-                    pricePosition = okPrice and tonumber(position) or nil,
-                }
-            end
-        end
-        table.sort(rows, function(a,b) return tostring(a.id) < tostring(b.id) end)
-        return { data = data, rows = rows, market = market }
+    local left, right = makeTab(ctx, page, "Market & Inventory", "store")
+    local data, why = readData()
+    if not data then
+        ui.info(left, "Inventory status", "Unavailable: " .. short(why), "package")
+        return
     end
-
-    local snapshot, snapshotError = getMarketSnapshot()
-    local optionMap, options = {}, {}
-    if snapshot then
-        for _, row in ipairs(snapshot.rows) do
-            local label = tostring(row.id) .. " — " .. row.name
-            optionMap[label] = row
-            options[#options + 1] = label
+    local function countEntries(value)
+        local count = 0
+        if type(value) == "table" then
+            for _ in pairs(value) do count += 1 end
         end
+        return count
     end
-    if #options == 0 then options = { "No market items available" } end
-
-    ui.dropdown(left, "Market item", options, function(value)
-        local row = optionMap[value]
-        selectedLabel, selectedIndex = value, row and row.id or nil
-        selection.Text = value
-        confirmAction, confirmUntil = nil, 0
-    end)
-
-    local function renderMarket(snap)
-        if not snap then return end
-        local available, reservedCount = 0, 0
-        for _, row in ipairs(snap.rows) do
-            if row.amount > 0 and not row.reserved and row.pricePosition and row.pricePosition >= minPrice then
-                available = available + 1
-            end
-            if row.reserved then reservedCount = reservedCount + 1 end
-        end
-        status.Text = tostring(#snap.rows) .. " listings | " .. tostring(available) .. " sellable above threshold"
-        safety.Text = tostring(reservedCount) .. " listings protected as building/upgrade materials"
-        if selectedIndex ~= nil then
-            for _, row in ipairs(snap.rows) do
-                if row.id == selectedIndex then
-                    selection.Text = row.name .. " | qty " .. row.amount
-                        .. " | price tier " .. tostring(row.pricePosition or "?")
-                        .. (row.reserved and " | RESERVED" or "")
-                    break
-                end
-            end
-        end
-    end
-
-    if snapshot then renderMarket(snapshot) else status.Text = short(snapshotError) end
-    ui.slider(left, "Minimum market price (%)", 0, 100, minPricePercent, function(value)
-        minPricePercent = value
-        minPrice = value / 100
-        ctx.settings.MarketMinPrice = value
-        ctx.save()
-        if snapshot then renderMarket(snapshot) end
-    end)
-
-    ui.action(left, "Refresh market snapshot", "Refresh", function()
-        local fresh, why = getMarketSnapshot()
-        if not fresh then status.Text = short(why) ctx.notify("Market", tostring(why), "Error") return end
-        snapshot = fresh
-        renderMarket(snapshot)
-        copyDiagnosticsNow(ctx, right, "Market")
-        ctx.notify("Market", "Market and inventory refreshed; report copied if clipboard is available.", "Success")
-    end, { icon = "refresh_cw", desc = "Rechecks inventory, market prices, and protected materials.", width = 76 })
-
-    ui.action(left, "Sell selected item", "Sell", function()
-        if selectedIndex == nil then ctx.notify("Market", "Select a market item first", "Warning") return end
-        local fresh, why = getMarketSnapshot()
-        if not fresh then ctx.notify("Market", tostring(why), "Error") return end
-        snapshot = fresh
-        local chosen
-        for _, row in ipairs(fresh.rows) do if row.id == selectedIndex then chosen = row break end end
-        if not chosen then ctx.notify("Market", "Selected listing no longer exists; refresh selection", "Warning") return end
-        if chosen.reserved then ctx.notify("Market", "Sale blocked: item is reserved for a building or upgrade", "Warning") return end
-        if chosen.amount <= 0 then ctx.notify("Market", "No inventory quantity available", "Warning") return end
-        if not chosen.pricePosition or chosen.pricePosition < minPrice then
-            ctx.notify("Market", "Sale blocked by minimum price threshold", "Warning") return
-        end
-        local key = tostring(chosen.id)
-        if confirmAction ~= key or os.clock() > confirmUntil then
-            confirmAction, confirmUntil = key, os.clock() + 8
-            ctx.notify("Market", "Tap Sell again within 8 seconds to sell one listing", "Warning")
-            return
-        end
-        confirmAction, confirmUntil = nil, 0
-        local svc, err = service("MinionVillageService")
-        if not svc or type(svc.sellMarketItem) ~= "function" then
-            ctx.notify("Market", tostring(err or "sellMarketItem unavailable"), "Error")
-            return
-        end
-        task.spawn(function()
-            local ok, response, extra = pcall(function()
-                local result = svc:sellMarketItem(chosen.id)
-                if type(result) == "table" and result.await then
-                    local values = table.pack(result:await())
-                    if not values[1] then error(tostring(values[2])) end
-                    return values[2], values[3]
-                end
-                return result
-            end)
-            if not ok then ctx.notify("Market", tostring(response), "Error") return end
-            if response ~= true then
-                ctx.notify("Market", "Server did not confirm sale: " .. tostring(response) .. " " .. tostring(extra), "Warning")
-                return
-            end
-            task.wait(1)
-            local after, afterError = getMarketSnapshot()
-            if after then snapshot = after renderMarket(after) end
-            ctx.notify("Market", after and "Server confirmed sale; inventory refreshed" or ("Sale returned true; refresh failed: " .. tostring(afterError)), after and "Success" or "Warning")
-        end)
-    end, { icon = "coins", desc = "Two taps within 8 seconds. Sells only the selected listing, never protected materials.", width = 76 })
-
-    ui.info(left, "Minion pickup", "Manual two-tap confirmation; lowest tier first.", "hand")
-    ui.action(left, "Inspect placed minions", "Inspect", function()
-        local data, why = readData()
-        if not data then ctx.notify("Pickup", tostring(why), "Error") return end
-        local placed = data.minionVillagePlaced
-        local ids = {}
-        if type(placed) == "table" then
-            for id, m in pairs(placed) do
-                if type(m) == "table" then ids[#ids + 1] = { id = id, name = tostring(m.nm), tier = tonumber(tostring(m.nm):match("(%d+)$")) or 0, since = tonumber(m.since) or 0 } end
-            end
-        end
-        table.sort(ids, function(a,b) if a.tier ~= b.tier then return a.tier < b.tier end if a.since ~= b.since then return a.since > b.since end return tostring(a.id) < tostring(b.id) end)
-        addStatus(ui, right, "Placed minions", tostring(#ids), "users")
-        addStatus(ui, right, "Next pickup", ids[1] and (ids[1].name .. " (tier " .. ids[1].tier .. ")") or "None", "hand")
-        copyDiagnosticsNow(ctx, right, "Minions")
-        ctx.notify("Pickup", "Placed-minion data refreshed; report copied if clipboard is available.", "Success")
-    end, { icon = "scan", desc = "Read-only inventory inspection.", width = 76 })
-
-    local confirmId, confirmAt = nil, 0
-    ui.action(left, "Pick up one minion", "Pick Up", function()
-        local data, why = readData()
-        if not data then ctx.notify("Pickup", tostring(why), "Error") return end
-        local placed = data.minionVillagePlaced
-        if type(placed) ~= "table" then ctx.notify("Pickup", "Placed-minion data unavailable", "Warning") return end
-        local ids = {}
-        for id, m in pairs(placed) do
-            if type(m) == "table" then ids[#ids + 1] = { id = id, tier = tonumber(tostring(m.nm):match("(%d+)$")) or 0, since = tonumber(m.since) or 0, name = tostring(m.nm) } end
-        end
-        table.sort(ids, function(a,b) if a.tier ~= b.tier then return a.tier < b.tier end if a.since ~= b.since then return a.since > b.since end return tostring(a.id) < tostring(b.id) end)
-        local chosen = ids[1]
-        if not chosen then ctx.notify("Pickup", "No placed minions found", "Info") return end
-        if confirmId ~= chosen.id or os.clock() > confirmAt then
-            confirmId, confirmAt = chosen.id, os.clock() + 8
-            ctx.notify("Pickup", "Tap again within 8 seconds to pick up " .. chosen.name, "Warning")
-            return
-        end
-        confirmId, confirmAt = nil, 0
-        local svc, err = service("MinionVillageService")
-        if not svc or type(svc.pickUpMinion) ~= "function" then ctx.notify("Pickup", tostring(err or "pickUpMinion unavailable"), "Error") return end
-        task.spawn(function()
-            local ok, response = pcall(function()
-                local result = svc:pickUpMinion(chosen.id)
-                if type(result) == "table" and result.await then
-                    local values = table.pack(result:await())
-                    if not values[1] then error(tostring(values[2])) end
-                    return values[2]
-                end
-                return result
-            end)
-            if not ok then ctx.notify("Pickup", tostring(response), "Error") return end
-            if response ~= true then ctx.notify("Pickup", "Server did not confirm pickup: " .. tostring(response), "Warning") return end
-            task.wait(1)
-            local fresh = readData()
-            local stillThere = fresh and fresh.minionVillagePlaced and fresh.minionVillagePlaced[chosen.id] ~= nil
-            ctx.notify("Pickup", stillThere and "Server returned true but minion still appears placed; verify in-game." or "Pickup confirmed by server and refreshed data.", stillThere and "Warning" or "Success")
-        end)
-    end, { icon = "hand", desc = "Two taps within 8 seconds. Picks up one lowest-tier placed minion only.", width = 76 })
+    local inventory = data.inventory or {}
+    addStatus(ui, right, "Minion inventory entries", tostring(countEntries(inventory.minion)), "package")
+    addStatus(ui, right, "Placed minions", tostring(countEntries(data.minionVillagePlaced)), "users")
+    addStatus(ui, right, "Market", "No automatic selling is enabled.", "store")
+    ui.info(left, "Sale protection", "Selling and picking up minions are intentionally not automated. This protects inventory and placed minions from accidental changes.", "shield")
+    ui.info(left, "Market access", "Use the game's native market UI for individual listings until a complete safe transaction flow is approved and tested.", "store")
 end
+
+
 
 
 -- Restored from RCU Minions v13 (rebirthchampions.lua).
@@ -7467,512 +7181,65 @@ end
 -- farm collection walks the marked 4-corner plot in a zigzag. No pickup remote is called.
 local function buildMinions(ctx, page)
     local ui = ctx.ui
-    local left, right = makeTab(ctx, page, "Minions & Farm", "hand")
-    local clickStatus = ui.info(left, "Auto Click", "OFF", "activity")
-    local plantStatus = ui.info(left, "Planting", "Ready", "hand")
-    local farmStatus = ui.info(left, "Farm route", "Corners 0/4", "map")
-    local farmHelp = ui.info(left, "Corner order", "Mark the four plot corners clockwise, without crossing the order.", "activity")
-    local clickController, clickActive, clickGeneration = nil, false, 0
-    local plantBusy, autoPlant, plantFailures = false, false, 0
-    local farmCorners, farmActive, farmGeneration = {}, false, 0
-    local spacing = 6
-    local cornerFile = "rcu_minions_" .. tostring(game.PlaceId) .. ".json"
-
-    local function currentCharacter()
-        local character = player.Character
-        if not character then return nil end
-        local humanoid = character:FindFirstChildOfClass("Humanoid")
-        local root = character:FindFirstChild("HumanoidRootPart")
-        if humanoid and root and humanoid.Health > 0 then return humanoid, root end
-        return nil
+    local left, right = makeTab(ctx, page, "Minions & Click", "hand")
+    local clickController, clickWhy = controller("ClickController")
+    local initial = false
+    if clickController and type(clickController.getAutoClicker) == "function" then
+        local ok, value = pcall(function() return clickController:getAutoClicker() end)
+        if ok then initial = value == true end
     end
-
-    local function loadCorners()
-        if type(readfile) ~= "function" or type(isfile) ~= "function" then return end
-        pcall(function()
-            if not isfile(cornerFile) then return end
-            local decoded = HttpService:JSONDecode(readfile(cornerFile))
-            if type(decoded) ~= "table" then return end
-            for i = 1, math.min(4, #decoded) do
-                local p = decoded[i]
-                if type(p) == "table" and tonumber(p[1]) and tonumber(p[2]) and tonumber(p[3]) then
-                    farmCorners[#farmCorners + 1] = Vector3.new(p[1], p[2], p[3])
-                end
-            end
-        end)
-    end
-
-    local function saveCorners()
-        if type(writefile) ~= "function" then return end
-        pcall(function()
-            local out = {}
-            for i, p in ipairs(farmCorners) do out[i] = { p.X, p.Y, p.Z } end
-            writefile(cornerFile, HttpService:JSONEncode(out))
-        end)
-    end
-
-    local function renderFarmStatus(message)
-        if message then
-            farmStatus.Text = message
-        else
-            farmStatus.Text = (farmActive and "RUNNING | " or "STOPPED | ")
-                .. "Corners " .. tostring(#farmCorners) .. "/4 | spacing " .. tostring(spacing)
-        end
-    end
-
-    local function getClickController()
-        if clickController then return clickController end
-        local ok, result = pcall(function()
-            local module = player.PlayerScripts.Client.Controllers.ClickController
-            local controllerObject = require(module)
-            if type(controllerObject.canClick) ~= "function" then
-                error("ClickController.canClick unavailable")
-            end
-            controllerObject:canClick()
-            return controllerObject
-        end)
-        if ok then
-            clickController = result
-            return result
-        end
-        return nil, tostring(result)
-    end
-
-    local initialClickController = getClickController()
-    if initialClickController then
-        local stateOk, initialState = pcall(function()
-            return initialClickController:getAutoClicker()
-        end)
-        if stateOk then
-            clickActive = initialState == true
-            clickStatus.Text = clickActive and "ON · native Auto Clicker" or "OFF"
-        end
-    end
-
-    local function toggleAutoClick(enabled)
-        local controllerObject, why = getClickController()
-        if not controllerObject then
+    local clickStatus = ui.info(left, "Auto Click", initial and "ON" or "OFF", "activity")
+    local function setAutoClick(enabled)
+        local C, why = clickController, clickWhy
+        if not C then C, why = controller("ClickController") end
+        if not C then
             clickStatus.Text = "Unavailable: " .. short(why)
             ctx.notify("Auto Click", short(why), "Error")
             return false
         end
-        local allowedOk, allowed = pcall(function()
-            return controllerObject:canAutoClick()
-        end)
+        local allowedOk, allowed = pcall(function() return C:canAutoClick() end)
         if not allowedOk or not allowed then
-            clickStatus.Text = "Locked · Auto Click upgrade required"
+            clickStatus.Text = "Locked · Auto Clicker required"
             ctx.notify("Auto Click", "Unlock the game's Auto Clicker upgrade or pass first.", "Warning")
             return false
         end
-        local stateOk, current = pcall(function()
-            return controllerObject:getAutoClicker()
-        end)
-        if not stateOk then
+        local currentOk, current = pcall(function() return C:getAutoClicker() end)
+        if not currentOk then
             clickStatus.Text = "State unavailable"
-            ctx.notify("Auto Click", "Could not read the native Auto Clicker state.", "Error")
             return false
         end
         if current ~= enabled then
-            local changed, changeError = pcall(function()
-                controllerObject:setAutoClicker(enabled, false)
-            end)
+            local changed, changeError = pcall(function() C:setAutoClicker(enabled, false) end)
             if not changed then
                 clickStatus.Text = "Error: " .. short(changeError)
                 ctx.notify("Auto Click", short(changeError), "Error")
                 return false
             end
         end
-        local verifyOk, verified = pcall(function()
-            return controllerObject:getAutoClicker()
-        end)
-        if not verifyOk or verified ~= enabled then
+        local verifiedOk, verified = pcall(function() return C:getAutoClicker() end)
+        if not verifiedOk or verified ~= enabled then
             clickStatus.Text = "Native state not confirmed"
-            ctx.notify("Auto Click", "The native controller did not confirm the requested state.", "Warning")
             return false
         end
-        clickActive = enabled
-        clickStatus.Text = enabled and "ON · native Auto Clicker" or "OFF"
-        ctx.notify("Auto Click", enabled and "Native Auto Clicker enabled." or "Native Auto Clicker disabled.", "Success")
+        clickStatus.Text = enabled and "ON · native ClickController" or "OFF"
         return true
     end
-
-    local function minionTier(name)
-        return tonumber(tostring(name):match("(%d+)$")) or 0
-    end
-
-    local function getMinionPlan()
-        local data, why = readData()
-        if not data then return nil, "Player data: " .. tostring(why) end
-        local util, utilWhy = shared("Util")
-        if type(util) ~= "table" or type(util.minionVillageUtils) ~= "table" then
-            return nil, tostring(utilWhy or "Minion village utilities unavailable")
-        end
-        local U = util.minionVillageUtils
-        if type(U.getSize) ~= "function" or type(U.canPlace) ~= "function" then
-            return nil, "getSize/canPlace unavailable"
-        end
-        local plot
-        local plotOk, plotResult = pcall(function()
-            return CollectionService:GetTagged("MinionVillagePlot")[1]
-        end)
-        if plotOk then plot = plotResult end
-        if not plot then return nil, "MinionVillagePlot not found" end
-
-        local groups, total = {}, 0
-        local inventory = data.inventory and data.inventory.minion
-        if type(inventory) ~= "table" then return nil, "Minion inventory unavailable" end
-        for id, item in pairs(inventory) do
-            local amount = tonumber(item.am) or 1
-            if item.nm and amount > 0 then
-                local okSize, width, height = pcall(U.getSize, item.nm)
-                if not okSize then return nil, "getSize failed: " .. tostring(width) end
-                if type(width) ~= "number" then return nil, "Unknown minion size for " .. tostring(item.nm) end
-                if type(height) ~= "number" then height = width end
-                groups[#groups + 1] = {
-                    id = id, name = tostring(item.nm), amount = amount,
-                    tier = minionTier(item.nm), width = width, height = height,
-                }
-                total += amount
-            end
-        end
-        table.sort(groups, function(a, b)
-            if a.tier ~= b.tier then return a.tier > b.tier end
-            if a.width * a.height ~= b.width * b.height then
-                return a.width * a.height > b.width * b.height
-            end
-            return a.name < b.name
-        end)
-        local placed = {}
-        for id, entry in pairs(data.minionVillagePlaced or {}) do placed[id] = entry end
-        local virtual = setmetatable({ minionVillagePlaced = placed }, { __index = data })
-        local grid = tonumber(U.gridSize) or 80
-        local cursor, plan, calls = {}, {}, 0
-        for _, group in ipairs(groups) do
-            local maxX, maxZ = grid - group.width, grid - group.height
-            local point = cursor[group.name] or { x = 0, z = 0 }
-            cursor[group.name] = point
-            for _ = 1, group.amount do
-                local found = false
-                while point.z <= maxZ and not found do
-                    while point.x <= maxX do
-                        calls += 1
-                        if calls % 300 == 0 then task.wait() end
-                        local okCan, canPlace = pcall(U.canPlace, virtual, plot,
-                            group.name, point.x, point.z)
-                        if not okCan then return nil, "canPlace failed: " .. tostring(canPlace) end
-                        if canPlace then found = true break end
-                        point.x += 1
-                    end
-                    if not found then point.x = 0 point.z += 1 end
-                end
-                if not found then break end
-                placed["virtual_" .. tostring(#plan + 1)] = {
-                    x = point.x, z = point.z, nm = group.name,
-                }
-                plan[#plan + 1] = {
-                    id = group.id, name = group.name, x = point.x, z = point.z,
-                }
-            end
-        end
-
-        local capacity
-        local values = shared("Values")
-        if type(values) == "table" and type(values.MinionCapacity) == "function" then
-            local okCap, result = pcall(values.MinionCapacity, nil, data)
-            if okCap then capacity = tonumber(result) end
-        end
-        local placedCount = 0
-        for _ in pairs(data.minionVillagePlaced or {}) do placedCount += 1 end
-        local free = capacity and math.max(capacity - placedCount, 0) or nil
-        return {
-            data = data, plan = plan, total = total, capacity = capacity,
-            placed = placedCount, free = free,
-        }
-    end
-
-    local function callMinionService(method, ...)
-        local svc, why = service("MinionVillageService")
-        if not svc or type(svc[method]) ~= "function" then
-            return false, tostring(why or (method .. " unavailable"))
-        end
-        local args = table.pack(...)
-        local ok, result, extra = pcall(function()
-            local response = svc[method](svc, table.unpack(args, 1, args.n))
-            if type(response) == "table" and type(response.await) == "function" then
-                local values = table.pack(response:await())
-                if not values[1] then return false, tostring(values[2]) end
-                return table.unpack(values, 2, values.n)
-            end
-            return response
-        end)
-        if not ok then return false, tostring(result) end
-        return result, extra
-    end
-
-    local function plantBatch(maximum, automatic)
-        if plantBusy then return false end
-        plantBusy = true
-        local ok, err = pcall(function()
-            plantStatus.Text = "Calculating placement..."
-            local snapshot, why = getMinionPlan()
-            if not snapshot then error(why, 0) end
-            if snapshot.total == 0 then
-                plantStatus.Text = "No minions in inventory"
-                return
-            end
-            if snapshot.free and snapshot.free <= 0 then
-                plantStatus.Text = "Village full (" .. tostring(snapshot.placed) .. "/" .. tostring(snapshot.capacity) .. ")"
-                return
-            end
-            local amount = math.min(#snapshot.plan, snapshot.free or #snapshot.plan, maximum)
-            if amount <= 0 then
-                plantStatus.Text = "No free placement cells"
-                return
-            end
-            local succeeded, failures = 0, 0
-            for i = 1, amount do
-                if not player.Parent or (automatic and not autoPlant) then break end
-                local entry = snapshot.plan[i]
-                local result, extra = callMinionService("placeMinion",
-                    entry.id, entry.x, entry.z)
-                if result == true then
-                    succeeded += 1
-                    failures = 0
-                    plantStatus.Text = "Planting " .. tostring(succeeded) .. "/" .. tostring(amount)
-                else
-                    failures += 1
-                    plantStatus.Text = "Place failed: " .. short(extra or result)
-                    warn("[BrawlEmpire RCU] placeMinion " .. tostring(entry.name)
-                        .. " @ " .. tostring(entry.x) .. "," .. tostring(entry.z)
-                        .. ": " .. tostring(extra or result))
-                    if failures >= 3 then break end
-                end
-                task.wait(0.6)
-            end
-            if failures >= 3 then
-                plantFailures += 1
-                if automatic then autoPlant = false end
-                plantStatus.Text = "Stopped after 3 consecutive errors"
-            else
-                plantFailures = 0
-                plantStatus.Text = "Batch complete: " .. tostring(succeeded) .. " planted"
-            end
-        end)
-        plantBusy = false
-        if not ok then
-            plantStatus.Text = "Error: " .. short(err)
-            warn("[BrawlEmpire RCU] Planting failed: " .. tostring(err))
-            if automatic then autoPlant = false end
-        end
-        return ok
-    end
-
-    local function previewPlanting()
-        plantStatus.Text = "Calculating..."
-        local snapshot, why = getMinionPlan()
-        if not snapshot then
-            plantStatus.Text = "Unavailable: " .. short(why)
-            ctx.notify("Plant Minions", short(why), "Error")
-            return
-        end
-        local count = math.min(#snapshot.plan, snapshot.free or #snapshot.plan)
-        plantStatus.Text = "Inventory " .. tostring(snapshot.total)
-            .. " | fits " .. tostring(count)
-            .. " | village " .. tostring(snapshot.placed) .. "/"
-            .. tostring(snapshot.capacity or "?")
-        ctx.notify("Plant Minions", tostring(count) .. " minions fit the current plot/capacity.", "Success")
-    end
-
-    local function toggleAutoPlant()
-        autoPlant = not autoPlant
-        if not autoPlant then
-            plantStatus.Text = "Auto planting OFF"
-            ctx.notify("Plant Minions", "Automatic planting stopped.", "Info")
-            return
-        end
-        ctx.notify("Plant Minions", "Automatic planting enabled; batches are limited to 50.", "Success")
-        task.spawn(function()
-            while autoPlant and player.Parent do
-                plantBatch(50, true)
-                for _ = 1, 60 do
-                    if not autoPlant then break end
-                    task.wait(1)
-                end
-            end
-        end)
-    end
-
-    local function planarDistance(a, b)
-        local x, z = a.X - b.X, a.Z - b.Z
-        return math.sqrt(x * x + z * z)
-    end
-
-    local function createFarmRoute()
-        local p1, p2, p3, p4 = farmCorners[1], farmCorners[2], farmCorners[3], farmCorners[4]
-        local length = math.max(planarDistance(p1, p4), planarDistance(p2, p3))
-        local rows = math.max(1, math.ceil(length / spacing))
-        local route = {}
-        for i = 0, rows do
-            local t = i / rows
-            local a, b = p1:Lerp(p4, t), p2:Lerp(p3, t)
-            if i % 2 == 1 then a, b = b, a end
-            route[#route + 1] = a
-            route[#route + 1] = b
-        end
-        return route
-    end
-
-    local function walkFarmPoint(destination, runId)
-        local humanoid, root = currentCharacter()
-        if not humanoid then return false, "Character unavailable" end
-        if planarDistance(root.Position, destination) > 300 then
-            return false, "Next corner/row is over 300 studs away"
-        end
-        local timeout = planarDistance(root.Position, destination)
-            / math.max(humanoid.WalkSpeed, 8) + 4
-        local elapsed, stuck, previous = 0, 0, root.Position
-        while farmActive and farmGeneration == runId and elapsed < timeout do
-            if planarDistance(root.Position, destination) <= 2.5 then return true end
-            humanoid:MoveTo(destination)
-            task.wait(0.2)
-            elapsed += 0.2
-            if planarDistance(root.Position, previous) < 0.3 then stuck += 0.2 else stuck = 0 end
-            previous = root.Position
-            if stuck >= 1 then
-                humanoid.Jump = true
-                stuck = 0
-            end
-        end
-        if not farmActive or farmGeneration ~= runId then return false, "Stopped" end
-        return planarDistance(root.Position, destination) <= 5, "Could not reach route point"
-    end
-
-    local function stopFarm()
-        farmActive = false
-        farmGeneration += 1
-        local humanoid, root = currentCharacter()
-        if humanoid and root then pcall(function() humanoid:MoveTo(root.Position) end) end
-        renderFarmStatus()
-        ctx.notify("Farm 4/4", "Route stopped.", "Info")
-    end
-
-    local function startFarm()
-        if farmActive then return end
-        if #farmCorners ~= 4 then
-            renderFarmStatus("Cannot start: corners " .. tostring(#farmCorners) .. "/4")
-            ctx.notify("Farm 4/4", "Mark all four corners first.", "Warning")
-            return
-        end
-        farmActive = true
-        farmGeneration += 1
-        local runId = farmGeneration
-        renderFarmStatus()
-        ctx.notify("Farm 4/4", "Zigzag collection route started.", "Success")
-        task.spawn(function()
-            while farmActive and farmGeneration == runId and player.Parent do
-                local route = createFarmRoute()
-                local completed = true
-                for index, point in ipairs(route) do
-                    if not farmActive or farmGeneration ~= runId then return end
-                    renderFarmStatus("RUNNING | pass " .. tostring(index) .. "/" .. tostring(#route))
-                    local reached, why = walkFarmPoint(point, runId)
-                    if not reached then
-                        completed = false
-                        if why ~= "Stopped" then
-                            farmActive = false
-                            renderFarmStatus("Stopped: " .. tostring(why))
-                            ctx.notify("Farm 4/4", tostring(why), "Warning")
-                        end
-                        break
-                    end
-                end
-                if not completed then break end
-                task.wait(1)
-            end
-            renderFarmStatus()
-        end)
-    end
-
-    loadCorners()
-    renderFarmStatus()
-    if #farmCorners > 0 then
-        farmStatus.Text = "STOPPED | Corners " .. tostring(#farmCorners) .. "/4 restored"
-    end
-
-    ui.toggle(left, "Auto Click", "Uses RCU's native ClickController and its unlock checks. EventController also handles nearby meteorites and piñatas on each native click.", clickActive, toggleAutoClick, "activity")
-    ui.action(left, "Preview planting plan", "Preview", previewPlanting, {
-        icon = "scan", desc = "Calculates minion sizes, available cells and village capacity without placing anything.", width = 76,
-    })
-    ui.action(left, "Plant one minion (test)", "Plant 1", function()
-        task.spawn(function() plantBatch(1, false) end)
-    end, { icon = "hand", desc = "Places only one minion using the original placeMinion(itemId, x, z) method.", width = 76 })
-    ui.action(left, "Plant a batch", "Plant", function()
-        task.spawn(function() plantBatch(50, false) end)
-    end, { icon = "hand", desc = "Places up to 50 minions per manual batch, respecting available capacity.", width = 76 })
-    ui.action(left, "Toggle automatic planting", "Auto", toggleAutoPlant, {
-        icon = "repeat", desc = "Checks the inventory once per minute and plants in batches of up to 50. Starts OFF.", width = 76,
-    })
-    ui.action(left, "Mark next farm corner", "Mark", function()
-        if #farmCorners >= 4 then
-            ctx.notify("Farm 4/4", "All four corners are already marked. Clear them to mark again.", "Warning")
-            return
-        end
-        local _, root = currentCharacter()
-        if not root then ctx.notify("Farm 4/4", "Character unavailable.", "Error") return end
-        farmCorners[#farmCorners + 1] = root.Position
-        saveCorners()
-        renderFarmStatus("Corners " .. tostring(#farmCorners) .. "/4 saved")
-        ctx.notify("Farm 4/4", "Corner " .. tostring(#farmCorners) .. "/4 marked.", "Success")
-    end, { icon = "map", desc = "Stand on each plot corner and mark them in clockwise order.", width = 76 })
-    ui.action(left, "Farm spacing: " .. tostring(spacing) .. " studs", "Change", function()
-        local values = { 3, 4, 6, 8, 10 }
-        local nextSpacing = values[1]
-        for index, value in ipairs(values) do
-            if value == spacing then
-                nextSpacing = values[index % #values + 1]
-                break
-            end
-        end
-        spacing = nextSpacing
-        farmHelp.Text = "Four corners " .. tostring(#farmCorners) .. "/4 | spacing " .. tostring(spacing) .. " studs"
-        renderFarmStatus()
-    end, { icon = "list", desc = "Changes the zigzag row spacing. Default is 6 studs, as in v13.", width = 76 })
-    ui.action(left, "Start Farm 4/4", "Start", startFarm, {
-        icon = "play", desc = "Walks the four-corner area in a continuous zigzag. The game collects by character contact; no pickup remote is invoked.", width = 76,
-    })
-    ui.action(left, "Stop Farm", "Stop", stopFarm, {
-        icon = "square", desc = "Cancels the current route and stops character movement.", width = 76,
-    })
-    ui.action(left, "Clear farm corners", "Clear", function()
-        if farmActive then stopFarm() end
-        farmCorners = {}
-        saveCorners()
-        renderFarmStatus("Corners cleared | 0/4")
-        ctx.notify("Farm 4/4", "Saved corners cleared.", "Info")
-    end, { icon = "hand", desc = "Deletes the saved four-corner route.", width = 76 })
-
-    ui.info(left, "Collection behavior", "Farm 4/4 walks over the marked plot in a zigzag. It relies on the game's touch collection behavior; it does not call pickUpMinion.", "shield")
-    ui.info(left, "Planting behavior", "Planting spends minions from inventory. Preview first; use Plant 1 to verify the first placement before a batch.", "shield")
-    ui.action(right, "Refresh minion data", "Refresh", function()
-        local data, why = readData()
-        if not data then
-            addStatus(ui, right, "Minion data", short(why), "database")
-            ctx.notify("Minions", short(why), "Error")
-            return
-        end
-        local inventoryCount, placedCount = 0, 0
-        for _, item in pairs((data.inventory or {}).minion or {}) do
-            inventoryCount += tonumber(item.am) or 1
-        end
-        for _ in pairs(data.minionVillagePlaced or {}) do placedCount += 1 end
-        addStatus(ui, right, "Inventory minions", tostring(inventoryCount), "package")
-        addStatus(ui, right, "Placed minions", tostring(placedCount), "users")
-        addStatus(ui, right, "Farm corners", tostring(#farmCorners) .. "/4", "map")
-        addStatus(ui, right, "Auto Click", clickActive and "ON" or "OFF", "activity")
-        copyDiagnosticsNow(ctx, right, "Minions & Farm")
-        ctx.notify("Minions", "Minion data refreshed.", "Success")
-    end, { icon = "refresh_cw", desc = "Read-only refresh of minion inventory and placed count.", width = 76 })
+    ui.toggle(left, "Auto Click", "Uses RCU's native ClickController, including its upgrade/pass checks.", initial, setAutoClick, "activity")
+    addStatus(ui, right, "Event integration", "Native clicks also trigger meteorite and piñata handlers when nearby.", "calendar_days")
+    addStatus(ui, right, "Minion inventory", tostring((function()
+        local count = 0
+        for _ in pairs((data and data.inventory and data.inventory.minion) or {}) do count += 1 end
+        return count
+    end)()), "package")
+    addStatus(ui, right, "Placed minions", tostring((function()
+        local count = 0
+        for _ in pairs((data and data.minionVillagePlaced) or {}) do count += 1 end
+        return count
+    end)()), "users")
+    ui.info(left, "Minion protection", "Planting, pickup and sale automation are withheld so the Hub cannot spend or move your minions without your explicit approval.", "shield")
 end
+
+
 
 -- Lucide icons: official SVG artwork rasterized to white 64x64 PNG for Roblox ImageLabels.
 -- Source catalog: https://lucide.dev/icons/ (embedded locally; no runtime fetch).
