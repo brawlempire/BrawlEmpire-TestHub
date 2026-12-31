@@ -161,17 +161,13 @@ hub = replace_once(hub,
 hub = hub.replace("local install, reload = ...", "local install, reload = HubUI.install, HubUI.reload")
 assert hub.count("local install, reload = HubUI.install, HubUI.reload") == 1
 
-# Fold the exact runtime RCU overlay into the pinned RCU base at build time.
-rcu_loader = show(RCU_OVERLAY, "Modules/RCU.loader.lua")
-start = rcu_loader.index("local NEW_ACTIVATE = ") + len("local NEW_ACTIVATE = ")
-end = rcu_loader.index("\n\nlocal EDITS = {", start)
-edits_start = end + 2
-edits_end = rcu_loader.index("\n\nlocal function applyOverlay", edits_start)
-rcu_block_start = rcu_loader.index("local NEW_ACTIVATE = ")
-rcu_block = rcu_loader[rcu_block_start:edits_end]
-activate, rcu_edits = extract_rcu(rcu_block)
-rcu = apply_rcu(show(RCU_BASE, "Modules/RCU.module.lua"), activate, rcu_edits)
-assert len(rcu_edits) == 13, "expected all 13 exact RCU overlay edits"
+# Embed the exact RCU module from the checked-out TEST branch.
+# Do not rebuild from pinned historical base/overlay commits: that silently discards
+# functional changes made to Modules/RCU.module.lua on the active TEST branch.
+rcu = show("HEAD", "Modules/RCU.module.lua")
+assert "rebirth-champions-ultimate" in rcu, "checked-out RCU module is missing its registration"
+assert "function MapNav.activate(info, mapController, mapId)" in rcu, "RCU native map navigation implementation missing"
+rcu_edits = 0
 ubg = show(UBG, "Modules/UntitledBoxing.module.lua")
 
 # Register embedded modules directly. Registration completes before Core.Modules.boot().
@@ -264,4 +260,4 @@ for forbidden in ("testhub.lua", "Universal.loader.lua", "RCU.loader.lua", "Unti
 assert artifact.count("local modulesReady = false") == 1
 assert artifact.count("Core.Modules.boot()") == 1
 open("HubV2.native.lua", "w", newline="\n").write(artifact)
-print(f"Generated HubV2.native.lua ({len(artifact)} chars); {len(hub_edits)} Hub edits; {len(rcu_edits)} RCU edits.")
+print(f"Generated HubV2.native.lua ({len(artifact)} chars); {len(hub_edits)} Hub edits; embedded active-branch RCU module.")
