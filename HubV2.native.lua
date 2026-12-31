@@ -4696,6 +4696,7 @@ local function buildFarmRoute(ctx, page)
     -- This deliberately never edits NPC CFrames, ownership or hit registration.
     local lureEnemyName, lureAnchor, lureCurrent, lurePhase = nil, nil, nil, "collect"
     local lureSeen = {}
+    local lureCharacter
     local fastAttackEnabled = ctx.settings.farmFastAttack ~= false
     local bringMobEnabled = ctx.settings.farmBringMob ~= false
 
@@ -5224,6 +5225,14 @@ local function buildFarmRoute(ctx, page)
                 local character = player.Character
                 local humanoid = character and character:FindFirstChildOfClass("Humanoid")
                 local root = character and character:FindFirstChild("HumanoidRootPart")
+                if character and character ~= lureCharacter then
+                    lureCharacter = character
+                    lureEnemyName, lureAnchor, lureCurrent = nil, nil, nil
+                    lurePhase = "collect"
+                    table.clear(lureSeen)
+                    stopTravel()
+                    setFarmNoclip(false)
+                end
                 if not humanoid or humanoid.Health <= 0 or not root then
                     stopTravel()
                     setFarmNoclip(false)
@@ -5243,6 +5252,9 @@ local function buildFarmRoute(ctx, page)
                     local done, total, remaining = questProgress(info, active.Progress)
                     progressLabel.Text = tostring(done) .. " / " .. tostring(total)
                     if #remaining == 0 then
+                        lureEnemyName, lureAnchor, lureCurrent = nil, nil, nil
+                        lurePhase = "collect"
+                        table.clear(lureSeen)
                         stopTravel()
                         setFarmNoclip(false)
                         statusLabel.Text = "Objectives complete · waiting for server reward update"
@@ -5325,6 +5337,9 @@ local function buildFarmRoute(ctx, page)
                         end
                     end
                 else
+                    lureEnemyName, lureAnchor, lureCurrent = nil, nil, nil
+                    lurePhase = "collect"
+                    table.clear(lureSeen)
                     local quest = recommendedQuest(snapshot.level, snapshot.sea, farmGoal)
                     if not quest then
                         stopTravel()
