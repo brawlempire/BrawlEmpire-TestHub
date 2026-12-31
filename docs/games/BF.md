@@ -15,6 +15,7 @@ UniverseId: 994732206. Current ScriptNow observation: the user's active Third Se
 
 - Player overview and refreshable player snapshot.
 - Quest recommendation from the game's own quest catalog (planner only; no quest acceptance yet).
+- Farming route inspector: reads `GuideModule:GetNearestNPC`, the best available Guide level, standard quest targets and live NPC counts; includes a Melee/Sword/Blox Fruit/Gun preference selector. This is route reconnaissance only, not combat automation.
 - Local inventory listing and mastery display.
 - Stat allocation reference and progression summary.
 - ESP for Players, Fruits, Chests, Berries, Flowers, Islands and Mobs, with max distance, distance labels and through-wall outlines. Berries/Flowers depend on collectible instances being present in the current region.
@@ -22,7 +23,7 @@ UniverseId: 994732206. Current ScriptNow observation: the user's active Third Se
 
 ## Pending implementation
 
-- Farm: quest acceptance, Auto Farm Level/Nearest/selected mob, boss selection and farming, mastery modes, chest collection and stop conditions.
+- Farm: quest acceptance, Auto Farm Level/Nearest/selected mob, boss selection and farming, mastery modes, chest collection and stop conditions. The new route inspector is read-only; it does not teleport, move NPCs, expand hitboxes or generate attacks. The standard quest catalog ends at level requirement 2700 (Grand Devotee), so level 2875/secret progression needs a separate live Guide/NPC discovery path.
 - Events: Christmas gift routes, gift box breaking/delivery, stockings, Candy Corn, Santa/Gacha and raid-chip flows.
 - Local settings still needing exact controller mapping: camera shake, damage numbers, ally effects, attack effects, reduced motion and black screen.
 - ESP collectible folders for berries/flowers must be confirmed when those collectibles are actually spawned in the current region.
