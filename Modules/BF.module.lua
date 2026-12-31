@@ -1,6 +1,6 @@
 -- BRAWL EMPIRE | Blox Fruits module (TEST)
--- TEST module: live player data, local ESP, movement and graphics controls; game automation is being added incrementally.
--- No opponent inspection, combat automation, remote invocation, aim assistance or anti-cheat interference.
+-- TEST module: Blox Fruits live data, local ESP, movement, quest routing and standard PvE combat.
+-- Quest acceptance follows the game StartQuest flow; attacks use CombatController, never forged hit registration.
 
 local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
@@ -157,7 +157,7 @@ local function buildHome(ctx, page)
         icon = "refresh", desc = "Re-read your own level, fruit, race and currencies.", width = 78
     })
     ui.info(left, "Game universe", tostring(game.GameId), "globe")
-    ui.info(right, "Fair-play boundary", "No aimbot, silent aim, PvP targeting, automated attacks or anti-cheat bypass.", "shield")
+    ui.info(right, "Fair-play boundary", "PvE uses the game combat controller only; no PvP automation, silent aim, forged hits or anti-cheat bypass.", "shield")
 end
 
 local function buildQuestPlanner(ctx, page)
@@ -198,20 +198,27 @@ local function buildFarmRoute(ctx, page)
     local ui = ctx.ui
     local left, right = makeTab(ctx, page, "Farming", "swords")
     local selectedWeapon = ctx.settings.farmWeapon or "Melee"
+    local farmGoal = ctx.settings.farmGoal or "Level + Beli"
+    local travelSpeed = tonumber(ctx.settings.farmTravelSpeed) or 90
+    local attackRange = tonumber(ctx.settings.farmAttackRange) or 14
     local weaponOptions = { "Melee", "Sword", "Blox Fruit", "Gun" }
+    local goalOptions = { "Level + Beli", "Beli Priority" }
+
     local levelLabel = ui.info(left, "Player level", "Reading…", "activity")
     local seaLabel = ui.info(left, "Detected Sea", "Reading Workspace.MAP…", "waves")
-    local routeLabel = ui.info(left, "Recommended route", "Checking GuideModule…", "map")
+    local questLabel = ui.info(left, "Current quest", "—", "book_open")
+    local routeLabel = ui.info(left, "Recommended quest", "—", "map")
     local npcLabel = ui.info(left, "Quest NPC", "—", "user")
-    local targetLabel = ui.info(left, "Quest targets", "—", "target")
-    local mobLabel = ui.info(right, "Matching NPCs nearby", "—", "users")
-    local routeLevelLabel = ui.info(right, "Guide level", "—", "book_open")
-    local statusLabel = ui.info(right, "Farm status", "Preview only · no movement or combat automation", "shield")
-    local sourceLabel = ui.info(right, "Route source", "GuideModule + current Sea only", "database")
-    ui.info(right, "Beli farming", "Repeatable NPC quests still award Beli at the normal level cap; XP is not the stop condition.", "coins")
-    ui.info(right, "Secret Levels", "The extra 200 levels (2800–3000) come from First Sea Island Secrets, not ordinary NPC quest XP.", "key")
-
+    local targetLabel = ui.info(left, "Target", "—", "target")
+    local progressLabel = ui.info(left, "Quest progress", "—", "list-checks")
+    local beliLabel = ui.info(left, "Beli earned this run", "0", "coins")
+    local statusLabel = ui.info(right, "Farm status", "Stopped", "shield")
+    local routeLevelLabel = ui.info(right, "Quest level", "—", "book_open")
+    local mobLabel = ui.info(right, "Matching NPCs", "—", "users")
+    local rewardLabel = ui.info(right, "Quest reward", "—", "coins")
     local selectedWeaponLabel = ui.info(left, "Selected weapon", selectedWeapon, "swords")
+    local levelCapLabel = ui.info(right, "EXP / Beli mode", "EXP + Beli", "trending-up")
+
     ui.dropdown(left, "Select Weapon", weaponOptions, function(value)
         if table.find(weaponOptions, value) then
             selectedWeapon = value
@@ -220,89 +227,465 @@ local function buildFarmRoute(ctx, page)
             ctx.save()
         end
     end)
+    ui.dropdown(left, "Farm Goal", goalOptions, function(value)
+        if table.find(goalOptions, value) then
+            farmGoal = value
+            ctx.settings.farmGoal = value
+            ctx.save()
+        end
+    end)
+    ui.slider(left, "Attack Range", 8, 60, attackRange, function(value)
+        attackRange = value
+        ctx.settings.farmAttackRange = value
+        ctx.save()
+    end, "target")
+    ui.slider(right, "Travel Speed", 40, 150, travelSpeed, function(value)
+        travelSpeed = value
+        ctx.settings.farmTravelSpeed = value
+        ctx.save()
+    end, "wind")
+
+    local farmEnabled, disposed = false, false
+    local generation = 0
+    local beliAtStart = readSnapshot().beli
+    local travelVelocity, travelGyro, travelRoot
+    local lastAttackAt, lastError = 0, nil
+
+    local function stopTravel()
+        if travelVelocity then pcall(function() travelVelocity:Destroy() end) end
+        if travelGyro then pcall(function() travelGyro:Destroy() end) end
+        travelVelocity, travelGyro, travelRoot = nil, nil, nil
+    end
+
+    local function stopFarm(reason)
+        farmEnabled = false
+        generation = generation + 1
+        stopTravel()
+        statusLabel.Text = reason or "Stopped"
+    end
+
+    local function getGuide()
+        local module = ReplicatedStorage:FindFirstChild("GuideModule")
+        if not module then return nil end
+        local ok, guide = pcall(require, module)
+        if ok and type(guide) == "table" then return guide end
+        return nil
+    end
+
+    local function getGuideData()
+        local module = ReplicatedStorage:FindFirstChild("GuideModule")
+        local dataModule = module and module:FindFirstChild("GuideData")
+        if not dataModule then return nil end
+        local ok, guideData = pcall(require, dataModule)
+        if ok and type(guideData) == "table" then return guideData end
+        return nil
+    end
+
+    local function findNpcForQuest(guide, quest, origin)
+        local bestInfo, bestDistance
+        local npcList = guide and guide.Data and guide.Data.NPCList
+        if type(npcList) ~= "table" then return nil end
+        local questModule = ReplicatedStorage:FindFirstChild("Quests")
+        local questOk, catalog = questModule and pcall(require, questModule)
+        local entries = questOk and catalog and catalog[quest.series]
+        local activeSea = detectSea()
+        if type(entries) ~= "table" or seaForQuestSeries(entries) ~= activeSea then return nil end
+        for _, info in pairs(npcList) do
+            if type(info) == "table" and type(info.Levels) == "table"
+                and table.find(info.Levels, quest.required)
+                and typeof(info.Position) == "Vector3" then
+                local distance = (info.Position - origin).Magnitude
+                if not bestDistance or distance < bestDistance then
+                    bestInfo, bestDistance = info, distance
+                end
+            end
+        end
+        return bestInfo, bestDistance
+    end
+
+    local function activeQuestData()
+        local guideData = getGuideData()
+        return guideData and guideData.Data and guideData.Data.QuestData or nil
+    end
+
+    local function questProgress(info, progress)
+        local done, total, remaining = 0, 0, {}
+        for enemyName, amount in pairs(type(info.Task) == "table" and info.Task or {}) do
+            local required = tonumber(amount) or 0
+            local current = math.clamp(tonumber(progress and progress[enemyName]) or 0, 0, required)
+            done, total = done + current, total + required
+            if current < required then
+                table.insert(remaining, { name = tostring(enemyName), count = required - current })
+            end
+        end
+        table.sort(remaining, function(a, b) return a.name < b.name end)
+        return done, total, remaining
+    end
+
+    local function rootOf(model)
+        return model and (model:FindFirstChild("HumanoidRootPart") or model.PrimaryPart)
+    end
+
+    local function liveTargets(enemyName)
+        local folder, result = workspace:FindFirstChild("Enemies"), {}
+        if not folder then return result end
+        for _, enemy in ipairs(folder:GetChildren()) do
+            local matches = enemy.Name == enemyName
+                or string.sub(enemy.Name, 1, #enemyName + 1) == enemyName .. " "
+            if matches then
+                local hum, root = enemy:FindFirstChildOfClass("Humanoid"), rootOf(enemy)
+                if hum and hum.Health > 0 and root and root:IsA("BasePart") then
+                    table.insert(result, enemy)
+                end
+            end
+        end
+        return result
+    end
+
+    local function nearestModel(models, origin)
+        local best, bestDistance
+        for _, model in ipairs(models) do
+            local root = rootOf(model)
+            if root then
+                local distance = (root.Position - origin).Magnitude
+                if not bestDistance or distance < bestDistance then
+                    best, bestDistance = model, distance
+                end
+            end
+        end
+        return best
+    end
+
+    local function nearestSpawn(enemyName, origin)
+        local worldOrigin = workspace:FindFirstChild("_WorldOrigin")
+        local folder = worldOrigin and worldOrigin:FindFirstChild("EnemySpawns")
+        if not folder then return nil end
+        local best, bestDistance
+        for _, spawn in ipairs(folder:GetChildren()) do
+            if spawn:IsA("BasePart") and string.sub(spawn.Name, 1, #enemyName) == enemyName then
+                local distance = (spawn.Position - origin).Magnitude
+                if not bestDistance or distance < bestDistance then
+                    best, bestDistance = spawn, distance
+                end
+            end
+        end
+        return best
+    end
+
+    local function moveToward(targetPosition, stopDistance)
+        local character = player.Character
+        local root = character and character:FindFirstChild("HumanoidRootPart")
+        if not root or typeof(targetPosition) ~= "Vector3" then
+            stopTravel()
+            return false
+        end
+        if root:FindFirstChild("BE_BF_FlyVelocity") then
+            stopTravel()
+            statusLabel.Text = "Pause: disable manual System Fly while Auto Farm moves"
+            return false
+        end
+        local delta = targetPosition - root.Position
+        local distance = delta.Magnitude
+        if distance <= stopDistance then
+            stopTravel()
+            return true
+        end
+        if travelRoot ~= root then
+            stopTravel()
+            travelRoot = root
+            travelVelocity = Instance.new("BodyVelocity")
+            travelVelocity.Name = "BE_BF_AutoFarmVelocity"
+            travelVelocity.MaxForce = Vector3.new(1000000, 1000000, 1000000)
+            travelVelocity.P = 12000
+            travelVelocity.Parent = root
+            travelGyro = Instance.new("BodyGyro")
+            travelGyro.Name = "BE_BF_AutoFarmGyro"
+            travelGyro.MaxTorque = Vector3.new(1000000, 1000000, 1000000)
+            travelGyro.P = 12000
+            travelGyro.CFrame = root.CFrame
+            travelGyro.Parent = root
+        end
+        local speed = math.min(travelSpeed, math.max(14, distance * 1.4))
+        travelVelocity.Velocity = delta.Unit * speed
+        local flat = Vector3.new(delta.X, 0, delta.Z)
+        if flat.Magnitude > 0.1 then
+            travelGyro.CFrame = CFrame.lookAt(root.Position, root.Position + flat.Unit)
+        end
+        return false
+    end
+
+    local function findWeaponTool()
+        local character = player.Character
+        local backpack = player:FindFirstChildOfClass("Backpack")
+        for _, container in ipairs({ character, backpack }) do
+            if container then
+                for _, item in ipairs(container:GetChildren()) do
+                    if item:IsA("Tool") and item.ToolTip == selectedWeapon then
+                        return item
+                    end
+                end
+            end
+        end
+        return nil
+    end
+
+    local function attackTarget(target)
+        local character = player.Character
+        local humanoid = character and character:FindFirstChildOfClass("Humanoid")
+        local root = character and character:FindFirstChild("HumanoidRootPart")
+        local targetRoot = rootOf(target)
+        if not humanoid or humanoid.Health <= 0 or not root or not targetRoot then return false end
+        local distance = (targetRoot.Position - root.Position).Magnitude
+        local range = selectedWeapon == "Gun" and math.max(attackRange, 35) or attackRange
+        if distance > range then return false end
+
+        local flat = Vector3.new(targetRoot.Position.X - root.Position.X, 0, targetRoot.Position.Z - root.Position.Z)
+        if flat.Magnitude > 0.1 then
+            root.CFrame = CFrame.lookAt(root.Position, root.Position + flat.Unit)
+        end
+
+        local tool = findWeaponTool()
+        if not tool then
+            statusLabel.Text = "No " .. selectedWeapon .. " tool found"
+            return false
+        end
+        if tool.Parent ~= character then
+            pcall(function() humanoid:EquipTool(tool) end)
+            task.wait(0.2)
+        end
+        if tool.Parent ~= character then return false end
+        if os.clock() - lastAttackAt < 0.45 then return true end
+        lastAttackAt = os.clock()
+
+        if selectedWeapon == "Gun" then
+            local click = mouse1click
+            if type(click) ~= "function" then
+                statusLabel.Text = "Gun input unavailable in this executor"
+                return false
+            end
+            click()
+        else
+            local controllers = ReplicatedStorage:FindFirstChild("Controllers")
+            local module = controllers and controllers:FindFirstChild("CombatController")
+            if not module then return false end
+            local ok, combat = pcall(require, module)
+            if not ok or type(combat) ~= "table" or type(combat.Attack) ~= "function" then
+                statusLabel.Text = "Native CombatController unavailable"
+                return false
+            end
+            combat:Attack(tool)
+        end
+        return true
+    end
+
+    local function acceptQuest(quest, npcInfo)
+        local npcFolder = workspace:FindFirstChild("NPCs")
+        local npc = npcFolder and npcFolder:FindFirstChild(npcInfo.NPCName)
+        if not npc then
+            statusLabel.Text = "At quest location · waiting for NPC to stream in"
+            return false
+        end
+        local remotes = ReplicatedStorage:FindFirstChild("Remotes")
+        local talk = remotes and remotes:FindFirstChild("OnTalkToNPC")
+        local comm = remotes and remotes:FindFirstChild("CommF_")
+        if not talk or not comm then
+            statusLabel.Text = "Quest interaction remotes unavailable"
+            return false
+        end
+        talk:FireServer(npc)
+        task.wait(0.2)
+        local ok, result = pcall(function()
+            return comm:InvokeServer("StartQuest", quest.series, quest.index)
+        end)
+        if not ok then
+            statusLabel.Text = "Quest acceptance request failed"
+            return false
+        end
+        if result == 0 then
+            statusLabel.Text = "Quest accepted · tracking objectives"
+            return true
+        elseif result == 3 then
+            statusLabel.Text = "Quest already active · syncing progress"
+            return true
+        elseif result == 2 then
+            statusLabel.Text = "Quest already completed · refreshing route"
+            return false
+        end
+        statusLabel.Text = "Quest not accepted · server response " .. tostring(result)
+        return false
+    end
+
+    local function runFarm(runId)
+        local failures = 0
+        while farmEnabled and not disposed and generation == runId do
+            local ok, err = pcall(function()
+                local snapshot = readSnapshot()
+                levelLabel.Text, seaLabel.Text = tostring(snapshot.level), snapshot.sea
+                beliLabel.Text = tostring(snapshot.beli - beliAtStart)
+                levelCapLabel.Text = snapshot.level >= 2800
+                    and "Normal EXP cap · continuing for Beli"
+                    or (farmGoal == "Beli Priority" and "Beli-per-NPC priority" or "Level + Beli")
+
+                if snapshot.sea == "Unknown" then
+                    stopTravel()
+                    statusLabel.Text = "Sea unknown · farming paused"
+                    return
+                end
+
+                local character = player.Character
+                local humanoid = character and character:FindFirstChildOfClass("Humanoid")
+                local root = character and character:FindFirstChild("HumanoidRootPart")
+                if not humanoid or humanoid.Health <= 0 or not root then
+                    stopTravel()
+                    statusLabel.Text = "Waiting for character respawn"
+                    return
+                end
+
+                local active = activeQuestData()
+                if active and type(active.Info) == "table" then
+                    local info = active.Info
+                    questLabel.Text = tostring(info.Name or active.InternalQuestName or "Active quest")
+                    routeLevelLabel.Text = tostring(info.LevelReq or "—")
+                    rewardLabel.Text = tostring(info.Reward and info.Reward.Beli or 0) .. " Beli"
+                    local done, total, remaining = questProgress(info, active.Progress)
+                    progressLabel.Text = tostring(done) .. " / " .. tostring(total)
+                    if #remaining == 0 then
+                        stopTravel()
+                        statusLabel.Text = "Objectives complete · waiting for server reward update"
+                        return
+                    end
+
+                    local enemyName = remaining[1].name
+                    targetLabel.Text = enemyName
+                    local targets = liveTargets(enemyName)
+                    mobLabel.Text = tostring(#targets) .. " alive"
+                    local target = nearestModel(targets, root.Position)
+                    if target then
+                        local targetRoot = rootOf(target)
+                        local targetPosition = targetRoot.Position
+                        local range = selectedWeapon == "Gun" and math.max(attackRange, 35) or attackRange
+                        if moveToward(targetPosition + Vector3.new(0, 3, 0), range * 0.8) then
+                            local attacked = attackTarget(target)
+                            statusLabel.Text = attacked and ("Attacking " .. enemyName .. " · normal combat") or statusLabel.Text
+                        else
+                            statusLabel.Text = "Moving to " .. enemyName
+                        end
+                    else
+                        local spawn = nearestSpawn(enemyName, root.Position)
+                        if spawn then
+                            moveToward(spawn.Position + Vector3.new(0, 4, 0), 12)
+                            statusLabel.Text = "Waiting for " .. enemyName .. " respawn"
+                        else
+                            stopTravel()
+                            statusLabel.Text = "No live target or spawn point · waiting"
+                        end
+                    end
+                else
+                    local quest = recommendedQuest(snapshot.level, snapshot.sea, farmGoal)
+                    if not quest then
+                        stopTravel()
+                        questLabel.Text, routeLabel.Text = "No repeatable quest found", "—"
+                        statusLabel.Text = "No eligible quest in this Sea"
+                        return
+                    end
+                    routeLabel.Text = quest.name
+                    questLabel.Text = "No active quest"
+                    routeLevelLabel.Text = tostring(quest.required)
+                    targetLabel.Text = quest.targets
+                    rewardLabel.Text = tostring(quest.beli) .. " Beli · " .. tostring(quest.total) .. " NPCs"
+                    progressLabel.Text = "—"
+
+                    local guide = getGuide()
+                    local npcInfo = guide and findNpcForQuest(guide, quest, root.Position)
+                    if not npcInfo or typeof(npcInfo.Position) ~= "Vector3" then
+                        stopTravel()
+                        statusLabel.Text = "Quest giver route unavailable in current Sea"
+                        return
+                    end
+                    npcLabel.Text = tostring(npcInfo.NPCName)
+                    local atNpc = moveToward(npcInfo.Position + Vector3.new(0, 4, 0), 10)
+                    if atNpc then
+                        stopTravel()
+                        acceptQuest(quest, npcInfo)
+                    else
+                        statusLabel.Text = "Moving to " .. tostring(npcInfo.NPCName)
+                    end
+                end
+            end)
+
+            if ok then
+                failures = 0
+            else
+                failures = failures + 1
+                if err ~= lastError then
+                    lastError = tostring(err)
+                    warn("[Brawl Empire BF Farm] " .. lastError)
+                end
+                if failures >= 5 then
+                    stopFarm("Stopped after repeated errors · check game update")
+                    pcall(function() ctx.notify("Auto Farm", "Stopped after 5 consecutive errors.", "Warning") end)
+                    break
+                end
+            end
+            task.wait(0.2)
+        end
+        stopTravel()
+    end
+
+    local function setFarm(value)
+        if value and not disposed then
+            stopFarm("Restarting Auto Farm")
+            farmEnabled = true
+            generation = generation + 1
+            beliAtStart = readSnapshot().beli
+            lastAttackAt = 0
+            local runId = generation
+            statusLabel.Text = "Starting · reading current quest"
+            task.spawn(function() runFarm(runId) end)
+        else
+            stopFarm("Stopped")
+        end
+    end
+
+    ui.toggle(left, "Auto Farm Level / Beli", "Completes repeatable NPC quests in the detected Sea. At level 2800+, keeps farming for Beli.", false, setFarm, "swords")
+    ui.action(left, "Stop Everything", "Stop", function()
+        setFarm(false)
+    end, { icon = "square", desc = "Stops Auto Farm movement and attacks immediately.", width = 84 })
 
     local function refresh()
         local snapshot = readSnapshot()
         levelLabel.Text, seaLabel.Text = tostring(snapshot.level), snapshot.sea
-        local guideModule = ReplicatedStorage:FindFirstChild("GuideModule")
-        local enemiesFolder = workspace:FindFirstChild("Enemies")
-        local root = player.Character and player.Character:FindFirstChild("HumanoidRootPart")
-        if not guideModule or not root then
-            routeLabel.Text, npcLabel.Text, targetLabel.Text = "Guide or character unavailable", "—", "—"
-            mobLabel.Text, routeLevelLabel.Text = "—", "—"
-            return
+        beliLabel.Text = tostring(snapshot.beli - beliAtStart)
+        local quest = recommendedQuest(snapshot.level, snapshot.sea, farmGoal)
+        if quest then
+            routeLabel.Text = quest.name
+            routeLevelLabel.Text = tostring(quest.required)
+            rewardLabel.Text = tostring(quest.beli) .. " Beli · " .. tostring(quest.total) .. " NPCs"
+            targetLabel.Text = quest.targets
+            local guide = getGuide()
+            local root = player.Character and player.Character:FindFirstChild("HumanoidRootPart")
+            local npcInfo = guide and root and findNpcForQuest(guide, quest, root.Position)
+            if npcInfo then npcLabel.Text = tostring(npcInfo.NPCName) end
+        else
+            routeLabel.Text, routeLevelLabel.Text = "No repeatable quest", "—"
         end
-
-        local ok, guide = pcall(require, guideModule)
-        if not ok or type(guide) ~= "table" or type(guide.GetNearestNPC) ~= "function" then
-            routeLabel.Text, npcLabel.Text, targetLabel.Text = "GuideModule unavailable", "—", "—"
-            mobLabel.Text, routeLevelLabel.Text = "—", "—"
-            return
-        end
-
-        local bestLevel
-        pcall(function() bestLevel = guide:GetBestQuestLevel(snapshot.level) end)
-        routeLevelLabel.Text = bestLevel and tostring(bestLevel) or "No standard quest level found"
-
-        local routeOk, route = pcall(function()
-            return guide:GetNearestNPC(root.Position, snapshot.level)
-        end)
-        if not routeOk or type(route) ~= "table" or typeof(route[1]) ~= "Vector3" then
-            routeLabel.Text = "No route returned by GuideModule"
-            npcLabel.Text, targetLabel.Text, mobLabel.Text = "—", "—", "0"
-            return
-        end
-
-        local routePosition = route[1]
-        local npcName = tostring(route[2] or "Unknown NPC")
-        local internalName = tostring(route[4] or "")
-        routeLabel.Text = npcName
-        npcLabel.Text = snapshot.sea .. " · " .. (internalName ~= "" and (npcName .. " · " .. internalName) or npcName)
-        local distance = (routePosition - root.Position).Magnitude
-        statusLabel.Text = "Route available · " .. tostring(math.floor(distance)) .. " studs away"
-
-        local catalogModule = ReplicatedStorage:FindFirstChild("Quests")
-        local questEntries
-        if catalogModule and internalName ~= "" then
-            local catalogOk, catalog = pcall(require, catalogModule)
-            if catalogOk and type(catalog) == "table" then questEntries = catalog[internalName] end
-        end
-        local targets, targetSet = {}, {}
-        for _, quest in ipairs(type(questEntries) == "table" and questEntries or {}) do
-            if tonumber(quest.LevelReq) == tonumber(bestLevel) then
-                for enemyName, amount in pairs(type(quest.Task) == "table" and quest.Task or {}) do
-                    targetSet[enemyName] = true
-                    table.insert(targets, enemyName .. " × " .. tostring(amount))
-                end
-                break
-            end
-        end
-        table.sort(targets)
-        targetLabel.Text = #targets > 0 and table.concat(targets, ", ") or "Target details not present in standard quest catalog"
-
-        local matching, alive = 0, 0
-        if enemiesFolder then
-            for _, enemy in ipairs(enemiesFolder:GetChildren()) do
-                if targetSet[enemy.Name] then
-                    matching += 1
-                    local humanoid = enemy:FindFirstChildOfClass("Humanoid")
-                    if humanoid and humanoid.Health > 0 then alive += 1 end
-                end
-            end
-        end
-        mobLabel.Text = tostring(alive) .. " alive / " .. tostring(matching) .. " present"
     end
 
     refresh()
     local seaConnection = workspace:GetAttributeChangedSignal("MAP"):Connect(refresh)
-    ctx.onUnload(function() pcall(function() seaConnection:Disconnect() end) end)
+    ctx.onUnload(function()
+        disposed = true
+        stopFarm("Module unloaded")
+        pcall(function() seaConnection:Disconnect() end)
+    end)
     ui.action(left, "Refresh live farm route", "Refresh", refresh, {
         icon = "refresh",
-        desc = "Reads the game's own GuideModule route, quest catalog and nearby matching NPCs.",
+        desc = "Reads live Guide NPC data, the repeatable quest catalog and Beli rewards.",
         width = 84
     })
-    ui.info(right, "Automation boundary", "This page does not teleport, accept quests, move NPCs, expand hitboxes or generate attacks.", "shield")
-    ui.info(right, "Update 31 note", "If GuideModule has no route, inspect secret-level progression separately; do not fall back to an obsolete level table.", "info")
+    ui.info(right, "Movement / combat", "Uses local travel and the game's normal CombatController. No NPC manipulation, expanded hitboxes or forged RegisterHit calls.", "shield")
+    ui.info(right, "Respawn handling", "If no target is alive, waits at that enemy's real EnemySpawns location and searches again.", "clock")
+    ui.info(right, "Secret Levels", "Island Secrets remain separate; normal repeatable quests continue for Beli at level cap.", "key")
 end
 
 local function buildInventory(ctx, page)
@@ -875,7 +1258,7 @@ local definition = {
     Tier = "premium",
     GameIds = { 994732206 },
     Icon = "compass",
-    Defaults = { showMastery = true, farmWeapon = "Melee", espMaxDistance = 2500, espShowDistance = true, espThroughWalls = false, walkSpeed = 80, flySpeed = 90, flyMode = "MoveDirection", fpsCap = 60 },
+    Defaults = { showMastery = true, farmWeapon = "Melee", farmGoal = "Level + Beli", farmTravelSpeed = 90, farmAttackRange = 14, espMaxDistance = 2500, espShowDistance = true, espThroughWalls = false, walkSpeed = 80, flySpeed = 90, flyMode = "MoveDirection", fpsCap = 60 },
     Tabs = {
         { Name = "BF Home", Icon = "compass", Build = buildHome },
         { Name = "Visuals / ESP", Icon = "eye", Build = buildVisuals },
