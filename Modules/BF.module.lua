@@ -441,7 +441,7 @@ local function buildFarmRoute(ctx, page)
         return best
     end
 
-    local function moveToward(targetPosition, stopDistance)
+    local function moveToward(targetPosition, stopDistance, preserveRig)
         local character = player.Character
         local root = character and character:FindFirstChild("HumanoidRootPart")
         if not root or typeof(targetPosition) ~= "Vector3" then
@@ -475,6 +475,10 @@ local function buildFarmRoute(ctx, page)
         local delta = destination - root.Position
         local distance = delta.Magnitude
         if distance <= stopDistance then
+            if preserveRig then
+                setFarmNoclip(false)
+                return true
+            end
             stopTravel()
             if altitudeStage or horizontalDistance > 24 then
                 -- Re-evaluate next tick: either cross to the island or begin descending.
@@ -764,7 +768,7 @@ local function buildFarmRoute(ctx, page)
                     if target then
                         local anchor = getLureAnchor(targets, target)
                         local range = selectedWeapon == "Gun" and math.max(attackRange, 35) or attackRange
-                        local arrived = moveToward(anchor + Vector3.new(0, 8, 0), 2.5)
+                        local arrived = moveToward(anchor + Vector3.new(0, 8, 0), 2.5, true)
                         if arrived == nil then
                             return
                         elseif arrived then
