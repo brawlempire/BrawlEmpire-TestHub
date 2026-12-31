@@ -4636,7 +4636,10 @@ local function buildFarmRoute(ctx, page)
     local left, right = makeTab(ctx, page, "Farming", "swords")
     local selectedWeapon = ctx.settings.farmWeapon or "Melee"
     local farmGoal = ctx.settings.farmGoal or "Level + Beli"
-    local travelSpeed = tonumber(ctx.settings.farmTravelSpeed) or 600
+    local savedTravelSpeed = tonumber(ctx.settings.farmTravelSpeed)
+    -- Migrate the previous 250 default once; preserve any newer user-selected value.
+    local travelSpeed = (not savedTravelSpeed or savedTravelSpeed == 250) and 600 or savedTravelSpeed
+    ctx.settings.farmTravelSpeed = travelSpeed
     local attackRange = tonumber(ctx.settings.farmAttackRange) or 14
     local weaponOptions = { "Melee", "Sword", "Blox Fruit", "Gun" }
     local goalOptions = { "Level + Beli", "Beli Priority" }
