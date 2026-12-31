@@ -95,12 +95,21 @@ local function formatEggCost(value)
     return shown .. suffix
 end
 
+local function formatCurrencyName(value)
+    local name = tostring(value or "coins")
+    name = name:gsub("(%l)(%u)", "%1 %2"):gsub("_", " ")
+    return (name:gsub("(%a)([%w']*)", function(first, rest)
+        return first:upper() .. rest
+    end))
+end
+
 local function eggOptionsWithCosts(definitions)
     local entries = {}
     if type(definitions) ~= "table" then return {}, {} end
     for name, definition in pairs(definitions) do
         local cost = type(definition) == "table" and tonumber(definition.cost) or nil
-        entries[#entries + 1] = { name = tostring(name), cost = cost }
+        local currency = type(definition) == "table" and definition.currency or "coins"
+        entries[#entries + 1] = { name = tostring(name), cost = cost, currency = currency }
     end
     table.sort(entries, function(a, b)
         local aHoliday = a.name:lower():find("christmas", 1, true) and a.name:find("2026", 1, true)
@@ -114,7 +123,7 @@ local function eggOptionsWithCosts(definitions)
     local labels, lookup = {}, {}
     for _, entry in ipairs(entries) do
         local costText = entry.cost and formatEggCost(entry.cost) or "Unknown cost"
-        local label = entry.name .. "  —  " .. costText
+        local label = entry.name .. "  —  " .. costText .. " " .. formatCurrencyName(entry.currency)
         labels[#labels + 1] = label
         lookup[label] = entry.name
     end
@@ -1710,7 +1719,19 @@ local function buildEggs(ctx, page)
             selectedMap.Text, selectedPets.Text = "—", "—"
             return
         end
-        selectedMap.Text = tostring(definition.requiredMap or "Unknown")
+        local mapLabel = definition.requiredMap and tostring(definition.requiredMap) or "Unknown"
+        if name == "2027" then
+            mapLabel = "New Year"
+        elseif tonumber(definition.requiredMap) then
+            local mapController = controller("MapController")
+            if mapController then
+                local okMap, info = pcall(function()
+                    return MapNav.info(mapController, tonumber(definition.requiredMap))
+                end)
+                if okMap and info and info.name then mapLabel = info.name end
+            end
+        end
+        selectedMap.Text = mapLabel
         local petCount = 0
         if type(definition.pets) == "table" then
             for _ in pairs(definition.pets) do petCount += 1 end
