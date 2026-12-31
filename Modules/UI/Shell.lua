@@ -90,7 +90,7 @@ return function(api)
 		table.sort(keys, function(a, b) return tabButtons[a].LayoutOrder < tabButtons[b].LayoutOrder end)
 		return keys
 	end
-	-- "rebirth-champions-ultimate" -> "RCU" from the common first word of its tab names
+	-- Module labels are derived from the common first word of their tab names.
 	local function moduleName(id, keys)
 		local word = keys[1] and string.match(tabButtons[keys[1]].Text, "^(%S+) ")
 		for _, key in ipairs(keys) do
