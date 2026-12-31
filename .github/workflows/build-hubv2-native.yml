@@ -80,4 +80,8 @@ jobs:
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
           git add HubV2.native.lua
           git commit -m "Build HubV2.native.lua"
+          # A manual TEST commit may arrive while the build is running.
+          # Rebase the generated artifact commit on the latest TEST branch before pushing.
+          git fetch origin "${GITHUB_REF_NAME}"
+          git rebase "origin/${GITHUB_REF_NAME}"
           git push origin "HEAD:${GITHUB_REF_NAME}"
