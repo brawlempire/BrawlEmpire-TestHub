@@ -4486,40 +4486,39 @@ local function readSnapshot()
     }
 end
 
-local function recommendedQuest(level, activeSea)
+local function recommendedQuest(level, activeSea, goal)
     local module = ReplicatedStorage:FindFirstChild("Quests")
     if not module then return nil end
     local ok, catalog = pcall(require, module)
     if not ok or type(catalog) ~= "table" then return nil end
     local best
-    local seriesNames = {}
-    for series in pairs(catalog) do table.insert(seriesNames, series) end
-    table.sort(seriesNames, function(a, b) return tostring(a) < tostring(b) end)
-    for _, series in ipairs(seriesNames) do
-        local entries = catalog[series]
+    for series, entries in pairs(catalog) do
         if type(entries) == "table" and seaForQuestSeries(entries) == activeSea then
-            for _, quest in ipairs(entries) do
+            for index, quest in ipairs(entries) do
                 local required = tonumber(quest.LevelReq)
-                -- Skip one-time story quests and single-target (boss) quests.
-                local repeatable = quest.MeetsRequirements == nil
-                local total = 0
-                for _, amount in pairs(type(quest.Task) == "table" and quest.Task or {}) do
-                    total = total + (tonumber(amount) or 0)
+                local taskTable = type(quest.Task) == "table" and quest.Task or {}
+                local total, targetText = 0, {}
+                for enemy, amount in pairs(taskTable) do
+                    local count = tonumber(amount) or 0
+                    total = total + count
+                    table.insert(targetText, tostring(enemy) .. " × " .. tostring(count))
                 end
-                if repeatable and total > 1 and required and required <= level and (not best or required > best.required) then
-                    local targetText = {}
-                    for enemy, count in pairs(type(quest.Task) == "table" and quest.Task or {}) do
-                        table.insert(targetText, tostring(enemy) .. " × " .. tostring(count))
+                local beli = tonumber(quest.Reward and quest.Reward.Beli) or 0
+                local repeatable = quest.MeetsRequirements == nil
+                if repeatable and total > 1 and required and required <= level and beli > 0 then
+                    local score = goal == "Beli Priority" and (beli / total) or required
+                    local bestScore = best and best.score or -1
+                    if score > bestScore or (score == bestScore and required > (best and best.required or -1)) then
+                        table.sort(targetText)
+                        best = {
+                            series = tostring(series), index = index,
+                            name = tostring(quest.Name or series), required = required,
+                            targets = #targetText > 0 and table.concat(targetText, ", ") or "See in-game quest",
+                            task = taskTable, total = total,
+                            exp = tonumber(quest.Reward and quest.Reward.Exp) or 0,
+                            beli = beli, score = score,
+                        }
                     end
-                    table.sort(targetText)
-                    best = {
-                        series = tostring(series),
-                        name = tostring(quest.Name or series),
-                        required = required,
-                        targets = #targetText > 0 and table.concat(targetText, ", ") or "See in-game quest",
-                        exp = tonumber(quest.Reward and quest.Reward.Exp) or 0,
-                        beli = tonumber(quest.Reward and quest.Reward.Beli) or 0,
-                    }
                 end
             end
         end
@@ -4573,7 +4572,7 @@ local function buildQuestPlanner(ctx, page)
     local limitation = ui.info(right, "Navigation", "This planner does not accept quests, teleport, attack or claim rewards.", "shield")
     local function refresh()
         local s = readSnapshot()
-        local quest = recommendedQuest(s.level, s.sea)
+        local quest = recommendedQuest(s.level, s.sea, "Level + Beli")
         levelLabel.Text, seaLabel.Text = tostring(s.level), s.sea
         if quest then
             questLabel.Text = quest.name
