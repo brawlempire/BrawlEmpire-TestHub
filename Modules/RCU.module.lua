@@ -1,5 +1,6 @@
 -- BRAWL EMPIRE | Rebirth Champions: Ultimate module
--- API 1 | PlaceId restricted | English-first | safe, explicit actions only
+-- API 1 | PlaceId restricted | English-first | native, user-controlled automations
+-- CI compiles this source module separately from the generated native Hub.
 -- Load after the Brawl Empire hub has exposed getgenv().BrawlEmpire.
 
 local env = (getgenv and getgenv()) or _G
