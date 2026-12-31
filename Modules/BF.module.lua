@@ -152,6 +152,8 @@ local function buildHome(ctx, page)
         equipped.Text = tostring(#s.tools)
     end
     refresh()
+    local seaConnection = workspace:GetAttributeChangedSignal("MAP"):Connect(refresh)
+    ctx.onUnload(function() pcall(function() seaConnection:Disconnect() end) end)
     ui.action(left, "Refresh player snapshot", "Refresh", refresh, {
         icon = "refresh", desc = "Re-read your own level, fruit, race and currencies.", width = 78
     })
@@ -185,6 +187,8 @@ local function buildQuestPlanner(ctx, page)
         end
     end
     refresh()
+    local seaConnection = workspace:GetAttributeChangedSignal("MAP"):Connect(refresh)
+    ctx.onUnload(function() pcall(function() seaConnection:Disconnect() end) end)
     ui.action(left, "Refresh quest recommendation", "Refresh", refresh, {
         icon = "refresh", desc = "Highest repeatable, non-boss quest at or below your level.", width = 82
     })
@@ -291,6 +295,8 @@ local function buildFarmRoute(ctx, page)
     end
 
     refresh()
+    local seaConnection = workspace:GetAttributeChangedSignal("MAP"):Connect(refresh)
+    ctx.onUnload(function() pcall(function() seaConnection:Disconnect() end) end)
     ui.action(left, "Refresh live farm route", "Refresh", refresh, {
         icon = "refresh",
         desc = "Reads the game's own GuideModule route, quest catalog and nearby matching NPCs.",
@@ -869,7 +875,6 @@ local definition = {
     Api = 1,
     Tier = "premium",
     GameIds = { 994732206 },
-    PlaceIds = { 100117331123089 },
     Icon = "compass",
     Defaults = { showMastery = true, farmWeapon = "Melee", espMaxDistance = 2500, espShowDistance = true, espThroughWalls = false, walkSpeed = 80, flySpeed = 90, flyMode = "MoveDirection", fpsCap = 60 },
     Tabs = {
