@@ -4636,7 +4636,7 @@ local function buildFarmRoute(ctx, page)
     local left, right = makeTab(ctx, page, "Farming", "swords")
     local selectedWeapon = ctx.settings.farmWeapon or "Melee"
     local farmGoal = ctx.settings.farmGoal or "Level + Beli"
-    local travelSpeed = tonumber(ctx.settings.farmTravelSpeed) or 90
+    local travelSpeed = tonumber(ctx.settings.farmTravelSpeed) or 250
     local attackRange = tonumber(ctx.settings.farmAttackRange) or 14
     local weaponOptions = { "Melee", "Sword", "Blox Fruit", "Gun" }
     local goalOptions = { "Level + Beli", "Beli Priority" }
@@ -4676,7 +4676,7 @@ local function buildFarmRoute(ctx, page)
         ctx.settings.farmAttackRange = value
         ctx.save()
     end, "target")
-    ui.slider(right, "Travel Speed", 40, 150, travelSpeed, function(value)
+    ui.slider(right, "Travel Speed", 80, 400, travelSpeed, function(value)
         travelSpeed = value
         ctx.settings.farmTravelSpeed = value
         ctx.save()
@@ -5770,7 +5770,7 @@ local definition = {
     Tier = "premium",
     GameIds = { 994732206 },
     Icon = "compass",
-    Defaults = { showMastery = true, farmWeapon = "Melee", farmGoal = "Level + Beli", farmTravelSpeed = 90, farmAttackRange = 14, espMaxDistance = 2500, espShowDistance = true, espThroughWalls = false, walkSpeed = 80, flySpeed = 90, flyMode = "MoveDirection", fpsCap = 60 },
+    Defaults = { showMastery = true, farmWeapon = "Melee", farmGoal = "Level + Beli", farmTravelSpeed = 250, farmAttackRange = 14, espMaxDistance = 2500, espShowDistance = true, espThroughWalls = false, walkSpeed = 80, flySpeed = 90, flyMode = "MoveDirection", fpsCap = 60 },
     Tabs = {
         { Name = "BF Home", Icon = "compass", Build = buildHome },
         { Name = "Visuals / ESP", Icon = "eye", Build = buildVisuals },
