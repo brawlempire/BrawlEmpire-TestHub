@@ -452,22 +452,29 @@ local function buildFarmRoute(ctx, page)
         end
 
         -- Cruise above the destination before crossing the sea; descend only near the island/NPC.
+        -- Reaching the altitude waypoint is NOT reaching the NPC: keep the route alive
+        -- and continue horizontally before reporting arrival.
         local horizontal = Vector3.new(targetPosition.X - root.Position.X, 0, targetPosition.Z - root.Position.Z)
         local horizontalDistance = horizontal.Magnitude
-        local destination = targetPosition
-        if horizontalDistance > 24 then
-            local cruiseY = math.max(targetPosition.Y + 85, root.Position.Y)
-            if root.Position.Y < cruiseY - 7 then
-                destination = Vector3.new(root.Position.X, cruiseY, root.Position.Z)
-            else
-                destination = Vector3.new(targetPosition.X, cruiseY, targetPosition.Z)
-            end
+        local cruiseY = math.max(targetPosition.Y + 85, root.Position.Y)
+        local altitudeStage = horizontalDistance > 24 and root.Position.Y < cruiseY - 7
+        local destination
+        if altitudeStage then
+            destination = Vector3.new(root.Position.X, cruiseY, root.Position.Z)
+        elseif horizontalDistance > 24 then
+            destination = Vector3.new(targetPosition.X, cruiseY, targetPosition.Z)
+        else
+            destination = targetPosition
         end
 
         local delta = destination - root.Position
         local distance = delta.Magnitude
         if distance <= stopDistance then
             stopTravel()
+            if altitudeStage or horizontalDistance > 24 then
+                -- Re-evaluate next tick: either cross to the island or begin descending.
+                return false
+            end
             setFarmNoclip(false)
             return true
         end
@@ -533,11 +540,19 @@ local function buildFarmRoute(ctx, page)
             return false
         end
         if tool.Parent ~= character then
-            pcall(function() humanoid:EquipTool(tool) end)
-            task.wait(0.2)
+            statusLabel.Text = "Equipping " .. tool.Name
+            local equipped, equipError = pcall(function() humanoid:EquipTool(tool) end)
+            if not equipped then
+                statusLabel.Text = "Equip failed: " .. tostring(equipError)
+                return false
+            end
+            task.wait(0.35)
         end
-        if tool.Parent ~= character then return false end
-        if os.clock() - lastAttackAt < 0.45 then return true end
+        if tool.Parent ~= character then
+            statusLabel.Text = "Waiting for " .. tool.Name .. " to equip"
+            return false
+        end
+        if os.clock() - lastAttackAt < 0.35 then return true end
         lastAttackAt = os.clock()
 
         if selectedWeapon == "Gun" then
@@ -556,7 +571,13 @@ local function buildFarmRoute(ctx, page)
                 statusLabel.Text = "Native CombatController unavailable"
                 return false
             end
-            combat:Attack(tool)
+            local attackOk, attackError = pcall(function()
+                combat:Attack(tool)
+            end)
+            if not attackOk then
+                statusLabel.Text = "CombatController error: " .. tostring(attackError)
+                return false
+            end
         end
         return true
     end
