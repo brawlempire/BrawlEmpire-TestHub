@@ -173,45 +173,9 @@ end
 local function makeTab(ctx, page, name, iconName)
     local ui = ctx.ui
     local left = ui.section(page.left, name, iconName)
-    local right = ui.section(page.right, "Live diagnostics", "activity")
-    ui.action(right, "Copy Diagnostics", "Copy", function()
-        local lines = {
-            "BRAWL EMPIRE | RCU diagnostics",
-            "Module: " .. tostring(ctx.name) .. " (" .. tostring(ctx.version) .. ")",
-            "PlaceId: " .. tostring(game.PlaceId),
-            "UniverseId: " .. tostring(game.GameId),
-            "Timestamp UTC: " .. os.date("!%Y-%m-%dT%H:%M:%SZ"),
-        }
-        local executor = "Unknown"
-        if type(identifyexecutor) == "function" then
-            local ok, name, version = pcall(identifyexecutor)
-            if ok then executor = tostring(name) .. (version and (" " .. tostring(version)) or "") end
-        end
-        lines[#lines + 1] = "Executor: " .. executor
-        lines[#lines + 1] = "Tab: " .. tostring(name)
-        lines[#lines + 1] = "--- Visible diagnostic values ---"
-        for _, object in ipairs(right:GetDescendants()) do
-            if object:IsA("TextLabel") and object.Text ~= "" and object.Text ~= "Copy" then
-                lines[#lines + 1] = object.Text
-            end
-        end
-        local payload = table.concat(lines, "\n")
-        local clipboard = clipboardFunction()
-        if not clipboard then
-            ctx.notify("Diagnostics", "Clipboard is not supported by this executor.", "Warning")
-            return
-        end
-        local ok, err = pcall(clipboard, payload)
-        if ok then
-            ctx.notify("Diagnostics", "Diagnostics copied to clipboard.", "Success")
-        else
-            ctx.notify("Diagnostics", "Clipboard copy failed: " .. short(err), "Error")
-        end
-    end, { icon = "copy", desc = "Copies this tab's visible diagnostics. No player identifiers or secrets.", width = 76 })
+    local right = ui.section(page.right, "Status", "activity")
     return left, right
-end
-
-local function addStatus(ui, parent, title, value, iconName)
+endlocal function addStatus(ui, parent, title, value, iconName)
     ui.info(parent, title, value or "Unavailable", iconName)
 end
 
@@ -2580,41 +2544,264 @@ end
 
 local function buildMining(ctx, page)
     local ui = ctx.ui
-    local left, right = makeTab(ctx, page, "Mining Assistant", "pickaxe")
-    ui.action(left, "Check mining interfaces", "Scan", function()
-        local names = { "MiningController", "MineController", "MiningService", "Mining" }
-        local found = {}
-        for _, name in ipairs(names) do
-            local obj = controller(name)
-            if obj then found[#found + 1] = name end
-            local svc = service(name)
-            if svc then found[#found + 1] = name .. " service" end
+    local left, right = makeTab(ctx, page, "Automation", "pickaxe")
+    local mineStatus = ui.info(left, "Auto Mine", "OFF", "pickaxe")
+    local treeStatus = ui.info(left, "Auto Tree", "OFF", "tree-pine")
+    local farmStatus = ui.info(left, "Auto Farm Claim", "OFF", "sprout")
+    local autoMine, autoTree, autoFarm = false, false, false
+    local function stopMine()
+        autoMine = false
+        local O = controller("OreController")
+        if O then
+            if O._currentOre then
+                pcall(function() O:cancelAutoDamageOre() end)
+            else
+                O._selectedOre = nil
+                local character = player.Character
+                local humanoid = character and character:FindFirstChildOfClass("Humanoid")
+                local root = character and character:FindFirstChild("HumanoidRootPart")
+                if humanoid and root then humanoid:MoveTo(root.Position) end
+            end
         end
-        addStatus(ui, right, "Detected interfaces", #found > 0 and table.concat(found, ", ") or "No known mining interface", "search")
-        copyDiagnosticsNow(ctx, right, "Mining")
-        ctx.notify("Mining", "Interface scan complete", "Success")
-    end, { icon = "scan", desc = "Read-only interface discovery; no mining actions are sent.", width = 76 })
-    addStatus(ui, left, "Status", "Waiting for verified mining controller, resources, and task schema.", "activity")
-end
-
-local function buildDungeon(ctx, page)
+        mineStatus.Text = "OFF"
+    end
+    local function stopTree()
+        autoTree = false
+        local T = controller("TreeController")
+        if T then pcall(function() T:cancelAutoDamageTree() end) end
+        treeStatus.Text = "OFF"
+    end
+    local function stopFarm()
+        autoFarm = false
+        farmStatus.Text = "OFF"
+    end
+    ui.toggle(left, "Auto Mine", "Mines the nearest loaded ore using RCU's native OreController. Requires an equipped pickaxe.", false, function(enabled)
+        if not enabled then stopMine() return end
+        local O, why = controller("OreController")
+        local data = readData()
+        if not O or not data then
+            mineStatus.Text = "Unavailable"
+            ctx.notify("Auto Mine", short(why or "Player data unavailable"), "Error")
+            return
+        end
+        if not data.isPickaxeEquipped then
+            mineStatus.Text = "Equip a pickaxe"
+            ctx.notify("Auto Mine", "Equip your pickaxe in RCU first.", "Warning")
+            return
+        end
+        autoMine = true
+        mineStatus.Text = "ON · searching"
+        task.spawn(function()
+            while autoMine and player.Parent do
+                local character = player.Character
+                local root = character and character:FindFirstChild("HumanoidRootPart")
+                local current = O._currentOre
+                if current and not current.Parent then
+                    O._currentOre, O._selectedOre = nil, nil
+                    current = nil
+                end
+                if not current and root then
+                    local best, bestDistance
+                    for _, candidate in ipairs(CollectionService:GetTagged("Ore")) do
+                        if candidate:IsDescendantOf(workspace) and candidate.PrimaryPart then
+                            local ok, strong = pcall(function() return O:isStrongEnough(candidate) end)
+                            if ok and strong then
+                                local distance = (candidate.PrimaryPart.Position - root.Position).Magnitude
+                                if not bestDistance or distance < bestDistance then best, bestDistance = candidate, distance end
+                            end
+                        end
+                    end
+                    if best then
+                        local ok, err = pcall(function() O:moveToOre(best) end)
+                        if not ok then
+                            mineStatus.Text = "Error"
+                            ctx.notify("Auto Mine", short(err), "Error")
+                            stopMine()
+                            break
+                        end
+                    else
+                        mineStatus.Text = "ON · no eligible ore"
+                    end
+                elseif current then
+                    mineStatus.Text = "ON · mining"
+                end
+                task.wait(0.8)
+            end
+        end)
+    end, "pickaxe")
+    ui.toggle(left, "Auto Tree", "Selects the nearest living tree and uses the game's native axe damage cycle. Requires an equipped axe.", false, function(enabled)
+        if not enabled then stopTree() return end
+        local T, why = controller("TreeController")
+        local data = readData()
+        if not T or not data then
+            treeStatus.Text = "Unavailable"
+            ctx.notify("Auto Tree", short(why or "Player data unavailable"), "Error")
+            return
+        end
+        if not data.isAxeEquipped then
+            treeStatus.Text = "Equip an axe"
+            ctx.notify("Auto Tree", "Equip your axe in RCU first.", "Warning")
+            return
+        end
+        autoTree = true
+        treeStatus.Text = "ON · searching"
+        task.spawn(function()
+            while autoTree and player.Parent do
+                local character = player.Character
+                local root = character and character:FindFirstChild("HumanoidRootPart")
+                local current = T._currentTree
+                if current and not current.Parent then
+                    T._currentTree, T._selectedTree = nil, nil
+                    current = nil
+                end
+                if not current and root then
+                    local best, bestDistance
+                    local fresh = readData()
+                    for _, candidate in ipairs(CollectionService:GetTagged("Tree")) do
+                        if candidate:IsDescendantOf(workspace) and candidate:FindFirstChildWhichIsA("Model") then
+                            local groupId, treeId = candidate:GetAttribute("groupId"), candidate:GetAttribute("treeId")
+                            local record = fresh and fresh.trees and fresh.trees[groupId] and fresh.trees[groupId][treeId]
+                            local ok, strong = pcall(function() return T:isStrongEnough(candidate) end)
+                            if record and (tonumber(record.hp) or 0) > 0 and ok and strong then
+                                local model = candidate:FindFirstChildWhichIsA("Model")
+                                local part = model and model.PrimaryPart
+                                if part then
+                                    local distance = (part.Position - root.Position).Magnitude
+                                    if not bestDistance or distance < bestDistance then best, bestDistance = candidate, distance end
+                                end
+                            end
+                        end
+                    end
+                    if best then
+                        local ok, err = pcall(function() T:moveToTree(best) end)
+                        if not ok then
+                            treeStatus.Text = "Error"
+                            ctx.notify("Auto Tree", short(err), "Error")
+                            stopTree()
+                            break
+                        end
+                    else
+                        treeStatus.Text = "ON · no eligible tree"
+                    end
+                elseif current then
+                    treeStatus.Text = "ON · chopping"
+                end
+                task.wait(0.9)
+            end
+        end)
+    end, "tree-pine")
+    ui.toggle(left, "Auto Farm Claim", "Claims only unlocked farms whose native cooldown has finished and which are currently in range.", false, function(enabled)
+        if not enabled then stopFarm() return end
+        local F, why = controller("FarmController")
+        local S, serviceWhy = service("FarmService")
+        if not F or not S then
+            farmStatus.Text = "Unavailable"
+            ctx.notify("Auto Farm", short(why or serviceWhy or "Farm service unavailable"), "Error")
+            return
+        end
+        autoFarm = true
+        farmStatus.Text = "ON · checking plots"
+        task.spawn(function()
+            while autoFarm and player.Parent do
+                local data = readData()
+                if data and data.farms then
+                    for _, plot in ipairs(CollectionService:GetTagged("Farm")) do
+                        if not autoFarm then break end
+                        if plot:IsDescendantOf(workspace) then
+                            local id = plot:GetAttribute("farmId")
+                            local owned = id and data.farms[id]
+                            if owned then
+                                local ok, eligible = pcall(function() return F:canUpdate(plot) end)
+                                local okTime, remaining = pcall(function() return F:getTimeLeft(id) end)
+                                if ok and eligible and okTime and tonumber(remaining) and remaining <= 0 then
+                                    local claimed, result = pcall(function() return S:claim(id) end)
+                                    if claimed and result == "success" then
+                                        farmStatus.Text = "ON · claimed " .. tostring(id)
+                                    elseif not claimed then
+                                        farmStatus.Text = "ON · claim retry"
+                                    end
+                                end
+                            end
+                        end
+                    end
+                end
+                task.wait(1.5)
+            end
+        end)
+    end, "sprout")
+    ctx.onUnload(function()
+        stopMine()
+        stopTree()
+        stopFarm()
+    end)
+    addStatus(ui, right, "OreController", "Native moveToOre / autoDamageOre / cancelAutoDamageOre", "pickaxe")
+    addStatus(ui, right, "TreeController", "Native moveToTree / autoDamageTree / cancelAutoDamageTree", "tree-pine")
+    addStatus(ui, right, "FarmController", "Native cooldown + FarmService:claim", "sprout")
+    ui.info(left, "Safety", "The switches do not buy upgrades or spend currencies. They do harvest available world resources and farm rewards while enabled.", "shield")
+endlocal function buildDungeon(ctx, page)
     local ui = ctx.ui
-    local left, right = makeTab(ctx, page, "Dungeon Assistant", "castle")
-    ui.action(left, "Check dungeon interfaces", "Scan", function()
-        local names = { "DungeonController", "DungeonService", "MinigameController", "AdventureController" }
-        local found = {}
-        for _, name in ipairs(names) do
-            if controller(name) then found[#found + 1] = name end
-            if service(name) then found[#found + 1] = name .. " service" end
-        end
-        addStatus(ui, right, "Detected interfaces", #found > 0 and table.concat(found, ", ") or "No known dungeon interface", "search")
-        copyDiagnosticsNow(ctx, right, "Dungeons")
-        ctx.notify("Dungeon Assistant", "Interface scan complete", "Success")
-    end, { icon = "scan", desc = "Read-only interface discovery; no dungeon actions are sent.", width = 76 })
-    addStatus(ui, left, "Status", "Waiting for verified dungeon activities, cooldowns, and rewards.", "activity")
-end
-
-local function buildEvents(ctx, page)
+    local left, right = makeTab(ctx, page, "Dungeon Automation", "castle")
+    local state = ui.info(left, "Auto Dungeon", "Checking...", "activity")
+    local D, why = controller("DungeonController")
+    local function readDungeonData()
+        local data = readData()
+        if not data then return nil end
+        return data
+    end
+    local initial = readDungeonData()
+    local unlocked = initial and initial.dungeonUpgrades and initial.dungeonUpgrades.autoDungeon ~= nil
+    local active = initial and initial.autoDungeon == true or false
+    state.Text = unlocked and (active and "ON" or "OFF") or "Locked · upgrade required"
+    if unlocked then
+        ui.toggle(left, "Auto Dungeon", "Lets RCU automatically start the next dungeon after completion. This can consume dungeon tickets.", active, function(enabled)
+            local fresh = readDungeonData()
+            if not fresh then
+                state.Text = "Data unavailable"
+                ctx.notify("Auto Dungeon", "Could not verify your current dungeon setting.", "Error")
+                return
+            end
+            if enabled and not (fresh.dungeonUpgrades and fresh.dungeonUpgrades.autoDungeon ~= nil) then
+                state.Text = "Locked"
+                ctx.notify("Auto Dungeon", "The Auto Dungeon upgrade is not unlocked.", "Warning")
+                return
+            end
+            if fresh.autoDungeon ~= enabled then
+                local ok, serviceObject = pcall(function() return service("DungeonService") end)
+                if not ok or not serviceObject or not serviceObject.toggleAutoDungeon then
+                    state.Text = "Unavailable"
+                    ctx.notify("Auto Dungeon", "Native DungeonService toggle is unavailable.", "Error")
+                    return
+                end
+                local fired, err = pcall(function() serviceObject.toggleAutoDungeon:Fire() end)
+                if not fired then
+                    state.Text = "Error"
+                    ctx.notify("Auto Dungeon", short(err), "Error")
+                    return
+                end
+            end
+            task.spawn(function()
+                local deadline = os.clock() + 4
+                local confirmed
+                repeat
+                    task.wait(0.2)
+                    local latest = readDungeonData()
+                    if latest and latest.autoDungeon == enabled then confirmed = true break end
+                until os.clock() >= deadline
+                local latest = readDungeonData()
+                state.Text = latest and (latest.autoDungeon and "ON" or "OFF") or "Unknown"
+                if confirmed then
+                    ctx.notify("Auto Dungeon", enabled and "Enabled. The game may spend tickets on future runs." or "Disabled.", "Success")
+                else
+                    ctx.notify("Auto Dungeon", "The server did not confirm the requested state.", "Warning")
+                end
+            end)
+        end, "castle")
+    end
+    addStatus(ui, right, "DungeonController", D and "Loaded" or short(why), "activity")
+    addStatus(ui, right, "Current run", initial and tostring(initial.isInDungeon == true) or "Unknown", "castle")
+    addStatus(ui, right, "Auto Dungeon upgrade", unlocked and "Unlocked" or "Locked", "shield")
+    ui.info(left, "Ticket protection", "Auto Dungeon is intentionally opt-in. It may consume tickets after each completed run.", "shield")
+endlocal function buildEvents(ctx, page)
     local ui = ctx.ui
     local left, right = makeTab(ctx, page, "Event Manager", "calendar_days")
     ui.action(left, "Check event data", "Scan", function()
