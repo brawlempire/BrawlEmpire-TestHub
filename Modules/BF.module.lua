@@ -249,7 +249,7 @@ local function buildFarmRoute(ctx, page)
     local generation = 0
     local beliAtStart = readSnapshot().beli
     local travelVelocity, travelGyro, travelRoot
-    local lastAttackAt, lastError = 0, nil
+    local lastAttackAt, lastError, lastQuestAttempt = 0, nil, 0
 
     local function stopTravel()
         if travelVelocity then pcall(function() travelVelocity:Destroy() end) end
@@ -493,6 +493,8 @@ local function buildFarmRoute(ctx, page)
             statusLabel.Text = "Quest giver is not in interaction range yet"
             return false
         end
+        if os.clock() - lastQuestAttempt < 2.5 then return false end
+        lastQuestAttempt = os.clock()
         local remotes = ReplicatedStorage:FindFirstChild("Remotes")
         local talk = remotes and remotes:FindFirstChild("OnTalkToNPC")
         local comm = remotes and remotes:FindFirstChild("CommF_")
@@ -661,7 +663,7 @@ local function buildFarmRoute(ctx, page)
     end
 
     ui.toggle(left, "Auto Farm Level / Beli", "Completes repeatable NPC quests in the detected Sea. At level 2800+, keeps farming for Beli.", false, setFarm, "swords")
-    ui.action(left, "Stop Everything", "Stop", function()
+    ui.action(left, "Stop Auto Farm", "Stop", function()
         setFarm(false)
     end, { icon = "square", desc = "Stops Auto Farm movement and attacks immediately.", width = 84 })
 
@@ -698,6 +700,8 @@ local function buildFarmRoute(ctx, page)
     })
     ui.info(right, "Movement / combat", "Uses local travel and the game's normal CombatController. No NPC manipulation, expanded hitboxes or forged RegisterHit calls.", "shield")
     ui.info(right, "Respawn handling", "If no target is alive, waits at that enemy's real EnemySpawns location and searches again.", "clock")
+    ui.info(right, "Gun note", "Gun M1 uses normal click input; keep the camera aimed at the NPC yourself.", "crosshair")
+    ui.info(right, "Travel note", "Uses local movement physics only; no collision bypass or server validation override.", "wind")
     ui.info(right, "Secret Levels", "Island Secrets remain separate; normal repeatable quests continue for Beli at level cap.", "key")
 end
 
