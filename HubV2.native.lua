@@ -4417,6 +4417,28 @@ local function dataFolder()
     return player:FindFirstChild("Data")
 end
 
+-- Live-verified in Blox Fruits: Workspace attribute MAP reports "Sea3".
+-- Never infer the active sea from level; over-levelled players can remain in earlier seas.
+local function detectSea()
+    local raw = workspace:GetAttribute("MAP")
+    if type(raw) ~= "string" then return "Unknown" end
+    local compact = string.lower(string.gsub(raw, "[%s_%-]", ""))
+    if compact == "sea1" or compact == "firstsea" then return "Sea 1" end
+    if compact == "sea2" or compact == "secondsea" then return "Sea 2" end
+    if compact == "sea3" or compact == "thirdsea" then return "Sea 3" end
+    return "Unknown"
+end
+
+local function seaForQuestSeries(entries)
+    local highest = 0
+    for _, quest in ipairs(type(entries) == "table" and entries or {}) do
+        highest = math.max(highest, tonumber(quest.LevelReq) or 0)
+    end
+    if highest <= 700 then return "Sea 1" end
+    if highest <= 1500 then return "Sea 2" end
+    return "Sea 3"
+end
+
 local function readSnapshot()
     local data = dataFolder()
     local stats = data and data:FindFirstChild("Stats")
@@ -4451,6 +4473,7 @@ local function readSnapshot()
     end
     return {
         level = tonumber(valueAt(data, "Level", 0)) or 0,
+        sea = detectSea(),
         beli = tonumber(valueAt(data, "Beli", 0)) or 0,
         fragments = tonumber(valueAt(data, "Fragments", 0)) or 0,
         race = tostring(valueAt(data, "Race", "Unknown")),
@@ -4463,7 +4486,7 @@ local function readSnapshot()
     }
 end
 
-local function recommendedQuest(level)
+local function recommendedQuest(level, activeSea)
     local module = ReplicatedStorage:FindFirstChild("Quests")
     if not module then return nil end
     local ok, catalog = pcall(require, module)
@@ -4474,7 +4497,7 @@ local function recommendedQuest(level)
     table.sort(seriesNames, function(a, b) return tostring(a) < tostring(b) end)
     for _, series in ipairs(seriesNames) do
         local entries = catalog[series]
-        if type(entries) == "table" then
+        if type(entries) == "table" and seaForQuestSeries(entries) == activeSea then
             for _, quest in ipairs(entries) do
                 local required = tonumber(quest.LevelReq)
                 -- Skip one-time story quests and single-target (boss) quests.
@@ -4513,6 +4536,7 @@ local function buildHome(ctx, page)
     local ui = ctx.ui
     local left, right = makeTab(ctx, page, "Blox Fruits", "compass")
     local level = ui.info(left, "Level", "Reading…", "activity")
+    local sea = ui.info(left, "Detected Sea", "Reading Workspace.MAP…", "waves")
     local fruit = ui.info(left, "Blox Fruit", "Reading…", "flame")
     local race = ui.info(left, "Race", "Reading…", "users")
     local beli = ui.info(left, "Beli", "Reading…", "coins")
@@ -4522,11 +4546,13 @@ local function buildHome(ctx, page)
     local safety = ui.info(right, "Module scope", "Read-only game data and planning tools.", "shield")
     local function refresh()
         local s = readSnapshot()
-        level.Text, fruit.Text, race.Text = tostring(s.level), s.fruit, s.race
+        level.Text, sea.Text, fruit.Text, race.Text = tostring(s.level), s.sea, s.fruit, s.race
         beli.Text, fragments.Text, mastery.Text = tostring(s.beli), tostring(s.fragments), tostring(s.fruitMastery)
         equipped.Text = tostring(#s.tools)
     end
     refresh()
+    local seaConnection = workspace:GetAttributeChangedSignal("MAP"):Connect(refresh)
+    ctx.onUnload(function() pcall(function() seaConnection:Disconnect() end) end)
     ui.action(left, "Refresh player snapshot", "Refresh", refresh, {
         icon = "refresh", desc = "Re-read your own level, fruit, race and currencies.", width = 78
     })
@@ -4538,6 +4564,7 @@ local function buildQuestPlanner(ctx, page)
     local ui = ctx.ui
     local left, right = makeTab(ctx, page, "Quest Planner", "map")
     local levelLabel = ui.info(left, "Your level", "Reading…", "activity")
+    local seaLabel = ui.info(left, "Active Sea", "Reading Workspace.MAP…", "waves")
     local questLabel = ui.info(left, "Suggested quest", "Reading catalog…", "book_open")
     local requirementLabel = ui.info(left, "Required level", "—", "info")
     local targetsLabel = ui.info(left, "Targets", "—", "target")
@@ -4546,8 +4573,8 @@ local function buildQuestPlanner(ctx, page)
     local limitation = ui.info(right, "Navigation", "This planner does not accept quests, teleport, attack or claim rewards.", "shield")
     local function refresh()
         local s = readSnapshot()
-        local quest = recommendedQuest(s.level)
-        levelLabel.Text = tostring(s.level)
+        local quest = recommendedQuest(s.level, s.sea)
+        levelLabel.Text, seaLabel.Text = tostring(s.level), s.sea
         if quest then
             questLabel.Text = quest.name
             requirementLabel.Text = tostring(quest.required)
@@ -4559,6 +4586,8 @@ local function buildQuestPlanner(ctx, page)
         end
     end
     refresh()
+    local seaConnection = workspace:GetAttributeChangedSignal("MAP"):Connect(refresh)
+    ctx.onUnload(function() pcall(function() seaConnection:Disconnect() end) end)
     ui.action(left, "Refresh quest recommendation", "Refresh", refresh, {
         icon = "refresh", desc = "Highest repeatable, non-boss quest at or below your level.", width = 82
     })
@@ -4571,13 +4600,16 @@ local function buildFarmRoute(ctx, page)
     local selectedWeapon = ctx.settings.farmWeapon or "Melee"
     local weaponOptions = { "Melee", "Sword", "Blox Fruit", "Gun" }
     local levelLabel = ui.info(left, "Player level", "Reading…", "activity")
+    local seaLabel = ui.info(left, "Detected Sea", "Reading Workspace.MAP…", "waves")
     local routeLabel = ui.info(left, "Recommended route", "Checking GuideModule…", "map")
     local npcLabel = ui.info(left, "Quest NPC", "—", "user")
     local targetLabel = ui.info(left, "Quest targets", "—", "target")
     local mobLabel = ui.info(right, "Matching NPCs nearby", "—", "users")
     local routeLevelLabel = ui.info(right, "Guide level", "—", "book_open")
     local statusLabel = ui.info(right, "Farm status", "Preview only · no movement or combat automation", "shield")
-    local sourceLabel = ui.info(right, "Route source", "ReplicatedStorage.GuideModule:GetNearestNPC", "database")
+    local sourceLabel = ui.info(right, "Route source", "GuideModule + current Sea only", "database")
+    ui.info(right, "Beli farming", "Repeatable NPC quests still award Beli at the normal level cap; XP is not the stop condition.", "coins")
+    ui.info(right, "Secret Levels", "The extra 200 levels (2800–3000) come from First Sea Island Secrets, not ordinary NPC quest XP.", "key")
 
     local selectedWeaponLabel = ui.info(left, "Selected weapon", selectedWeapon, "swords")
     ui.dropdown(left, "Select Weapon", weaponOptions, function(value)
@@ -4591,7 +4623,7 @@ local function buildFarmRoute(ctx, page)
 
     local function refresh()
         local snapshot = readSnapshot()
-        levelLabel.Text = tostring(snapshot.level)
+        levelLabel.Text, seaLabel.Text = tostring(snapshot.level), snapshot.sea
         local guideModule = ReplicatedStorage:FindFirstChild("GuideModule")
         local enemiesFolder = workspace:FindFirstChild("Enemies")
         local root = player.Character and player.Character:FindFirstChild("HumanoidRootPart")
@@ -4625,7 +4657,7 @@ local function buildFarmRoute(ctx, page)
         local npcName = tostring(route[2] or "Unknown NPC")
         local internalName = tostring(route[4] or "")
         routeLabel.Text = npcName
-        npcLabel.Text = internalName ~= "" and (npcName .. " · " .. internalName) or npcName
+        npcLabel.Text = snapshot.sea .. " · " .. (internalName ~= "" and (npcName .. " · " .. internalName) or npcName)
         local distance = (routePosition - root.Position).Magnitude
         statusLabel.Text = "Route available · " .. tostring(math.floor(distance)) .. " studs away"
 
@@ -4662,6 +4694,8 @@ local function buildFarmRoute(ctx, page)
     end
 
     refresh()
+    local seaConnection = workspace:GetAttributeChangedSignal("MAP"):Connect(refresh)
+    ctx.onUnload(function() pcall(function() seaConnection:Disconnect() end) end)
     ui.action(left, "Refresh live farm route", "Refresh", refresh, {
         icon = "refresh",
         desc = "Reads the game's own GuideModule route, quest catalog and nearby matching NPCs.",
@@ -5240,7 +5274,6 @@ local definition = {
     Api = 1,
     Tier = "premium",
     GameIds = { 994732206 },
-    PlaceIds = { 100117331123089 },
     Icon = "compass",
     Defaults = { showMastery = true, farmWeapon = "Melee", espMaxDistance = 2500, espShowDistance = true, espThroughWalls = false, walkSpeed = 80, flySpeed = 90, flyMode = "MoveDirection", fpsCap = 60 },
     Tabs = {
