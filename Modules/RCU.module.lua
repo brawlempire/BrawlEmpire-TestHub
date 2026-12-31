@@ -1693,7 +1693,6 @@ local function buildEggs(ctx, page)
     local left, right = makeTab(ctx, page, "Egg Automation", "egg")
     local status = ui.info(left, "Current egg", "Checking...", "egg")
     local hatchState = ui.info(left, "Auto hatch", "Unknown", "activity")
-    local nativeControl = ui.info(left, "Native Auto control", "Not inspected", "activity")
     local selectedName = ui.info(left, "Selected egg", "Choose an egg", "list")
     local selectedMap = ui.info(left, "Required map", "—", "map")
     local selectedPets = ui.info(left, "Pets in egg", "—", "paw-print")
@@ -1725,27 +1724,8 @@ local function buildEggs(ctx, page)
             status.Text = ok and (value ~= "" and tostring(value) or "Not near an egg") or "Read failed"
             local ok2, active = pcall(function() return E:isAutoHatching() end)
             hatchState.Text = ok2 and (active and "Active" or "Inactive") or "Read failed"
-            addStatus(ui, right, "isAutoHatching()", ok2 and tostring(active) or ("Read failed: " .. short(active)), "activity")
-            addStatus(ui, right, "_isAutoHatching raw", valueSummary(E._isAutoHatching), "database")
-            local ok3, canStart = pcall(function() return E:canStartHatching() end)
-            addStatus(ui, right, "canStartHatching()", ok3 and tostring(canStart) or "Read failed", "shield")
-            addStatus(ui, right, "getCurrentEgg() raw", ok and valueSummary(value) .. " / " .. tostring(value) or "Read failed", "egg")
-            addStatus(ui, right, "getOpenParams()", safeGetterSummary(E, "getOpenParams"), "code")
-            addStatus(ui, right, "getClosestEgg signature", (function()
-                local fn = E.getClosestEgg
-                if type(fn) ~= "function" or not debug or type(debug.info) ~= "function" then return "Unavailable" end
-                local good, count, variadic = pcall(debug.info, fn, "a")
-                return good and ("args=" .. tostring(count) .. (variadic and ", vararg" or "")) or "Unavailable"
-            end)(), "code")
-            addStatus(ui, right, "EggController state fields", (function()
-                local keys = {}
-                for key, field in pairs(E) do
-                    if type(key) == "string" and type(field) ~= "function" then keys[#keys + 1] = key end
-                end
-                table.sort(keys)
-                return #keys > 0 and table.concat(keys, ", ") or "No direct state fields"
-            end)(), "database")
-            addStatus(ui, right, "EggController API", methodReport(E, 24), "code")
+            addStatus(ui, right, "EggController", "Loaded", "egg")
+            addStatus(ui, right, "Auto Hatch", active and "Active" or "Inactive", "activity")
         else
             status.Text = "Controller unavailable"
             hatchState.Text = short(controllerError)
@@ -1789,42 +1769,6 @@ local function buildEggs(ctx, page)
         local eggName = eggOptionLookup[choice]
         if eggName then showSelected(eggName, eggs) end
     end)
-
-    local teleportMenuStatus = ui.info(left, "Native teleport menu", "Open the game's Teletransportarse menu, then run the inspector.", "map")
-    ui.action(left, "Inspect native teleport menu + travel APIs", "Inspect", function()
-        teleportMenuStatus.Text = "Scanning teleport menu and MapController..."
-        task.spawn(function()
-            local menuOk, menuResult = pcall(nativeTeleportMenuSummary)
-            local apiOk, apiResult = pcall(travelApiDiscoverySummary)
-            local callbackOk, callbackResult = pcall(nativeTeleportCallbackSummary)
-            local report = (menuOk and tostring(menuResult) or ("Menu inspection failed: " .. short(menuResult)))
-                .. "\\n--- NATIVE ROW CALLBACKS + TELEPORTFRAME INTERNALS (READ ONLY) ---\\n"
-                .. (callbackOk and tostring(callbackResult) or ("Callback inspection failed: " .. short(callbackResult)))
-                .. "\\n--- WORLD / MAP TRAVEL APIs ---\\n"
-                .. (apiOk and tostring(apiResult) or ("Travel API discovery failed: " .. short(apiResult)))
-            teleportMenuStatus.Text = short(report, 1800)
-            local clipboard = clipboardFunction()
-            if not clipboard then
-                ctx.notify("Native teleport", "Inspection finished, but clipboard is unsupported.", "Warning")
-                return
-            end
-            local payload = table.concat({
-                "BRAWL EMPIRE | Native teleport menu + travel API inspection",
-                "Version: " .. tostring(ctx.version or "unknown"),
-                "PlaceId: " .. tostring(game.PlaceId),
-                "UniverseId: " .. tostring(game.GameId),
-                "Timestamp UTC: " .. os.date("!%Y-%m-%dT%H:%M:%SZ"),
-                "--- Read-only menu + controller inspection ---",
-                report,
-            }, "\\n")
-            local copied, copyResult = pcall(clipboard, payload)
-            if copied and copyResult ~= false then
-                ctx.notify("Native teleport", "Menu and travel API inspection copied. Paste the report here.", "Success")
-            else
-                ctx.notify("Native teleport", "Inspection finished, but clipboard copy failed: " .. short(copyResult), "Error")
-            end
-        end)
-    end, { icon = "scan", desc = "Read-only scan of the native teleport menu and MapController/world travel APIs. Does not press buttons or teleport.", width = 76 })
 
     local travelStatus = ui.info(left, "Egg travel", "Ready", "navigation")
     local travelRun = 0
@@ -2114,7 +2058,12 @@ local function buildEggs(ctx, page)
     end
 
     local autoBusy = false
-    ui.action(left, "Toggle native Auto Hatch", "Toggle", function()
+    local initialAuto = false
+    if currentController then
+        local stateOk, active = pcall(function() return currentController:isAutoHatching() end)
+        if stateOk then initialAuto = active == true end
+    end
+    ui.toggle(left, "Auto Hatch", "Uses RCU's native Auto button for the selected egg. This can spend egg currency while enabled.", initialAuto, function(enabled)
         if autoBusy then return end
         autoBusy = true
         task.spawn(function()
@@ -2131,6 +2080,10 @@ local function buildEggs(ctx, page)
                 end
                 local before = state()
                 if before == nil then say("Cannot read Auto Hatch state.", "Error") return end
+                if before == enabled then
+                    hatchState.Text = enabled and "Active" or "Inactive"
+                    return
+                end
 
                 local egg
                 pcall(function() egg = E:getCurrentEgg() end)
@@ -2213,75 +2166,9 @@ local function buildEggs(ctx, page)
             autoBusy = false
             if not done then ctx.notify("Egg Automation", "Auto Hatch error: " .. short(problem), "Error") end
         end)
-    end, { icon = "play", desc = "Uses the game's own Auto button. No direct remotes.", width = 76 })
+    end)
 
-    ui.action(left, "Inspect egg APIs", "Inspect", function()
-        local E, why = controller("EggController")
-        local fresh, eggWhy = eggList()
-        if not E then ctx.notify("Egg Automation", short(why), "Error") return end
-        currentController, controllerError = E, nil
-        eggs = fresh or eggs
-        eggOptions, eggOptionLookup = eggOptionsWithCosts(eggs)
-        renderEggs(E, eggs)
-        nativeControl.Text = nativeAutoButtonSummary()
-        addStatus(ui, right, "Native Auto button candidates", nativeControl.Text, "activity")
-        if not fresh then addStatus(ui, right, "Egg definitions error", short(eggWhy), "alert-circle") end
-        addStatus(ui, right, "openEgg internals", functionConstantSummary(E, "openEgg"), "code")
-
-        addStatus(ui, right, "openEgg source availability", functionSourceSummary(E, "openEgg"), "code")
-        addStatus(ui, right, "openEgg expanded constants / protos", expandedFunctionInternals(E, "openEgg"), "code")
-        addStatus(ui, right, "autoHatch expanded constants / protos", expandedFunctionInternals(E, "autoHatch"), "code")
-        addStatus(ui, right, "teleportToEgg expanded constants / protos", expandedFunctionInternals(E, "teleportToEgg"), "code")
-        addStatus(ui, right, "getEggModel expanded constants / protos", expandedFunctionInternals(E, "getEggModel"), "code")
-        addStatus(ui, right, "Egg definition schema sample", eggDefinitionSample(eggs), "database")
-        addStatus(ui, right, "Native button connection counts", eggButtonConnectionSummary(), "activity")
-        addStatus(ui, right, "Egg network object names", eggOpenRemoteSummary(), "network")
-        addStatus(ui, right, "World / map travel API discovery", travelApiDiscoverySummary(), "map")
-        addStatus(ui, right, "autoHatch internals", functionConstantSummary(E, "autoHatch"), "code")
-        addStatus(ui, right, "autoHatch dependencies", functionUpvalueSummary(E, "autoHatch"), "code")
-        addStatus(ui, right, "autoHatch source", functionSourceSummary(E, "autoHatch"), "code")
-        addStatus(ui, right, "getOpenParams source", functionSourceSummary(E, "getOpenParams"), "code")
-        addStatus(ui, right, "getClosestEgg source", functionSourceSummary(E, "getClosestEgg"), "code")
-        addStatus(ui, right, "canStartHatching internals", functionConstantSummary(E, "canStartHatching"), "code")
-        addStatus(ui, right, "canStartHatching dependencies", functionUpvalueSummary(E, "canStartHatching"), "code")
-        addStatus(ui, right, "getOpenParams internals", functionConstantSummary(E, "getOpenParams"), "code")
-        addStatus(ui, right, "getOpenParams dependencies", functionUpvalueSummary(E, "getOpenParams"), "code")
-        addStatus(ui, right, "inputs internals", functionConstantSummary(E, "inputs"), "code")
-        addStatus(ui, right, "isAutoHatching internals", functionConstantSummary(E, "isAutoHatching"), "code")
-        addStatus(ui, right, "getCurrentEgg internals", functionConstantSummary(E, "getCurrentEgg"), "code")
-        addStatus(ui, right, "Native egg UI candidates", nativeControl.Text, "activity")
-        addStatus(ui, right, "teleportToEgg signature", methodSignature(E, "teleportToEgg"), "code")
-        addStatus(ui, right, "teleportToEgg internals", functionConstantSummary(E, "teleportToEgg"), "code")
-        addStatus(ui, right, "teleportToEgg dependencies", functionUpvalueSummary(E, "teleportToEgg"), "code")
-        addStatus(ui, right, "teleportToEgg source", functionSourceSummary(E, "teleportToEgg"), "code")
-        addStatus(ui, right, "getEggModel signature", methodSignature(E, "getEggModel"), "code")
-        addStatus(ui, right, "getEggModel internals", functionConstantSummary(E, "getEggModel"), "code")
-        addStatus(ui, right, "getEggModel dependencies", functionUpvalueSummary(E, "getEggModel"), "code")
-        addStatus(ui, right, "getEggModel source", functionSourceSummary(E, "getEggModel"), "code")
-        addStatus(ui, right, "getLuckyEggPosition signature", methodSignature(E, "getLuckyEggPosition"), "code")
-        addStatus(ui, right, "getLuckyEggPosition internals", functionConstantSummary(E, "getLuckyEggPosition"), "code")
-        addStatus(ui, right, "inputs dependencies", functionUpvalueSummary(E, "inputs"), "code")
-        addStatus(ui, right, "inputs dependency structure", functionUpvalueShapeSummary(E, "inputs"), "code")
-        addStatus(ui, right, "teleport dependency structure", functionUpvalueShapeSummary(E, "teleportToEgg"), "code")
-        addStatus(ui, right, "getEggModel dependency structure", functionUpvalueShapeSummary(E, "getEggModel"), "code")
-        addStatus(ui, right, "Native EggDisplay controls", nativeEggControlsSummary(), "activity")
-        addStatus(ui, right, "Native Egg Buttons tree", nativeEggButtonsSummary(), "activity")
-        addStatus(ui, right, "Auto button callback internals", nativeAutoConnectionSummary(), "code")
-        addStatus(ui, right, "Egg / hatch network objects", scanEggNetworkObjects(), "network")
-        addStatus(ui, right, "EggController KnitStart constants", functionConstantSummary(E, "KnitStart"), "code")
-        addStatus(ui, right, "EggController KnitStart dependencies", functionUpvalueShapeSummary(E, "KnitStart"), "code")
-        addStatus(ui, right, "EggController inputs signature", methodSignature(E, "inputs"), "code")
-        addStatus(ui, right, "EggController tweenInputButton signature", methodSignature(E, "tweenInputButton"), "code")
-        addStatus(ui, right, "EggController tweenInputButton constants", functionConstantSummary(E, "tweenInputButton"), "code")
-        addStatus(ui, right, "inputs source", functionSourceSummary(E, "inputs"), "code")
-        local copied = copyDiagnosticsNow(ctx, right, "Eggs")
-        if copied then
-            ctx.notify("Egg Automation", "Scan complete; diagnostics copied. Paste the report here.", "Success")
-        else
-            ctx.notify("Egg Automation", "Scan complete, but clipboard copy failed. Use Copy Diagnostics in the right panel and check its message.", "Warning")
-        end
-    end, { icon = "scan", desc = "Refreshes egg definitions and safe controller state; does not hatch or spend currency.", width = 76 })
-    ui.info(left, "Safety", "Auto uses the game's native button. Egg selection remains informational; travel and opening are not triggered.", "shield")
+    ui.info(left, "Automation safety", "Travel uses the game's map navigation and pathfinding. Auto Hatch uses the native egg button and may spend the selected egg's currency while enabled.", "shield")
 end
 
 scanEggNetworkObjects = function()
