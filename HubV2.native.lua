@@ -4398,7 +4398,7 @@ local function registerEmbeddedModules()
         else skipped += 1 end
     end
     register("blox-fruits", "Blox Fruits", "0.1.0-test", "premium", 994732206, 100117331123089, [[-- BRAWL EMPIRE | Blox Fruits module (TEST)
--- Read-only progression planner and inventory/build reference.
+-- TEST module: live player data, local ESP, movement and graphics controls; game automation is being added incrementally.
 -- No opponent inspection, combat automation, remote invocation, aim assistance or anti-cheat interference.
 
 local Players = game:GetService("Players")
@@ -4649,6 +4649,483 @@ local function buildSettings(ctx, page)
     ui.info(right, "Not included", "Silent aim, aimbot, PvP target selection, automated attacks and anti-cheat evasion.", "shield")
 end
 
+
+local function buildVisuals(ctx, page)
+    local ui = ctx.ui
+    local left, right = makeTab(ctx, page, "Visuals / ESP", "eye")
+    local categories = {
+        Players = { color = Color3.fromRGB(80, 190, 255), icon = "users" },
+        Fruits = { color = Color3.fromRGB(255, 205, 75), icon = "flame" },
+        Chests = { color = Color3.fromRGB(255, 180, 65), icon = "box" },
+        Berries = { color = Color3.fromRGB(235, 95, 155), icon = "sprout" },
+        Flowers = { color = Color3.fromRGB(170, 120, 255), icon = "sprout" },
+        Islands = { color = Color3.fromRGB(90, 220, 150), icon = "map" },
+        Mobs = { color = Color3.fromRGB(255, 95, 95), icon = "target" },
+    }
+    local enabled = {}
+    local markers = {}
+    local running = true
+    local maxDistance = tonumber(ctx.settings.espMaxDistance) or 2500
+    local showDistance = ctx.settings.espShowDistance ~= false
+    local throughWalls = ctx.settings.espThroughWalls == true
+    local player = game:GetService("Players").LocalPlayer
+    local players = game:GetService("Players")
+    local workspace = game:GetService("Workspace")
+
+    local function rootOf(target)
+        if not target or not target.Parent then return nil end
+        if target:IsA("BasePart") then return target end
+        if target:IsA("Tool") then
+            return target:FindFirstChild("Handle") or target:FindFirstChildWhichIsA("BasePart")
+        end
+        if target:IsA("Model") then
+            return target.PrimaryPart
+                or target:FindFirstChild("HumanoidRootPart")
+                or target:FindFirstChild("Torso")
+                or target:FindFirstChild("Head")
+                or target:FindFirstChildWhichIsA("BasePart")
+        end
+        return target:FindFirstChildWhichIsA("BasePart")
+    end
+
+    local function addFolderMatches(out, folder, token)
+        if not folder then return end
+        for _, item in ipairs(folder:GetChildren()) do
+            if string.find(string.lower(item.Name), token, 1, true) then
+                table.insert(out, item)
+            end
+        end
+    end
+
+    local function targetsFor(category)
+        local out = {}
+        if category == "Players" then
+            for _, other in ipairs(players:GetPlayers()) do
+                if other ~= player and other.Character then table.insert(out, other.Character) end
+            end
+        elseif category == "Fruits" then
+            for _, item in ipairs(workspace:GetChildren()) do
+                if item:IsA("Tool") and string.find(string.lower(item.Name), "fruit", 1, true) then
+                    table.insert(out, item)
+                elseif item:IsA("Model") and item:FindFirstChild("Fruit") then
+                    table.insert(out, item)
+                end
+            end
+        elseif category == "Chests" then
+            local folder = workspace:FindFirstChild("ChestModels")
+            if folder then
+                for _, item in ipairs(folder:GetChildren()) do table.insert(out, item) end
+            end
+        elseif category == "Berries" then
+            addFolderMatches(out, workspace:FindFirstChild("Berries"), "berry")
+            local origin = workspace:FindFirstChild("_WorldOrigin")
+            addFolderMatches(out, origin and origin:FindFirstChild("Berries"), "berry")
+            addFolderMatches(out, workspace:FindFirstChild("Collectibles"), "berry")
+        elseif category == "Flowers" then
+            addFolderMatches(out, workspace:FindFirstChild("Flowers"), "flower")
+            local origin = workspace:FindFirstChild("_WorldOrigin")
+            addFolderMatches(out, origin and origin:FindFirstChild("Flowers"), "flower")
+            local map = workspace:FindFirstChild("Map")
+            if map then
+                for _, item in ipairs(map:GetDescendants()) do
+                    if string.find(string.lower(item.Name), "flower", 1, true)
+                        and (item:IsA("Model") or item:IsA("BasePart")) then
+                        table.insert(out, item)
+                    end
+                end
+            end
+        elseif category == "Islands" then
+            local origin = workspace:FindFirstChild("_WorldOrigin")
+            local locations = origin and origin:FindFirstChild("Locations")
+            if locations then
+                for _, item in ipairs(locations:GetChildren()) do table.insert(out, item) end
+            end
+        elseif category == "Mobs" then
+            local enemies = workspace:FindFirstChild("Enemies")
+            if enemies then
+                for _, item in ipairs(enemies:GetChildren()) do
+                    local hum = item:FindFirstChildOfClass("Humanoid")
+                    if hum and hum.Health > 0 then table.insert(out, item) end
+                end
+            end
+        end
+        return out
+    end
+
+    local function removeMarker(target)
+        local entry = markers[target]
+        if not entry then return end
+        pcall(function() entry.highlight:Destroy() end)
+        pcall(function() entry.billboard:Destroy() end)
+        markers[target] = nil
+    end
+
+    local function makeMarker(target, category, root)
+        local config = categories[category]
+        local highlight = Instance.new("Highlight")
+        highlight.Name = "BE_BF_ESP_Highlight"
+        highlight.Adornee = target
+        highlight.FillTransparency = 1
+        highlight.OutlineTransparency = 0
+        highlight.OutlineColor = config.color
+        highlight.DepthMode = throughWalls and Enum.HighlightDepthMode.AlwaysOnTop or Enum.HighlightDepthMode.Occluded
+        highlight.Parent = target
+
+        local billboard = Instance.new("BillboardGui")
+        billboard.Name = "BE_BF_ESP_Label"
+        billboard.Adornee = root
+        billboard.Size = UDim2.fromOffset(190, 24)
+        billboard.StudsOffset = Vector3.new(0, 3, 0)
+        billboard.AlwaysOnTop = true
+        billboard.MaxDistance = maxDistance
+        billboard.Parent = target
+
+        local label = Instance.new("TextLabel")
+        label.BackgroundTransparency = 1
+        label.Size = UDim2.fromScale(1, 1)
+        label.Font = Enum.Font.GothamSemibold
+        label.TextSize = 12
+        label.TextColor3 = config.color
+        label.TextStrokeTransparency = 0.25
+        label.Text = target.Name
+        label.Parent = billboard
+        markers[target] = { highlight = highlight, billboard = billboard, label = label, category = category }
+    end
+
+    local function refreshMarkers()
+        local character = player.Character
+        local localRoot = character and rootOf(character)
+        if not localRoot then return end
+        local wanted = {}
+        for category, isEnabled in pairs(enabled) do
+            if isEnabled then
+                for _, target in ipairs(targetsFor(category)) do
+                    local root = rootOf(target)
+                    if root then
+                        local distance = (root.Position - localRoot.Position).Magnitude
+                        if distance <= maxDistance then
+                            wanted[target] = true
+                            local entry = markers[target]
+                            if not entry or entry.category ~= category or not entry.highlight.Parent then
+                                removeMarker(target)
+                                makeMarker(target, category, root)
+                                entry = markers[target]
+                            end
+                            if entry then
+                                entry.billboard.Adornee = root
+                                entry.billboard.MaxDistance = maxDistance
+                                entry.highlight.DepthMode = throughWalls
+                                    and Enum.HighlightDepthMode.AlwaysOnTop or Enum.HighlightDepthMode.Occluded
+                                entry.label.Text = showDistance
+                                    and (target.Name .. "  [" .. tostring(math.floor(distance)) .. "m]")
+                                    or target.Name
+                            end
+                        end
+                    end
+                end
+            end
+        end
+        for target in pairs(markers) do
+            if not wanted[target] or not target.Parent then removeMarker(target) end
+        end
+    end
+
+    for category, config in pairs(categories) do
+        enabled[category] = false
+        ui.toggle(left, "ESP " .. category, "Show nearby " .. string.lower(category) .. " markers.", false, function(value)
+            enabled[category] = value
+            if not value then
+                for target, entry in pairs(markers) do
+                    if entry.category == category then removeMarker(target) end
+                end
+            end
+        end, config.icon)
+    end
+
+    ui.slider(left, "Max Distance", 100, 5000, maxDistance, function(value)
+        maxDistance = value
+        ctx.settings.espMaxDistance = value
+        ctx.save()
+    end, "scan")
+    ui.toggle(right, "Show Distance", "Append target distance to each ESP label.", showDistance, function(value)
+        showDistance = value
+        ctx.settings.espShowDistance = value
+        ctx.save()
+    end, "activity")
+    ui.toggle(right, "Outline Through Walls", "Draw ESP outlines even when targets are occluded.", throughWalls, function(value)
+        throughWalls = value
+        ctx.settings.espThroughWalls = value
+        for _, entry in pairs(markers) do
+            entry.highlight.DepthMode = value and Enum.HighlightDepthMode.AlwaysOnTop or Enum.HighlightDepthMode.Occluded
+        end
+        ctx.save()
+    end, "scan")
+    ui.info(right, "Live sources", "Players · Workspace.ChestModels · Workspace.Enemies · _WorldOrigin.Locations · dropped Fruit Tools.", "database")
+    ui.info(right, "Collectibles", "Berry and flower markers appear when their collectible folders or models exist in the current region.", "sprout")
+
+    task.spawn(function()
+        while running do
+            local any = false
+            for _, value in pairs(enabled) do if value then any = true break end end
+            if any then
+                local ok, err = pcall(refreshMarkers)
+                if not ok then ctx.log("ESP refresh:", err) end
+            else
+                for target in pairs(markers) do removeMarker(target) end
+            end
+            task.wait(0.45)
+        end
+    end)
+    ctx.onUnload(function()
+        running = false
+        for target in pairs(markers) do removeMarker(target) end
+    end)
+end
+
+local function buildSystem(ctx, page)
+    local ui = ctx.ui
+    local left, right = makeTab(ctx, page, "System", "settings")
+    local Players = game:GetService("Players")
+    local RunService = game:GetService("RunService")
+    local UserInputService = game:GetService("UserInputService")
+    local Lighting = game:GetService("Lighting")
+    local Workspace = game:GetService("Workspace")
+    local player = Players.LocalPlayer
+    local speedEnabled = false
+    local speedValue = tonumber(ctx.settings.walkSpeed) or 80
+    local originalSpeed = nil
+    local noclipEnabled = false
+    local flyEnabled = false
+    local flyMode = ctx.settings.flyMode or "MoveDirection"
+    local flySpeed = tonumber(ctx.settings.flySpeed) or 90
+    local flyVelocity, flyGyro
+    local collisionSaved = {}
+    local graphicsSaved = nil
+    local brightSaved = nil
+    local fogSaved = nil
+    local fpsCap = tonumber(ctx.settings.fpsCap) or 60
+
+    local function humanoid()
+        local char = player.Character
+        return char and char:FindFirstChildOfClass("Humanoid")
+    end
+    local function rootPart()
+        local char = player.Character
+        return char and (char:FindFirstChild("HumanoidRootPart") or char.PrimaryPart)
+    end
+    local function applySpeed()
+        local hum = humanoid()
+        if not hum then return end
+        if speedEnabled then
+            if originalSpeed == nil then originalSpeed = hum.WalkSpeed end
+            hum.WalkSpeed = speedValue
+        elseif originalSpeed ~= nil then
+            hum.WalkSpeed = originalSpeed
+            originalSpeed = nil
+        end
+    end
+    local function restoreCollision()
+        for part, oldValue in pairs(collisionSaved) do
+            if part and part.Parent then pcall(function() part.CanCollide = oldValue end) end
+        end
+        table.clear(collisionSaved)
+    end
+    local function stopFly()
+        flyEnabled = false
+        if flyVelocity then pcall(function() flyVelocity:Destroy() end) flyVelocity = nil end
+        if flyGyro then pcall(function() flyGyro:Destroy() end) flyGyro = nil end
+    end
+    local function startFly()
+        local root = rootPart()
+        if not root then
+            ctx.notify("Fly", "Character root is not available.", "Warning")
+            return
+        end
+        stopFly()
+        flyEnabled = true
+        flyVelocity = Instance.new("BodyVelocity")
+        flyVelocity.Name = "BE_BF_FlyVelocity"
+        flyVelocity.MaxForce = Vector3.new(1000000, 1000000, 1000000)
+        flyVelocity.P = 12500
+        flyVelocity.Velocity = Vector3.zero
+        flyVelocity.Parent = root
+        flyGyro = Instance.new("BodyGyro")
+        flyGyro.Name = "BE_BF_FlyGyro"
+        flyGyro.MaxTorque = Vector3.new(1000000, 1000000, 1000000)
+        flyGyro.P = 12000
+        flyGyro.CFrame = root.CFrame
+        flyGyro.Parent = root
+    end
+    local function setLowGraphics(value)
+        if value then
+            if graphicsSaved then return end
+            graphicsSaved = { shadows = Lighting.GlobalShadows, effects = {} }
+            Lighting.GlobalShadows = false
+            for _, item in ipairs(Workspace:GetDescendants()) do
+                if item:IsA("ParticleEmitter") or item:IsA("Trail") or item:IsA("Beam") then
+                    graphicsSaved.effects[item] = item.Enabled
+                    item.Enabled = false
+                end
+            end
+        elseif graphicsSaved then
+            Lighting.GlobalShadows = graphicsSaved.shadows
+            for item, oldValue in pairs(graphicsSaved.effects) do
+                if item and item.Parent then pcall(function() item.Enabled = oldValue end) end
+            end
+            graphicsSaved = nil
+        end
+    end
+    local function setFullBright(value)
+        if value then
+            if brightSaved then return end
+            brightSaved = {
+                Brightness = Lighting.Brightness,
+                ClockTime = Lighting.ClockTime,
+                Ambient = Lighting.Ambient,
+                OutdoorAmbient = Lighting.OutdoorAmbient,
+                GlobalShadows = Lighting.GlobalShadows,
+            }
+            Lighting.Brightness = 3
+            Lighting.ClockTime = 14
+            Lighting.Ambient = Color3.new(1, 1, 1)
+            Lighting.OutdoorAmbient = Color3.new(1, 1, 1)
+            Lighting.GlobalShadows = false
+        elseif brightSaved then
+            for key, value2 in pairs(brightSaved) do pcall(function() Lighting[key] = value2 end) end
+            brightSaved = nil
+        end
+    end
+    local function setNoFog(value)
+        if value then
+            if fogSaved then return end
+            fogSaved = { FogStart = Lighting.FogStart, FogEnd = Lighting.FogEnd, atmospheres = {} }
+            Lighting.FogStart = 0
+            Lighting.FogEnd = 1000000
+            for _, item in ipairs(Lighting:GetDescendants()) do
+                if item:IsA("Atmosphere") then
+                    fogSaved.atmospheres[item] = { Density = item.Density, Haze = item.Haze, Glare = item.Glare }
+                    item.Density, item.Haze, item.Glare = 0, 0, 0
+                end
+            end
+        elseif fogSaved then
+            Lighting.FogStart, Lighting.FogEnd = fogSaved.FogStart, fogSaved.FogEnd
+            for item, values in pairs(fogSaved.atmospheres) do
+                if item and item.Parent then
+                    pcall(function()
+                        item.Density, item.Haze, item.Glare = values.Density, values.Haze, values.Glare
+                    end)
+                end
+            end
+            fogSaved = nil
+        end
+    end
+
+    ui.toggle(left, "Custom Walk Speed", "Apply your selected Walk Speed to your character.", false, function(value)
+        speedEnabled = value
+        applySpeed()
+    end, "gauge")
+    ui.slider(left, "Walk Speed", 16, 250, speedValue, function(value)
+        speedValue = value
+        ctx.settings.walkSpeed = value
+        ctx.save()
+        if speedEnabled then applySpeed() end
+    end, "move")
+    ui.slider(left, "Fly Speed", 20, 250, flySpeed, function(value)
+        flySpeed = value
+        ctx.settings.flySpeed = value
+        ctx.save()
+    end, "wind")
+    ui.dropdown(left, "Fly Mode", { "MoveDirection", "Camera" }, function(value)
+        flyMode = value
+        ctx.settings.flyMode = value
+        ctx.save()
+    end)
+    ui.toggle(left, "Fly", "Local character flight; use movement controls and jump to rise.", false, function(value)
+        if value then startFly() else stopFly() end
+    end, "wind")
+    ui.toggle(left, "NoClip", "Temporarily disable collision on your character parts.", false, function(value)
+        noclipEnabled = value
+        if not value then restoreCollision() end
+    end, "move")
+
+    ui.toggle(right, "Low Graphics", "Disable local particles, trails, beams and global shadows.", false, setLowGraphics, "gauge")
+    ui.toggle(right, "Full Bright", "Set local lighting to a bright preset; restores original values when off.", false, setFullBright, "sun")
+    ui.toggle(right, "Remove Fog", "Remove local fog and Atmosphere haze; restores original values when off.", false, setNoFog, "cloud")
+    ui.slider(right, "FPS Cap", 30, 240, fpsCap, function(value)
+        fpsCap = value
+        ctx.settings.fpsCap = value
+        ctx.save()
+        local env = (getgenv and getgenv()) or _G
+        local setter = env.setfpscap or setfpscap
+        if type(setter) == "function" then
+            local ok, err = pcall(setter, value)
+            if not ok then ctx.notify("FPS Cap", tostring(err), "Warning") end
+        else
+            ctx.notify("FPS Cap", "This executor does not expose setfpscap.", "Warning")
+        end
+    end, "activity")
+    ui.info(right, "Platform note", "Fly uses the active movement controls; vertical descent is available with LeftControl on keyboard.", "info")
+    ui.info(right, "Unavailable engine control", "Disable 3D Rendering is protected by RobloxScriptSecurity in this client and cannot be called by this module.", "shield")
+    ui.info(right, "Pending controller mapping", "Camera shake, damage numbers, ally effects and attack-effect suppression need their current client controllers mapped before they can be safely changed.", "info")
+
+    local steppedConnection = RunService.Stepped:Connect(function()
+        if noclipEnabled then
+            local char = player.Character
+            if char then
+                for _, item in ipairs(char:GetDescendants()) do
+                    if item:IsA("BasePart") then
+                        if collisionSaved[item] == nil then collisionSaved[item] = item.CanCollide end
+                        item.CanCollide = false
+                    end
+                end
+            end
+        end
+    end)
+    local flyConnection = RunService.Heartbeat:Connect(function()
+        if not flyEnabled then return end
+        local root = rootPart()
+        local hum = humanoid()
+        local camera = Workspace.CurrentCamera
+        if not root or not hum or not flyVelocity or not flyGyro then
+            stopFly()
+            return
+        end
+        local direction = hum.MoveDirection
+        -- Humanoid.MoveDirection already contains the camera-relative movement vector in world space.
+        -- Camera mode changes only the facing direction below; it must not invert the movement vector.
+        local vertical = 0
+        if hum.Jump then vertical = 1 end
+        local okDown, down = pcall(function() return UserInputService:IsKeyDown(Enum.KeyCode.LeftControl) end)
+        if okDown and down then vertical = -1 end
+        flyVelocity.Velocity = direction * flySpeed + Vector3.new(0, vertical * flySpeed, 0)
+        if camera and flyMode == "Camera" then flyGyro.CFrame = camera.CFrame else flyGyro.CFrame = root.CFrame end
+    end)
+    local characterConnection = player.CharacterAdded:Connect(function()
+        task.wait(0.5)
+        originalSpeed = nil
+        applySpeed()
+        if flyEnabled then startFly() end
+        if noclipEnabled then restoreCollision() end
+    end)
+
+    ctx.onUnload(function()
+        speedEnabled = false
+        applySpeed()
+        stopFly()
+        noclipEnabled = false
+        restoreCollision()
+        setLowGraphics(false)
+        setFullBright(false)
+        setNoFog(false)
+        pcall(function() steppedConnection:Disconnect() end)
+        pcall(function() flyConnection:Disconnect() end)
+        pcall(function() characterConnection:Disconnect() end)
+        local env = (getgenv and getgenv()) or _G
+        local setter = env.setfpscap or setfpscap
+        if type(setter) == "function" then pcall(setter, 60) end
+    end)
+end
+
 local definition = {
     Id = "blox-fruits",
     Name = "Blox Fruits",
@@ -4658,9 +5135,11 @@ local definition = {
     GameIds = { 994732206 },
     PlaceIds = { 100117331123089 },
     Icon = "compass",
-    Defaults = { showMastery = true },
+    Defaults = { showMastery = true, espMaxDistance = 2500, espShowDistance = true, espThroughWalls = false, walkSpeed = 80, flySpeed = 90, flyMode = "MoveDirection", fpsCap = 60 },
     Tabs = {
         { Name = "BF Home", Icon = "compass", Build = buildHome },
+        { Name = "Visuals / ESP", Icon = "eye", Build = buildVisuals },
+        { Name = "System", Icon = "settings", Build = buildSystem },
         { Name = "Quest Planner", Icon = "map", Build = buildQuestPlanner },
         { Name = "Inventory", Icon = "backpack", Build = buildInventory },
         { Name = "Build Planner", Icon = "chart-no-axes-combined", Build = buildBuildPlanner },
