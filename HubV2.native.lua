@@ -4398,7 +4398,8 @@ local function registerEmbeddedModules()
         else skipped += 1 end
     end
     register("rebirth-champions-ultimate", "Rebirth Champions: Ultimate", "0.2.24-test", "premium", 7178032757, 74260430392611, [=[-- BRAWL EMPIRE | Rebirth Champions: Ultimate module
--- API 1 | PlaceId restricted | English-first | safe, explicit actions only
+-- API 1 | PlaceId restricted | English-first | native, user-controlled automations
+-- CI compiles this source module separately from the generated native Hub.
 -- Load after the Brawl Empire hub has exposed getgenv().BrawlEmpire.
 
 local env = (getgenv and getgenv()) or _G
@@ -4583,7 +4584,8 @@ local function makeTab(ctx, page, name, iconName)
     local left = ui.section(page.left, name, iconName)
     local right = ui.section(page.right, "Status", "activity")
     return left, right
-endlocal function addStatus(ui, parent, title, value, iconName)
+end
+local function addStatus(ui, parent, title, value, iconName)
     ui.info(parent, title, value or "Unavailable", iconName)
 end
 
@@ -7182,7 +7184,8 @@ local function buildMining(ctx, page)
     addStatus(ui, right, "TreeController", "Native moveToTree / autoDamageTree / cancelAutoDamageTree", "tree-pine")
     addStatus(ui, right, "FarmController", "Native cooldown + FarmService:claim", "sprout")
     ui.info(left, "Safety", "The switches do not buy upgrades or spend currencies. They do harvest available world resources and farm rewards while enabled.", "shield")
-endlocal function buildDungeon(ctx, page)
+end
+local function buildDungeon(ctx, page)
     local ui = ctx.ui
     local left, right = makeTab(ctx, page, "Dungeon Automation", "castle")
     local state = ui.info(left, "Auto Dungeon", "Checking...", "activity")
@@ -7245,7 +7248,8 @@ endlocal function buildDungeon(ctx, page)
     addStatus(ui, right, "Current run", initial and tostring(initial.isInDungeon == true) or "Unknown", "castle")
     addStatus(ui, right, "Auto Dungeon upgrade", unlocked and "Unlocked" or "Locked", "shield")
     ui.info(left, "Ticket protection", "Auto Dungeon is intentionally opt-in. It may consume tickets after each completed run.", "shield")
-endlocal function buildEvents(ctx, page)
+end
+local function buildEvents(ctx, page)
     local ui = ctx.ui
     local left, right = makeTab(ctx, page, "Events", "calendar_days")
     local eventController, why = controller("EventController")
