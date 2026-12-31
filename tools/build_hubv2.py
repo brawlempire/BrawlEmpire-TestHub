@@ -5,7 +5,7 @@ import lupa.lua54 as L
 
 HUB = "c100df51d74668db9c612c4b731b62eb90e887e3"
 HUB_V2 = "a27566029ac0e4462dfb959126370409a25f5191"
-UI = "62a1d02907bc704c00fab405eee68458021939c6"
+UI = "HEAD"
 UBG = "651c2bd0d9c0937a2524b403e580b02ddeeb353c"
 
 def show(ref, path):
