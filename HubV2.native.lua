@@ -4649,6 +4649,37 @@ local function buildFarmRoute(ctx, page)
     local beliAtStart = readSnapshot().beli
     local travelVelocity, travelGyro, travelRoot
     local lastAttackAt, lastError, lastQuestAttempt = 0, nil, 0
+    local farmCollisionState = {}
+    local farmNoclipCharacter
+
+    local function setFarmNoclip(enabled)
+        local character = player.Character
+        if not enabled then
+            for part, original in pairs(farmCollisionState) do
+                if part and part.Parent then
+                    pcall(function() part.CanCollide = original end)
+                end
+            end
+            table.clear(farmCollisionState)
+            farmNoclipCharacter = nil
+            return
+        end
+        if farmNoclipCharacter ~= character then
+            setFarmNoclip(false)
+            farmNoclipCharacter = character
+        end
+        if not character then return end
+        for _, part in ipairs(character:GetDescendants()) do
+            if part:IsA("BasePart") then
+                if farmCollisionState[part] == nil then
+                    farmCollisionState[part] = part.CanCollide
+                end
+                if part.CanCollide then
+                    part.CanCollide = false
+                end
+            end
+        end
+    end
 
     local function stopTravel()
         if travelVelocity then pcall(function() travelVelocity:Destroy() end) end
@@ -4660,6 +4691,7 @@ local function buildFarmRoute(ctx, page)
         farmEnabled = false
         generation = generation + 1
         stopTravel()
+        setFarmNoclip(false)
         statusLabel.Text = reason or "Stopped"
     end
 
@@ -4777,19 +4809,38 @@ local function buildFarmRoute(ctx, page)
         local root = character and character:FindFirstChild("HumanoidRootPart")
         if not root or typeof(targetPosition) ~= "Vector3" then
             stopTravel()
+            setFarmNoclip(false)
             return false
         end
         if root:FindFirstChild("BE_BF_FlyVelocity") then
             stopTravel()
+            setFarmNoclip(false)
             statusLabel.Text = "Pause: disable manual System Fly while Auto Farm moves"
             return nil
         end
-        local delta = targetPosition - root.Position
+
+        -- Cruise above the destination before crossing the sea; descend only near the island/NPC.
+        local horizontal = Vector3.new(targetPosition.X - root.Position.X, 0, targetPosition.Z - root.Position.Z)
+        local horizontalDistance = horizontal.Magnitude
+        local destination = targetPosition
+        if horizontalDistance > 24 then
+            local cruiseY = math.max(targetPosition.Y + 85, root.Position.Y)
+            if root.Position.Y < cruiseY - 7 then
+                destination = Vector3.new(root.Position.X, cruiseY, root.Position.Z)
+            else
+                destination = Vector3.new(targetPosition.X, cruiseY, targetPosition.Z)
+            end
+        end
+
+        local delta = destination - root.Position
         local distance = delta.Magnitude
         if distance <= stopDistance then
             stopTravel()
+            setFarmNoclip(false)
             return true
         end
+
+        setFarmNoclip(true)
         if travelRoot ~= root then
             stopTravel()
             travelRoot = root
@@ -4805,7 +4856,7 @@ local function buildFarmRoute(ctx, page)
             travelGyro.CFrame = root.CFrame
             travelGyro.Parent = root
         end
-        local speed = math.min(travelSpeed, math.max(14, distance * 1.4))
+        local speed = math.min(travelSpeed, math.max(18, distance * 1.4))
         travelVelocity.Velocity = delta.Unit * speed
         local flat = Vector3.new(delta.X, 0, delta.Z)
         if flat.Magnitude > 0.1 then
@@ -4937,6 +4988,7 @@ local function buildFarmRoute(ctx, page)
 
                 if snapshot.sea == "Unknown" then
                     stopTravel()
+                    setFarmNoclip(false)
                     statusLabel.Text = "Sea unknown · farming paused"
                     return
                 end
@@ -4946,6 +4998,7 @@ local function buildFarmRoute(ctx, page)
                 local root = character and character:FindFirstChild("HumanoidRootPart")
                 if not humanoid or humanoid.Health <= 0 or not root then
                     stopTravel()
+                    setFarmNoclip(false)
                     statusLabel.Text = "Waiting for character respawn"
                     return
                 end
@@ -4960,6 +5013,7 @@ local function buildFarmRoute(ctx, page)
                     progressLabel.Text = tostring(done) .. " / " .. tostring(total)
                     if #remaining == 0 then
                         stopTravel()
+                        setFarmNoclip(false)
                         statusLabel.Text = "Objectives complete · waiting for server reward update"
                         return
                     end
@@ -4989,6 +5043,7 @@ local function buildFarmRoute(ctx, page)
                             statusLabel.Text = "Waiting for " .. enemyName .. " respawn"
                         else
                             stopTravel()
+                            setFarmNoclip(false)
                             statusLabel.Text = "No live target or spawn point · waiting"
                         end
                     end
@@ -4996,6 +5051,7 @@ local function buildFarmRoute(ctx, page)
                     local quest = recommendedQuest(snapshot.level, snapshot.sea, farmGoal)
                     if not quest then
                         stopTravel()
+                        setFarmNoclip(false)
                         questLabel.Text, routeLabel.Text = "No repeatable quest found", "—"
                         statusLabel.Text = "No eligible quest in this Sea"
                         return
@@ -5011,6 +5067,7 @@ local function buildFarmRoute(ctx, page)
                     local npcInfo = guide and findNpcForQuest(guide, quest, root.Position)
                     if not npcInfo or typeof(npcInfo.Position) ~= "Vector3" then
                         stopTravel()
+                        setFarmNoclip(false)
                         statusLabel.Text = "Quest giver route unavailable in current Sea"
                         return
                     end
@@ -5044,6 +5101,7 @@ local function buildFarmRoute(ctx, page)
             task.wait(0.2)
         end
         stopTravel()
+        setFarmNoclip(false)
     end
 
     local function setFarm(value)
@@ -5100,7 +5158,7 @@ local function buildFarmRoute(ctx, page)
     ui.info(right, "Movement / combat", "Uses local travel and the game's normal CombatController. No NPC manipulation, expanded hitboxes or forged RegisterHit calls.", "shield")
     ui.info(right, "Respawn handling", "If no target is alive, waits at that enemy's real EnemySpawns location and searches again.", "clock")
     ui.info(right, "Gun note", "Gun M1 uses normal click input; keep the camera aimed at the NPC yourself.", "crosshair")
-    ui.info(right, "Travel note", "Uses local movement physics only; no collision bypass or server validation override.", "wind")
+    ui.info(right, "Travel note", "Temporary character noclip during transit and elevated cruise over water; original collisions are restored on arrival, stop or unload.", "wind")
     ui.info(right, "Secret Levels", "Island Secrets remain separate; normal repeatable quests continue for Beli at level cap.", "key")
 end
 
