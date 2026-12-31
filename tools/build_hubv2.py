@@ -6,8 +6,6 @@ import lupa.lua54 as L
 HUB = "c100df51d74668db9c612c4b731b62eb90e887e3"
 HUB_V2 = "a27566029ac0e4462dfb959126370409a25f5191"
 UI = "62a1d02907bc704c00fab405eee68458021939c6"
-RCU_BASE = "cc6f27b82f7b88d17f5df6df777ff9ac6ee3726b"
-RCU_OVERLAY = "b95d9af1490ffe5acf23bc21374b277c11288ced"
 UBG = "651c2bd0d9c0937a2524b403e580b02ddeeb353c"
 
 def show(ref, path):
@@ -30,9 +28,6 @@ lua = L.LuaRuntime(unpack_returned_tuples=True)
 extract_table = lua.eval("""function(block, name)
     return assert(load(block .. " return " .. name))()
 end""")
-extract_rcu = lua.eval("""function(block)
-    return assert(load(block .. " return NEW_ACTIVATE, EDITS"))()
-end""")
 apply_hub = lua.eval("""function(edits, source)
     for i, e in ipairs(edits) do
         local a, b = string.find(source, e[1], 1, true)
@@ -42,24 +37,6 @@ apply_hub = lua.eval("""function(edits, source)
     end
     return source
 end""")
-apply_rcu = lua.eval("""function(source, activate, edits)
-    local a = "function MapNav.activate(info, mapController, mapId)"
-    local b = "function MapNav.highlight(info)"
-    local first = assert(string.find(source, a, 1, true), "RCU MapNav.activate missing")
-    local last = assert(string.find(source, b, 1, true), "RCU MapNav.highlight missing")
-    assert(string.find(source, a, first + 1, true) == nil, "RCU activate anchor not unique")
-    assert(string.find(source, b, last + 1, true) == nil, "RCU highlight anchor not unique")
-    assert(last > first and string.find(string.sub(source, first, last - 1), "click:Activate()", 1, true),
-        "unexpected RCU base implementation")
-    source = string.sub(source, 1, first - 1) .. activate .. string.sub(source, last)
-    for i, e in ipairs(edits) do
-        local x, y = string.find(source, e[1], 1, true)
-        assert(x and not string.find(source, e[1], y + 1, true), "RCU overlay edit " .. i .. " mismatch")
-        source = string.sub(source, 1, x - 1) .. e[2] .. string.sub(source, y + 1)
-    end
-    return source
-end""")
-
 def replace_once(source, old, new, label):
     count = source.count(old)
     assert count == 1, f"{label}: expected one anchor, found {count}"
@@ -161,13 +138,10 @@ hub = replace_once(hub,
 hub = hub.replace("local install, reload = ...", "local install, reload = HubUI.install, HubUI.reload")
 assert hub.count("local install, reload = HubUI.install, HubUI.reload") == 1
 
-# Embed the exact RCU module from the checked-out TEST branch.
-# Do not rebuild from pinned historical base/overlay commits: that silently discards
-# functional changes made to Modules/RCU.module.lua on the active TEST branch.
-rcu = show("HEAD", "Modules/RCU.module.lua")
-assert "rebirth-champions-ultimate" in rcu, "checked-out RCU module is missing its registration"
-assert "function MapNav.activate(info, mapController, mapId)" in rcu, "RCU native map navigation implementation missing"
-rcu_edits = 0
+# Embed the Blox Fruits module from this TEST branch; UBG remains pinned and unchanged.
+bf = show("HEAD", "Modules/BF.module.lua")
+assert "blox-fruits" in bf, "checked-out BF module is missing its registration"
+assert "994732206" in bf, "Blox Fruits universe registration missing"
 ubg = show(UBG, "Modules/UntitledBoxing.module.lua")
 
 # Register embedded modules directly. Registration completes before Core.Modules.boot().
@@ -203,7 +177,7 @@ local function registerEmbeddedModules()
         elseif matches then registered += 1
         else skipped += 1 end
     end
-    register("rebirth-champions-ultimate", "Rebirth Champions: Ultimate", "__RCU_VERSION__", "__RCU_TIER__", 7178032757, 74260430392611, __RCU_SOURCE__)
+    register("blox-fruits", "Blox Fruits", "__BF_VERSION__", "__BF_TIER__", 994732206, 100117331123089, __BF_SOURCE__)
     register("untitled-boxing-game", "Untitled Boxing Game", "__UBG_VERSION__", "__UBG_TIER__", 4730278139, 13621938427, __UBG_SOURCE__)
     return { registered = registered, skipped = skipped, failed = failed }
 end
@@ -222,11 +196,11 @@ task.spawn(function()
     modulesReady = true
 end)
 """
-for prefix, source in (("RCU", rcu), ("UBG", ubg)):
+for prefix, source in (("BF", bf), ("UBG", ubg)):
     version, tier = meta(source, "Version", "?"), meta(source, "Tier", "free")
     print(f"{prefix} catalog: version {version}, tier {tier}")
     module_block = module_block.replace(f"__{prefix}_VERSION__", version).replace(f"__{prefix}_TIER__", tier)
-module_block = module_block.replace("__RCU_SOURCE__", lua_long(rcu)).replace("__UBG_SOURCE__", lua_long(ubg))
+module_block = module_block.replace("__BF_SOURCE__", lua_long(bf)).replace("__UBG_SOURCE__", lua_long(ubg))
 marker = "-- UNIVERSAL MODULE LOADER (TEST):"
 start = hub.index(marker)
 end = hub.index('\nshowTab("Home")', start)
@@ -246,7 +220,7 @@ end
 function HubUI.reload(destroy)
     destroy()
     task.defer(function()
-        local url = "https://raw.githubusercontent.com/brawlempire/BrawlEmpire-TestHub/test/rcu-functional-implementation/HubV2.native.lua"
+        local url = "https://raw.githubusercontent.com/brawlempire/BrawlEmpire-TestHub/test/bf-module-migration/HubV2.native.lua"
         local chunk, problem = loadstring(game:HttpGet(url))
         assert(chunk, problem)
         chunk()
@@ -260,4 +234,4 @@ for forbidden in ("testhub.lua", "Universal.loader.lua", "RCU.loader.lua", "Unti
 assert artifact.count("local modulesReady = false") == 1
 assert artifact.count("Core.Modules.boot()") == 1
 open("HubV2.native.lua", "w", newline="\n").write(artifact)
-print(f"Generated HubV2.native.lua ({len(artifact)} chars); {len(hub_edits)} Hub edits; embedded active-branch RCU module.")
+print(f"Generated HubV2.native.lua ({len(artifact)} chars); {len(hub_edits)} Hub edits; embedded active-branch BF module and pinned UBG module.")
