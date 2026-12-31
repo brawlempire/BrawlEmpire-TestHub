@@ -230,9 +230,11 @@ end
 end
 """)
 artifact = "".join(out) + hub
-for forbidden in ("testhub.lua", "Universal.loader.lua", "RCU.loader.lua", "UntitledBoxing.loader.lua"):
+for forbidden in ("testhub.lua", "Universal.loader.lua", "UntitledBoxing.loader.lua"):
     assert forbidden not in artifact, "legacy runtime reference remains: " + forbidden
 assert artifact.count("local modulesReady = false") == 1
 assert artifact.count("Core.Modules.boot()") == 1
+assert "rebirth-champions-ultimate" not in artifact
+assert "74260430392611" not in artifact
 open("HubV2.native.lua", "w", newline="\n").write(artifact)
 print(f"Generated HubV2.native.lua ({len(artifact)} chars); {len(hub_edits)} Hub edits; embedded active-branch BF module and pinned UBG module.")
