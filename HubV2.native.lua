@@ -95,7 +95,7 @@ return function(api)
 		table.sort(keys, function(a, b) return tabButtons[a].LayoutOrder < tabButtons[b].LayoutOrder end)
 		return keys
 	end
-	-- "rebirth-champions-ultimate" -> "RCU" from the common first word of its tab names
+	-- Module labels are derived from the common first word of their tab names.
 	local function moduleName(id, keys)
 		local word = keys[1] and string.match(tabButtons[keys[1]].Text, "^(%S+) ")
 		for _, key in ipairs(keys) do
@@ -4429,9 +4429,10 @@ local function readSnapshot()
             if item:IsA("Tool") and not seen[item.Name] then
                 seen[item.Name] = true
                 local level = valueAt(item, "Level", nil)
+                local tooltip = tostring(item.ToolTip or "")
                 table.insert(tools, {
                     name = item.Name,
-                    kind = item.ToolTip ~= "" and item.ToolTip or "Unclassified",
+                    kind = tooltip ~= "" and tooltip or "Unclassified",
                     mastery = tonumber(level) or 0,
                 })
             end
