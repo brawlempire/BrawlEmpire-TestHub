@@ -147,10 +147,10 @@ ubg = show(UBG, "Modules/UntitledBoxing.module.lua")
 
 # Fail the build if an embedded module file is missing its Core registration contract.
 for module_name, source in (("Blox Fruits", bf), ("Untitled Boxing Game", ubg)):
-    assert re.search(r"Core\\.Modules\\.register\\s*\\(\\s*definition\\s*\\)", source), (
+    assert re.search(r"Core\.Modules\.register\s*\(\s*definition\s*\)", source), (
         f"{module_name} does not call Core.Modules.register(definition)"
     )
-    assert re.search(r"\\breturn\\s+true\\s*$", source), (
+    assert re.search(r"\breturn\s+true\s*$", source), (
         f"{module_name} does not return true after registration"
     )
 
