@@ -3139,50 +3139,51 @@ local function buildMinions(ctx, page)
         return nil, tostring(result)
     end
 
-    local function toggleAutoClick()
-        if clickActive then
-            clickActive = false
-            clickGeneration += 1
-            clickStatus.Text = "OFF"
-            ctx.notify("Auto Click", "Stopped.", "Info")
-            return
-        end
+    local function toggleAutoClick(enabled)
         local controllerObject, why = getClickController()
         if not controllerObject then
             clickStatus.Text = "Unavailable: " .. short(why)
             ctx.notify("Auto Click", short(why), "Error")
-            return
+            return false
         end
-        clickActive = true
-        clickGeneration += 1
-        local runId = clickGeneration
-        clickStatus.Text = "STARTING"
-        ctx.notify("Auto Click", "Started using the original ClickController flow.", "Success")
-        task.spawn(function()
-            local clicks, started = 0, os.clock()
-            while clickActive and clickGeneration == runId and player.Parent do
-                local ok, err = pcall(function()
-                    if controllerObject:canClick() then
-                        controllerObject:setLastClickType(1)
-                        controllerObject:setDebounce()
-                        controllerObject:doClick()
-                        clicks += 1
-                    end
-                end)
-                if not ok then
-                    clickActive = false
-                    clickStatus.Text = "ERROR: " .. short(err)
-                    warn("[BrawlEmpire RCU] Auto Click stopped: " .. tostring(err))
-                    break
-                end
-                task.wait()
-                if os.clock() - started >= 1 then
-                    clickStatus.Text = "ON | " .. tostring(clicks) .. " clicks/s"
-                    clicks, started = 0, os.clock()
-                end
-            end
-            if not clickActive and clickStatus.Text == "ON" then clickStatus.Text = "OFF" end
+        local allowedOk, allowed = pcall(function()
+            return controllerObject:canAutoClick()
         end)
+        if not allowedOk or not allowed then
+            clickStatus.Text = "Locked · Auto Click upgrade required"
+            ctx.notify("Auto Click", "Unlock the game's Auto Clicker upgrade or pass first.", "Warning")
+            return false
+        end
+        local stateOk, current = pcall(function()
+            return controllerObject:getAutoClicker()
+        end)
+        if not stateOk then
+            clickStatus.Text = "State unavailable"
+            ctx.notify("Auto Click", "Could not read the native Auto Clicker state.", "Error")
+            return false
+        end
+        if current ~= enabled then
+            local changed, changeError = pcall(function()
+                controllerObject:setAutoClicker(enabled, false)
+            end)
+            if not changed then
+                clickStatus.Text = "Error: " .. short(changeError)
+                ctx.notify("Auto Click", short(changeError), "Error")
+                return false
+            end
+        end
+        local verifyOk, verified = pcall(function()
+            return controllerObject:getAutoClicker()
+        end)
+        if not verifyOk or verified ~= enabled then
+            clickStatus.Text = "Native state not confirmed"
+            ctx.notify("Auto Click", "The native controller did not confirm the requested state.", "Warning")
+            return false
+        end
+        clickActive = enabled
+        clickStatus.Text = enabled and "ON · native Auto Clicker" or "OFF"
+        ctx.notify("Auto Click", enabled and "Native Auto Clicker enabled." or "Native Auto Clicker disabled.", "Success")
+        return true
     end
 
     local function minionTier(name)
@@ -3488,11 +3489,7 @@ local function buildMinions(ctx, page)
         farmStatus.Text = "STOPPED | Corners " .. tostring(#farmCorners) .. "/4 restored"
     end
 
-    ui.action(left, "Toggle Auto Click", "Toggle", toggleAutoClick, {
-        icon = "activity",
-        desc = "Restores RCU v13 ClickController flow: canClick, setLastClickType(1), setDebounce, doClick.",
-        width = 76,
-    })
+    ui.toggle(left, "Auto Click", "Uses RCU's native ClickController and its unlock checks. EventController also handles nearby meteorites and piñatas on each native click.", clickActive, toggleAutoClick, "activity")
     ui.action(left, "Preview planting plan", "Preview", previewPlanting, {
         icon = "scan", desc = "Calculates minion sizes, available cells and village capacity without placing anything.", width = 76,
     })
