@@ -5568,7 +5568,7 @@ local function buildVisuals(ctx, page)
         local label = Instance.new("TextLabel")
         label.BackgroundTransparency = 1
         label.Size = UDim2.fromScale(1, 1)
-        label.Font = Enum.Font.GothamSemibold
+        label.Font = Enum.Font.GothamBold
         label.TextSize = 12
         label.TextColor3 = config.color
         label.TextStrokeTransparency = 0.25
