@@ -53,6 +53,9 @@ jobs:
           grep -q 'blox-fruits' HubV2.native.lua
           grep -q 'Blox Fruits' HubV2.native.lua
           grep -q 'Quest Planner' HubV2.native.lua
+          grep -q 'Collecting targets' HubV2.native.lua
+          grep -q 'Returning to combat position' HubV2.native.lua
+          grep -q 'Attacking group' HubV2.native.lua
           ! grep -q 'rebirth-champions-ultimate' HubV2.native.lua
           grep -q 'untitled-boxing-game' HubV2.native.lua
           ! grep -E 'testhub\.lua|Universal\.loader\.lua|RCU\.loader\.lua|UntitledBoxing\.loader\.lua' HubV2.native.lua
