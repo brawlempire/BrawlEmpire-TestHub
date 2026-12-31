@@ -5762,7 +5762,7 @@ if Core.Modules.booted then
     if not loaded then return false, reason end
 end
 return true
-]])
+])
     register("untitled-boxing-game", "Untitled Boxing Game", "0.1.0-test", "premium", 4730278139, 13621938427, [[-- BRAWL EMPIRE | Untitled Boxing Game module (V0.1)
 -- Practice, reference and manual Ranked tracking only.
 -- This module does not inspect opponents, invoke game remotes, or automate PvP inputs.
