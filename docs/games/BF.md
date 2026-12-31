@@ -59,3 +59,10 @@ All changes remain on `test/bf-module-migration`. UBG is preserved. The previous
 - Local movement uses BodyVelocity/BodyGyro at the configured travel speed. It pauses if the separate manual System Fly is already active; there is no noclip toggle or server validation bypass inside the farm controller.
 - Live TEST data for the current Sea 3 session confirmed Grand Devotee (LevelReq 2700), `SubmergedQuest3` index 2, reward 15,700 Beli for 8 NPCs. At level 2800+ the farm continues for Beli even though ordinary EXP no longer advances.
 - This is TEST code only. It has not been deployed or verified in a full Delta farming run yet.
+
+
+### Auto Farm travel correction (TEST)
+- Auto Farm now temporarily sets the local character's `BasePart.CanCollide` to false while traveling, allowing it to pass through map structures. The original per-part collision values are saved and restored on arrival, stop, character respawn, error/idle state, or module unload.
+- Long-distance travel first climbs vertically, then crosses toward the destination at a cruise height of 85 studs above the destination's Y coordinate. It descends only near the destination, reducing time spent touching the sea.
+- This is local character movement, not server-side invulnerability. Water damage can still occur if the destination itself is in water or if the game applies a server-side sea damage check independent of collision.
+- Delta runtime verification is still required for the route height and collision restoration in each Sea.
