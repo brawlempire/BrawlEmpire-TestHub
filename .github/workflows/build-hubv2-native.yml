@@ -69,6 +69,7 @@ jobs:
           unzip -q /tmp/luau.zip -d /tmp/luau
           test -x /tmp/luau/luau-compile
           /tmp/luau/luau-compile HubV2.native.lua >/dev/null
+          /tmp/luau/luau-compile Modules/RCU.module.lua >/dev/null
 
       - name: Commit generated artifact on TEST branch
         run: |
