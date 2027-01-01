@@ -2676,7 +2676,10 @@ do -- helpers privados: los locales de este bloque se liberan al terminar
 				local key = def.Id .. "/" .. t.Name
 				local page = addTab(t.Name, t.Icon or "home", key)
 				table.insert(inst.tabs, key)
-				t.Build(inst.ctx, page)
+				local tabOk, tabErr = xpcall(function() t.Build(inst.ctx, page) end, errorTrace)
+				if not tabOk then
+					warn("[BrawlEmpire][TabBuild] module=" .. id .. " tab=" .. tostring(t.Name) .. " error=" .. tostring(tabErr))
+				end
 			end
 		end)
 		local current = loadIsCurrent(id, def, token)
