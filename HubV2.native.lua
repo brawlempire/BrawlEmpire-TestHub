@@ -4442,6 +4442,7 @@ local function registerEmbeddedModules()
         end
     end
     register("blox-fruits", "Blox Fruits", "0.1.0-test", "premium", 994732206, { 2753915549, 4442272183, 7449423635, 85211729168715, 113741252407134, 114279672983750, 79091703265657, 100117331123089 }, [[-- BRAWL EMPIRE | Blox Fruits module (TEST)
+-- UI rebuild checkpoint: preserve registered features and the working farm controller.
 -- TEST module: Blox Fruits live data, local ESP, movement, quest routing and standard PvE combat.
 -- Quest acceptance follows the game StartQuest flow; attacks use CombatController, never forged hit registration.
 
@@ -4604,7 +4605,7 @@ local function buildHome(ctx, page)
     local ui = ctx.ui
     local left, right = makeTab(ctx, page, "Blox Fruits Dashboard", "compass")
     local level = ui.info(left, "Level", "Reading…", "activity")
-    local sea = ui.info(left, "Detected Sea", "Reading Workspace.MAP…", "waves")
+    local sea = ui.info(left, "Active Sea", "Reading Workspace.MAP…", "waves")
     local fruit = ui.info(left, "Blox Fruit", "Reading…", "flame")
     local race = ui.info(left, "Race", "Reading…", "users")
     local active = ui.info(left, "Active Features", "No active features", "activity")
