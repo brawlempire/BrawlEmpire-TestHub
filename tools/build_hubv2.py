@@ -51,7 +51,7 @@ hub = apply_hub(hub_edits, show(HUB, "testhub.lua"))
 hub = hub.replace('-- "rebirth-champions-ultimate" -> "RCU" from the common first word of its tab names', "-- Module labels are derived from the common first word of their tab names.")
 hub = replace_once(hub,
     '\t\t\t\tt.Build(inst.ctx, page)',
-    '\t\t\t\tlocal tabOk, tabErr = xpcall(function() t.Build(inst.ctx, page) end, function(e) return tostring(e) end)\n\t\t\t\tif not tabOk then error("tab build failed: " .. tostring(t.Name) .. ": " .. tostring(tabErr)) end',
+    '\t\t\t\tlocal tabOk, tabErr = xpcall(function() t.Build(inst.ctx, page) end, function(e)\n\t\t\t\t\tif debug and type(debug.traceback) == "function" then return debug.traceback(tostring(e), 2) end\n\t\t\t\t\treturn tostring(e)\n\t\t\t\tend)\n\t\t\t\tif not tabOk then warn("[BrawlEmpire][TabBuild] module=" .. tostring(id) .. " tab=" .. tostring(t.Name) .. " error=" .. tostring(tabErr)) end',
     "trace module tab build errors")
 
 # Localized blocked-access presentation. The server remains the authority; this only maps explicit denial codes.
