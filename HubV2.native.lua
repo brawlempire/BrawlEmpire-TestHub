@@ -395,6 +395,66 @@ return function(api)
 		Core.save()
 	end
 
+	-- OFFICIAL GAME ICONS: GameIcon thumbnail first; if Roblox does not deliver it,
+	-- the experience's own icon asset (IconImageAssetId). Never a placeholder.
+	local iconReady, iconFallback, iconBusy = {}, {}, {}
+
+	local function thumbnailUri(gameId)
+		return "rbxthumb://type=GameIcon&id=" .. tostring(gameId) .. "&w=150&h=150"
+	end
+
+	function Core.GameIconUri(gameId)
+		return iconReady[gameId] or iconFallback[gameId] or thumbnailUri(gameId)
+	end
+
+	local function fetch(uri) -- bounded: a PreloadAsync that never returns is abandoned after 4 s
+		local success, finished = false, false
+		local deadline = os.clock() + 4
+		task.spawn(function()
+			local ok, err = pcall(function()
+				local probe = Instance.new("ImageLabel")
+				probe.Image = uri
+				game:GetService("ContentProvider"):PreloadAsync({ probe }, function(_, status)
+					if status == Enum.AssetFetchStatus.Success then success = true end
+				end)
+				probe:Destroy()
+			end)
+			if not ok then warn("[BrawlEmpire][Icons] preload error: " .. tostring(err)) end
+			finished = true
+		end)
+		while not finished and os.clock() < deadline do task.wait(0.1) end
+		return success
+	end
+
+	function Core.ResolveGameIcon(gameId, placeId)
+		if iconReady[gameId] then return true end
+		if iconBusy[gameId] then
+			local deadline = os.clock() + 9
+			while iconBusy[gameId] and os.clock() < deadline do task.wait(0.1) end
+			return iconReady[gameId] ~= nil
+		end
+		iconBusy[gameId] = true
+		local ok, err = pcall(function()
+			local uri = thumbnailUri(gameId)
+			if fetch(uri) then
+				iconReady[gameId] = uri
+				return
+			end
+			warn("[BrawlEmpire][Icons] GameIcon thumbnail not delivered for " .. tostring(gameId))
+			if not placeId then return end
+			local info = game:GetService("MarketplaceService"):GetProductInfo(placeId)
+			local imageId = info and tonumber(info.IconImageAssetId)
+			if imageId and imageId > 0 then
+				local asset = "rbxassetid://" .. tostring(imageId)
+				iconFallback[gameId] = asset
+				if fetch(asset) then iconReady[gameId] = asset end
+			end
+		end)
+		iconBusy[gameId] = nil
+		if not ok then warn("[BrawlEmpire][Icons] " .. tostring(gameId) .. ": " .. tostring(err)) end
+		return iconReady[gameId] ~= nil
+	end
+
 	-- GAME SELECTOR CARD: o = { selected, color, presence, onSelect, onLoad }
 	function Core.SelectorCard(parent, it, o)
 		local card = box(parent, UDim2.new(1, -8, 0, 96), nil, C.Second, { BackgroundTransparency = 0.12 })
@@ -403,8 +463,8 @@ return function(api)
 		stroke.Transparency = o.selected and 0.1 or 0.6
 		card:SetAttribute("ModuleId", it.Id)
 
-		-- Use only the official Roblox GameIcon thumbnail. No initials, generated artwork,
-		-- place asset, or gameplay screenshot is substituted if the official icon is delayed.
+		-- Use only the official Roblox game icon. No initials, generated artwork,
+		-- place thumbnail, or gameplay screenshot is substituted if the icon is delayed.
 		local thumb = new("ImageLabel", {
 			Name = "OfficialGameIcon",
 			Size = UDim2.fromOffset(64, 64), Position = UDim2.fromOffset(12, 16),
@@ -416,30 +476,15 @@ return function(api)
 
 		local gameId = it.GameIds and it.GameIds[1]
 		if gameId then
-			local iconUri = "rbxthumb://type=GameIcon&id=" .. tostring(gameId) .. "&w=150&h=150"
-			local assigned = pcall(function()
-				thumb.Image = iconUri
-				thumb:SetAttribute("IconStatus", "loading")
+			thumb.Image = Core.GameIconUri(gameId)
+			thumb:SetAttribute("IconStatus", "loading")
+			task.spawn(function()
+				local loaded = Core.ResolveGameIcon(gameId, it.PlaceIds and it.PlaceIds[1])
+				if thumb.Parent then
+					thumb.Image = Core.GameIconUri(gameId)
+					thumb:SetAttribute("IconStatus", loaded and "loaded" or "pending")
+				end
 			end)
-			if not assigned then
-				thumb:SetAttribute("IconStatus", "unavailable")
-			else
-				task.spawn(function()
-					local ok, contentProvider = pcall(function()
-						return game:GetService("ContentProvider")
-					end)
-					if ok and contentProvider then
-						pcall(function()
-							contentProvider:PreloadAsync({ thumb })
-						end)
-					end
-					if thumb.Parent then
-						local loaded = false
-						pcall(function() loaded = thumb.IsLoaded end)
-						thumb:SetAttribute("IconStatus", loaded and "loaded" or "pending")
-					end
-				end)
-			end
 		else
 			thumb:SetAttribute("IconStatus", "unavailable")
 		end
@@ -4225,104 +4270,72 @@ do
 	end
 	local function preloadStartupAssets(u)
 		if not (u and u.loadText and u.loadFill) then return end
-		local assets, seen, official = {}, {}, {}
-		local officialUris = {
-			["rbxthumb://type=GameIcon&id=994732206&w=150&h=150"] = true,
-			["rbxthumb://type=GameIcon&id=4730278139&w=150&h=150"] = true,
-		}
-		local function add(object, isOfficial)
-			local image = object.Image
-			if type(image) ~= "string" or image == "" then return end
-			if isOfficial then
-				table.insert(official, object)
-				return
-			end
-			local target = seen[image]
-			if not target then
-				seen[image] = object
-				target = object
-				table.insert(assets, object)
-			end
-		end
+		local assets, seen = {}, {}
 		for _, object in ipairs(gui:GetDescendants()) do
-			if (object:IsA("ImageLabel") or object:IsA("ImageButton")) and not officialUris[object.Image] then add(object, false) end
+			if object:IsA("ImageLabel") or object:IsA("ImageButton") then
+				local image = object.Image
+				if image ~= "" and not seen[image] and not string.find(image, "type=GameIcon", 1, true) then
+					seen[image] = true
+					table.insert(assets, object)
+				end
+			end
 		end
-		-- These are the exact same official Roblox GameIcon URIs used by SelectorCard.
-		for _, gameId in ipairs({ 994732206, 4730278139 }) do
-			local thumb = Instance.new("ImageLabel")
-			thumb.Name = "BEStartupOfficialGameIcon"
-			thumb.Size = UDim2.fromOffset(1, 1)
-			thumb.BackgroundTransparency = 1
-			thumb.Visible = false
-			thumb.Image = "rbxthumb://type=GameIcon&id=" .. tostring(gameId) .. "&w=150&h=150"
-			thumb.Parent = gui
-			add(thumb, true)
-		end
-		local total = #assets
-		if total == 0 then return end
-		local function setProgress(labelText, completed, count)
-			u.loadText.Text = labelText .. " (" .. tostring(math.min(completed, count)) .. "/" .. tostring(count) .. ")"
+		local games = { { 994732206, 2753915549 }, { 4730278139, 13621938427 } }
+		local total, startedAt = #assets + #games, os.clock()
+		local function setProgress(completed)
+			u.loadText.Text = "Downloading assets " .. tostring(completed) .. "/" .. tostring(total)
 			u.loadText.TextTransparency = 0
-			local fraction = count > 0 and math.clamp(completed / count, 0, 1) or 1
-			u.loadFill.Size = UDim2.new(0.8 + fraction * 0.19, 0, 1, 0)
+			u.loadFill.Size = UDim2.new(0.8 + completed / total * 0.19, 0, 1, 0)
 		end
-		local function preload(batch, labelText)
-			local completed = 0
-			setProgress(labelText, 0, #batch)
-			local ok, err = pcall(function()
-				ContentProvider:PreloadAsync(batch, function()
-					completed += 1
-					setProgress(labelText, completed, #batch)
-				end)
-			end)
-			if not ok then warn("[BrawlEmpire][Assets] PreloadAsync failed: " .. tostring(err)) end
-			return ok
-		end
-		preload(assets, "Downloading assets")
-		local function loaded(object)
-			local ok, value = pcall(function() return object.IsLoaded end)
-			return ok and value == true
-		end
-		-- Retry ordinary UI images twice; a failed optional decoration must not deadlock startup.
-		for attempt = 1, 2 do
-			local pending = {}
-			for _, object in ipairs(assets) do if not loaded(object) then table.insert(pending, object) end end
-			if #pending == 0 then break end
-			preload(pending, "Retrying assets")
-			if attempt < 2 then task.wait(0.35) end
-		end
-		-- Give Roblox thumbnails a short, strict window. Never hold startup indefinitely.
-		local pending = {}
-		for _, object in ipairs(official) do if not loaded(object) then table.insert(pending, object) end end
-		if #pending > 0 then
-			local startedAt, deadline = os.clock(), os.clock() + 10
-			local finished = false
+		print("[BrawlEmpire][Assets] preload started: " .. tostring(total) .. " resources")
+		setProgress(0)
+		local completed, failed, finished, active = 0, 0, #assets == 0, true
+		if not finished then
 			task.spawn(function()
 				local ok, err = pcall(function()
-					ContentProvider:PreloadAsync(pending, function()
-						local done = 0
-						for _, object in ipairs(official) do if loaded(object) then done += 1 end end
-						setProgress("Downloading game icons", done, #official)
+					ContentProvider:PreloadAsync(assets, function(contentId, status)
+						if not active or completed >= #assets then return end
+						completed += 1
+						if status ~= Enum.AssetFetchStatus.Success then
+							failed += 1
+							warn("[BrawlEmpire][Assets] failed: " .. tostring(contentId))
+						end
+						setProgress(completed)
 					end)
 				end)
-				if not ok then warn("[BrawlEmpire][Assets] Official icon preload failed: " .. tostring(err)) end
+				if not ok then warn("[BrawlEmpire][Assets] PreloadAsync failed: " .. tostring(err)) end
 				finished = true
 			end)
-			while not Core.closed and not finished and os.clock() < deadline do
-				local done = 0
-				for _, object in ipairs(official) do if loaded(object) then done += 1 end end
-				setProgress("Downloading game icons", done, #official)
-				task.wait(0.15)
-			end
-			local done = 0
-			for _, object in ipairs(official) do if loaded(object) then done += 1 end end
-			if done < #official then
-				warn("[BrawlEmpire][Assets] Game icon preload timed out after " .. tostring(math.floor(os.clock() - startedAt)) .. "s; continuing startup.")
-			end
 		end
-		for _, object in ipairs(official) do
-			if object and object.Parent and object.Name == "BEStartupOfficialGameIcon" then object:Destroy() end
+		local deadline = os.clock() + 15
+		while not Core.closed and not finished and os.clock() < deadline do task.wait(0.1) end
+		active = false
+		if not finished then
+			warn("[BrawlEmpire][Assets] General preload timed out at " .. tostring(completed) .. "/" .. tostring(#assets) .. "; skipping the rest.")
 		end
+		setProgress(#assets)
+		local iconsDone, iconsLoaded, iconsActive = 0, 0, true
+		for _, entry in ipairs(games) do
+			task.spawn(function()
+				local ok, loaded = pcall(function() return Core.ResolveGameIcon(entry[1], entry[2]) end)
+				if not iconsActive then return end
+				iconsDone += 1
+				if ok and loaded then
+					iconsLoaded += 1
+				else
+					warn("[BrawlEmpire][Assets] game icon not loaded: " .. tostring(entry[1]) .. (ok and "" or " " .. tostring(loaded)))
+				end
+				setProgress(#assets + iconsDone)
+			end)
+		end
+		local iconDeadline = os.clock() + 10
+		while not Core.closed and iconsDone < #games and os.clock() < iconDeadline do task.wait(0.1) end
+		iconsActive = false
+		if iconsDone < #games then
+			warn("[BrawlEmpire][Assets] Game icon preload timed out; continuing to Select a Game.")
+		end
+		print("[BrawlEmpire][Assets] done in " .. string.format("%.1f", os.clock() - startedAt) .. "s; general "
+			.. tostring(completed - failed) .. "/" .. tostring(#assets) .. ", icons " .. tostring(iconsLoaded) .. "/" .. tostring(#games))
 		if not Core.closed then
 			u.loadText.Text = "Assets ready"
 			u.loadFill.Size = UDim2.new(0.99, 0, 1, 0)
