@@ -1164,7 +1164,6 @@ local function buildBossFarm(ctx, page)
             local ok, result = pcall(require, guideData)
             if ok and result and result.Data and result.Data.QuestData then
                 return
-                return
             end
         end
         local remotes = ReplicatedStorage:FindFirstChild("Remotes")
