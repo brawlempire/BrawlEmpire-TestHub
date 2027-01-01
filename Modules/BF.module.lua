@@ -204,7 +204,12 @@ local function buildFarmRoute(ctx, page)
     local travelSpeed = (not savedTravelSpeed or savedTravelSpeed == 250) and 600 or savedTravelSpeed
     ctx.settings.farmTravelSpeed = travelSpeed
     local attackRange = tonumber(ctx.settings.farmAttackRange) or 14
-    local weaponOptions = { "Melee", "Sword", "Blox Fruit", "Gun" }
+    local fastAttackEnabled = ctx.settings.farmFastAttack ~= false
+    local bringMobEnabled = ctx.settings.farmBringMob == true
+    local autoQuestEnabled = ctx.settings.farmAutoQuest ~= false
+    local aerialEnabled = ctx.settings.farmAerial ~= false
+    local farmHoverHeight = tonumber(ctx.settings.farmHoverHeight) or 25
+    local weaponOptions = { "Melee", "Sword" }
     local goalOptions = { "Level + Beli", "Beli Priority" }
 
     local levelLabel = ui.info(left, "Player level", "Reading…", "activity")
@@ -242,7 +247,32 @@ local function buildFarmRoute(ctx, page)
         ctx.settings.farmAttackRange = value
         ctx.save()
     end, "target")
-    ui.slider(right, "Travel Speed", 120, 800, travelSpeed, function(value)
+    ui.toggle(left, "Fast Attack", "Use the verified Blox Fruits hit-sender with the native RegisterAttack event.", fastAttackEnabled, function(value)
+        fastAttackEnabled = value
+        ctx.settings.farmFastAttack = value
+        ctx.save()
+    end, "zap")
+    ui.toggle(left, "Bring Mob", "Pull locally network-owned quest NPCs into the current farm group.", bringMobEnabled, function(value)
+        bringMobEnabled = value
+        ctx.settings.farmBringMob = value
+        ctx.save()
+    end, "magnet")
+    ui.toggle(left, "Auto Quest", "Automatically accept the recommended repeatable quest when none is active.", autoQuestEnabled, function(value)
+        autoQuestEnabled = value
+        ctx.settings.farmAutoQuest = value
+        ctx.save()
+    end, "scroll-text")
+    ui.toggle(right, "Fly Over NPC", "Keep the character hovering above the selected quest target.", aerialEnabled, function(value)
+        aerialEnabled = value
+        ctx.settings.farmAerial = value
+        ctx.save()
+    end, "wind")
+    ui.slider(right, "Hover Height", 10, 45, farmHoverHeight, function(value)
+        farmHoverHeight = value
+        ctx.settings.farmHoverHeight = value
+        ctx.save()
+    end, "move-vertical")
+    ui.slider(right, "Travel Speed", 100, 800, travelSpeed, function(value)
         travelSpeed = value
         ctx.settings.farmTravelSpeed = value
         ctx.save()
@@ -543,7 +573,7 @@ local function buildFarmRoute(ctx, page)
     end
 
     local attackTarget
-    local BATCH_SIZE, BATCH_SPAN, GROUP_RADIUS, FIGHT_RADIUS, MAX_LEAD = 5, 110, 16, 24, 22
+    local BATCH_SIZE, BATCH_SPAN, GROUP_RADIUS, FIGHT_RADIUS, MAX_LEAD = 12, 300, 16, 24, 22
 
     local function alive(model)
         local hum = model and model.Parent and model:FindFirstChildOfClass("Humanoid")
@@ -633,6 +663,71 @@ local function buildFarmRoute(ctx, page)
         end
     end
 
+    local function sendFastHits(models, playerRoot)
+        local executorEnv
+        if type(getrenv) == "function" then
+            local ok, result = pcall(getrenv)
+            if ok then executorEnv = result end
+        end
+        executorEnv = executorEnv or _G
+        local runtimeGlobals = type(executorEnv) == "table" and executorEnv._G
+        local sendHits = type(runtimeGlobals) == "table" and runtimeGlobals.SendHitsToServer
+        if type(sendHits) ~= "function" then
+            return false, "SendHitsToServer unavailable"
+        end
+        local modules = ReplicatedStorage:FindFirstChild("Modules")
+        local net = modules and modules:FindFirstChild("Net")
+        local registerAttack = net and net:FindFirstChild("RE/RegisterAttack")
+        if not registerAttack then
+            return false, "RegisterAttack unavailable"
+        end
+        local hits, head = {}, nil
+        for _, model in ipairs(models) do
+            local humanoid = model:FindFirstChildOfClass("Humanoid")
+            local part = model:FindFirstChild("Head") or rootOf(model)
+            if humanoid and humanoid.Health > 0 and part
+                and (part.Position - playerRoot.Position).Magnitude <= 60 then
+                head = head or part
+                table.insert(hits, { model, part })
+            end
+        end
+        if not head or #hits == 0 then return false, "No targets inside hit-sender range" end
+        local ok, err = pcall(function()
+            registerAttack:FireServer(0.4, 1)
+            sendHits(head, hits)
+        end)
+        if not ok then return false, tostring(err) end
+        return true, #hits
+    end
+
+    local function bringBatch(models, anchor)
+        if not bringMobEnabled then return 0 end
+        if type(sethiddenproperty) == "function" then
+            pcall(sethiddenproperty, player, "SimulationRadius", math.huge)
+        end
+        local ownerCheck = isnetworkowner
+        if type(ownerCheck) ~= "function" then return 0 end
+        local moved = 0
+        for _, model in ipairs(models) do
+            local part, humanoid = alive(model)
+            if part and humanoid and (part.Position - anchor).Magnitude <= 300 then
+                local ok, owns = pcall(ownerCheck, part)
+                if ok and owns then
+                    pcall(function()
+                        part.CFrame = CFrame.new(anchor)
+                        part.AssemblyLinearVelocity = Vector3.zero
+                        part.AssemblyAngularVelocity = Vector3.zero
+                        part.CanCollide = false
+                        humanoid.WalkSpeed = 0
+                        humanoid.JumpPower = 0
+                    end)
+                    moved = moved + 1
+                end
+            end
+        end
+        return moved
+    end
+
     local function fight(near, root)
         local health = 0
         for _, model in ipairs(near) do
@@ -640,30 +735,34 @@ local function buildFarmRoute(ctx, page)
             if hum then health = health + hum.Health end
         end
 
-        -- Keep the player above the exact melee target, not above the batch
-        -- centroid. A spread-out group can otherwise leave the selected NPC
-        -- outside the game's native hit validation even while the UI says ready.
         local target = nearestModel(near, root.Position)
         local targetRoot = target and rootOf(target)
         if not targetRoot then return end
-        local height = selectedWeapon == "Gun" and 8 or 3
-        drive(targetRoot.Position + Vector3.new(0, height, 0), 60)
+        local height = aerialEnabled and farmHoverHeight or 0
+        drive(targetRoot.Position + Vector3.new(0, height, 0), travelSpeed)
 
         local now = os.clock()
         if G.count ~= #near then G.count, G.health, G.hitAt = #near, health, now end
         if health < G.health then G.hitAt = now end
         G.health = health
 
-        -- CombatController remains authoritative for native cooldown, range
-        -- and hit registration. Do not forge RegisterHit or extend server range.
-        local sent = attackTarget(target)
-        if not sent then
-            G.hitAt = now
-            statusLabel.Text = "Closing to native melee range · " .. #near .. " NPCs"
-        elseif now - G.hitAt > 4 then
-            statusLabel.Text = "Attacking group · no damage registered (native range/cooldown)"
+        local sent, detail
+        if fastAttackEnabled then
+            if now - lastAttackAt >= 0.15 then
+                lastAttackAt = now
+                sent, detail = sendFastHits(near, root)
+            else
+                sent = true
+            end
         else
-            statusLabel.Text = "Attacking group · " .. #near .. " NPCs"
+            sent = attackTarget(target)
+        end
+        if not sent then
+            statusLabel.Text = "Fast Attack unavailable · " .. tostring(detail or "checking targets")
+        elseif now - G.hitAt > 4 then
+            statusLabel.Text = "Sending hits · waiting for server damage confirmation"
+        else
+            statusLabel.Text = "Fast Attack · " .. #near .. " NPCs"
         end
     end
 
@@ -869,7 +968,16 @@ local function buildFarmRoute(ctx, page)
                     local near, far = members(GROUP_RADIUS)
                     local fighting = G.count ~= nil
                     if fighting then near, far = members(FIGHT_RADIUS) end
-                    if #far > 0 and (not fighting or #near == 0) then
+                    if bringMobEnabled then
+                        local moved = bringBatch(G.batch, G.anchor)
+                        near, far = members(FIGHT_RADIUS)
+                        if #near > 0 then
+                            G.pull = nil
+                            fight(near, root)
+                        else
+                            statusLabel.Text = moved > 0 and ("Bringing " .. moved .. " NPCs") or "Waiting for NPC network ownership"
+                        end
+                    elseif #far > 0 and (not fighting or #near == 0) then
                         G.count = nil
                         collect(far, root)
                     elseif #near > 0 then
@@ -880,6 +988,13 @@ local function buildFarmRoute(ctx, page)
                     end
                 else
                     G.batch, G.enemy = nil, nil
+                    if not autoQuestEnabled then
+                        stopTravel()
+                        noclip(false)
+                        questLabel.Text = "No active quest"
+                        statusLabel.Text = "Auto Quest disabled · accept a quest manually"
+                        return
+                    end
                     local quest = recommendedQuest(snapshot.level, snapshot.sea, farmGoal)
                     if not quest then
                         stopTravel()
@@ -985,10 +1100,10 @@ local function buildFarmRoute(ctx, page)
         desc = "Reads live Guide NPC data, the repeatable quest catalog and Beli rewards.",
         width = 84
     })
-    ui.info(right, "Movement / combat", "Uses the normal CombatController. Nearby quest NPCs are lured naturally; server-owned NPC positions and hitboxes are never modified.", "shield")
-    ui.info(right, "Aerial farm", "Maintains an 8-stud hover over the nearby aggro cluster and attacks only within your configured Attack Range.", "wind")
-    ui.info(right, "Respawn handling", "Re-equips the selected weapon and reapplies Buso on the new character; waits at real EnemySpawns when no target is alive.", "clock")
-    ui.info(right, "Gun note", "Gun M1 uses normal click input; keep the camera aimed at the NPC yourself.", "crosshair")
+    ui.info(right, "Movement / combat", "Uses the verified RegisterAttack + SendHitsToServer flow when Fast Attack is enabled; native CombatController remains available when it is disabled.", "zap")
+    ui.info(right, "Aerial farm", "Hovers over the selected NPC at your configured height and travel speed.", "wind")
+    ui.info(right, "Bring Mob", "Moves NPC roots only when the executor reports local network ownership.", "magnet")
+    ui.info(right, "Respawn handling", "Re-equips the selected Melee or Sword tool after respawn and waits at real EnemySpawns when no target is alive.", "clock")
     ui.info(right, "Travel note", "Temporary character noclip is used only during transit; collisions are restored before aerial combat.", "wind")
     ui.info(right, "Secret Levels", "Island Secrets remain separate; normal repeatable quests continue for Beli at level cap.", "key")
 end
@@ -1563,7 +1678,7 @@ local definition = {
     Tier = "premium",
     GameIds = { 994732206 },
     Icon = "compass",
-    Defaults = { showMastery = true, farmWeapon = "Melee", farmGoal = "Level + Beli", farmTravelSpeed = 600, farmAttackRange = 14, espMaxDistance = 2500, espShowDistance = true, espThroughWalls = false, walkSpeed = 80, flySpeed = 90, flyMode = "MoveDirection", fpsCap = 60 },
+    Defaults = { showMastery = true, farmWeapon = "Melee", farmGoal = "Level + Beli", farmTravelSpeed = 300, farmAttackRange = 14, farmFastAttack = true, farmBringMob = false, farmAutoQuest = true, farmAerial = true, farmHoverHeight = 25, espMaxDistance = 2500, espShowDistance = true, espThroughWalls = false, walkSpeed = 80, flySpeed = 90, flyMode = "MoveDirection", fpsCap = 60 },
     Tabs = {
         { Name = "BF Home", Icon = "compass", Build = buildHome },
         { Name = "Visuals / ESP", Icon = "eye", Build = buildVisuals },
