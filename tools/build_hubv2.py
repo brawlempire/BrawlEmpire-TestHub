@@ -1,13 +1,12 @@
 # Reproducible Hub V2 native builder. Run from the repository root with lupa==2.4 installed.
+# Rebuild checkpoint: dashboard labels and Blox Fruits sidebar are part of the generated artifact.
 import re
 import subprocess
 import lupa.lua54 as L
 
 HUB = "c100df51d74668db9c612c4b731b62eb90e887e3"
 HUB_V2 = "a27566029ac0e4462dfb959126370409a25f5191"
-UI = "62a1d02907bc704c00fab405eee68458021939c6"
-RCU_BASE = "cc6f27b82f7b88d17f5df6df777ff9ac6ee3726b"
-RCU_OVERLAY = "b95d9af1490ffe5acf23bc21374b277c11288ced"
+UI = "HEAD"
 UBG = "651c2bd0d9c0937a2524b403e580b02ddeeb353c"
 
 def show(ref, path):
@@ -30,9 +29,6 @@ lua = L.LuaRuntime(unpack_returned_tuples=True)
 extract_table = lua.eval("""function(block, name)
     return assert(load(block .. " return " .. name))()
 end""")
-extract_rcu = lua.eval("""function(block)
-    return assert(load(block .. " return NEW_ACTIVATE, EDITS"))()
-end""")
 apply_hub = lua.eval("""function(edits, source)
     for i, e in ipairs(edits) do
         local a, b = string.find(source, e[1], 1, true)
@@ -42,24 +38,6 @@ apply_hub = lua.eval("""function(edits, source)
     end
     return source
 end""")
-apply_rcu = lua.eval("""function(source, activate, edits)
-    local a = "function MapNav.activate(info, mapController, mapId)"
-    local b = "function MapNav.highlight(info)"
-    local first = assert(string.find(source, a, 1, true), "RCU MapNav.activate missing")
-    local last = assert(string.find(source, b, 1, true), "RCU MapNav.highlight missing")
-    assert(string.find(source, a, first + 1, true) == nil, "RCU activate anchor not unique")
-    assert(string.find(source, b, last + 1, true) == nil, "RCU highlight anchor not unique")
-    assert(last > first and string.find(string.sub(source, first, last - 1), "click:Activate()", 1, true),
-        "unexpected RCU base implementation")
-    source = string.sub(source, 1, first - 1) .. activate .. string.sub(source, last)
-    for i, e in ipairs(edits) do
-        local x, y = string.find(source, e[1], 1, true)
-        assert(x and not string.find(source, e[1], y + 1, true), "RCU overlay edit " .. i .. " mismatch")
-        source = string.sub(source, 1, x - 1) .. e[2] .. string.sub(source, y + 1)
-    end
-    return source
-end""")
-
 def replace_once(source, old, new, label):
     count = source.count(old)
     assert count == 1, f"{label}: expected one anchor, found {count}"
@@ -71,6 +49,11 @@ hub_block = hub_loader[hub_loader.index("local EDITS = {"):hub_loader.index("\n\
 hub_edits = extract_table(hub_block, "EDITS")
 assert len(hub_edits) == 19, "expected all 19 Hub V2 edits"
 hub = apply_hub(hub_edits, show(HUB, "testhub.lua"))
+hub = hub.replace('-- "rebirth-champions-ultimate" -> "RCU" from the common first word of its tab names', "-- Module labels are derived from the common first word of their tab names.")
+hub = replace_once(hub,
+    '\t\t\t\tt.Build(inst.ctx, page)',
+    '\t\t\t\tlocal tabOk, tabErr = xpcall(function() t.Build(inst.ctx, page) end, function(e)\n\t\t\t\t\tif debug and type(debug.traceback) == "function" then return debug.traceback(tostring(e), 2) end\n\t\t\t\t\treturn tostring(e)\n\t\t\t\tend)\n\t\t\t\tif not tabOk then warn("[BrawlEmpire][TabBuild] module=" .. tostring(id) .. " tab=" .. tostring(t.Name) .. " error=" .. tostring(tabErr)) end',
+    "trace module tab build errors")
 
 # Localized blocked-access presentation. The server remains the authority; this only maps explicit denial codes.
 hub = replace_once(hub, 'local KNOWN = { ok = true, pending = true, invalid = true, expired = true, revoked = true, mismatch = true, rate_limited = true, bad_request = true, unavailable = true }',
@@ -161,72 +144,126 @@ hub = replace_once(hub,
 hub = hub.replace("local install, reload = ...", "local install, reload = HubUI.install, HubUI.reload")
 assert hub.count("local install, reload = HubUI.install, HubUI.reload") == 1
 
-# Embed the exact RCU module from the checked-out TEST branch.
-# Do not rebuild from pinned historical base/overlay commits: that silently discards
-# functional changes made to Modules/RCU.module.lua on the active TEST branch.
-rcu = show("HEAD", "Modules/RCU.module.lua")
-assert "rebirth-champions-ultimate" in rcu, "checked-out RCU module is missing its registration"
-assert "function MapNav.activate(info, mapController, mapId)" in rcu, "RCU native map navigation implementation missing"
-rcu_edits = 0
+# Embed the Blox Fruits module from this TEST branch; UBG remains pinned and unchanged.
+bf = show("HEAD", "Modules/BF.module.lua")
+assert "blox-fruits" in bf, "checked-out BF module is missing its registration"
+assert "994732206" in bf, "Blox Fruits universe registration missing"
 ubg = show(UBG, "Modules/UntitledBoxing.module.lua")
+
+# Fail the build if an embedded module file is missing its Core registration contract.
+for module_name, source in (("Blox Fruits", bf), ("Untitled Boxing Game", ubg)):
+    assert re.search(r"Core\.Modules\.register\s*\(\s*definition\s*\)", source), (
+        f"{module_name} does not call Core.Modules.register(definition)"
+    )
+    assert re.search(r"\breturn\s+true\s*$", source), (
+        f"{module_name} does not return true after registration"
+    )
 
 # Register embedded modules directly. Registration completes before Core.Modules.boot().
 # Every module appears in the selector; on another game only a metadata stub is registered
 # and the module source is never compiled or executed.
 module_block = """-- EMBEDDED MODULE REGISTRATION (Hub V2 native build)
 local modulesReady = false
+local function errorTrace(err)
+    local message = tostring(err)
+    if debug and type(debug.traceback) == "function" then
+        local ok, trace = pcall(debug.traceback, message, 2)
+        if ok then return trace end
+    end
+    return message
+end
 local function registerEmbeddedModules()
     local env = (getgenv and getgenv()) or _G
     local Core = env.BrawlEmpire
-    assert(type(Core) == "table" and type(Core.API) == "number" and type(Core.Modules) == "table", "Core API unavailable")
-    assert(Core.API >= 1, "Core API 1 required")
+    assert(type(Core) == "table", "Core global unavailable: getgenv().BrawlEmpire is not a table")
+    assert(type(Core.API) == "number" and Core.API >= 1, "Core API unavailable or unsupported")
+    assert(type(Core.Modules) == "table" and type(Core.Modules.register) == "function", "Core.Modules.register unavailable")
     local registered, skipped, failed = 0, 0, 0
-    local function register(id, name, version, tier, gameId, placeId, source)
-        local matches = game.GameId == gameId or game.PlaceId == placeId
-        local ok, reason = pcall(function()
+    local errors = {}
+    local function register(id, name, version, tier, gameId, placeIds, source, sourcePath)
+        local matches = game.GameId == gameId or table.find(placeIds, game.PlaceId) ~= nil
+        local stage = "match"
+        local ok, reason = xpcall(function()
+            if type(source) ~= "string" or #source < 100 then
+                stage = "source validation"
+                error("embedded source missing or too short (" .. tostring(type(source)) .. ", " .. tostring(type(source) == "string" and #source or 0) .. " bytes)")
+            end
             if not matches then
+                stage = "metadata registration"
                 local done, why = Core.Modules.register({
                     Id = id, Name = name, Version = version, Api = 1, Tier = tier,
-                    GameIds = { gameId }, PlaceIds = { placeId }, Icon = "activity", Defaults = {},
+                    GameIds = { gameId }, PlaceIds = placeIds, Icon = "activity", Defaults = {},
                     Tabs = { { Name = name, Icon = "activity", Build = function() end } },
                 })
-                assert(done, why)
-                return
+                if not done then error(tostring(why or "Core.Modules.register returned false")) end
+            else
+                stage = "module compilation"
+                local chunk, compileError = loadstring(source)
+                if type(chunk) ~= "function" then
+                    error("loadstring failed for " .. sourcePath .. ": " .. tostring(compileError or "no compiled function"))
+                end
+                stage = "module execution"
+                local loaded, detail = chunk()
+                if loaded ~= true then
+                    error("module chunk returned " .. tostring(loaded) .. " (" .. type(loaded) .. "): " .. tostring(detail or "expected true"))
+                end
             end
-            local chunk, compileError = loadstring(source)
-            assert(type(chunk) == "function", compileError or (name .. " compilation failed"))
-            local loaded, why = chunk()
-            assert(loaded ~= false, why or (name .. " returned false"))
-            assert(type(Core.Modules.registry) == "table" and Core.Modules.registry[id], name .. " did not register its module Id")
-        end)
-        if not ok then failed += 1 warn("[Brawl Empire] " .. name .. " registration failed: " .. tostring(reason))
-        elseif matches then registered += 1
-        else skipped += 1 end
+            stage = "registry verification"
+            if type(Core.Modules.registry) ~= "table" or not Core.Modules.registry[id] then
+                error("registration call completed but Core.Modules.registry['" .. id .. "'] is missing")
+            end
+        end, errorTrace)
+        if not ok then
+            failed += 1
+            local detail = tostring(reason)
+            table.insert(errors, { id = id, name = name, stage = stage, detail = detail })
+            warn("[Brawl Empire][ModuleLoader] id=" .. id .. " name=" .. name
+                .. " stage=" .. stage .. " source=" .. sourcePath
+                .. " gameId=" .. tostring(game.GameId) .. " placeId=" .. tostring(game.PlaceId)
+                .. " sourceBytes=" .. tostring(type(source) == "string" and #source or 0)
+                .. " error=" .. detail)
+        elseif matches then
+            registered += 1
+            print("[Brawl Empire][ModuleLoader] registered id=" .. id .. " source=" .. sourcePath)
+        else
+            skipped += 1
+            print("[Brawl Empire][ModuleLoader] metadata registered id=" .. id .. " (current game incompatible)")
+        end
     end
-    register("rebirth-champions-ultimate", "Rebirth Champions: Ultimate", "__RCU_VERSION__", "__RCU_TIER__", 7178032757, 74260430392611, __RCU_SOURCE__)
-    register("untitled-boxing-game", "Untitled Boxing Game", "__UBG_VERSION__", "__UBG_TIER__", 4730278139, 13621938427, __UBG_SOURCE__)
-    return { registered = registered, skipped = skipped, failed = failed }
+    register("blox-fruits", "Blox Fruits", "__BF_VERSION__", "__BF_TIER__", 994732206, { 2753915549, 4442272183, 7449423635, 85211729168715, 113741252407134, 114279672983750, 79091703265657, 100117331123089 }, __BF_SOURCE__, "Modules/BF.module.lua")
+    register("untitled-boxing-game", "Untitled Boxing Game", "__UBG_VERSION__", "__UBG_TIER__", 4730278139, { 13621938427 }, __UBG_SOURCE__, "Modules/UntitledBoxing.module.lua")
+    return { registered = registered, skipped = skipped, failed = failed, errors = errors }
 end
 local function bootModulesWhenReady()
     while not modulesReady and not Core.closed do task.wait() end
     if not Core.closed then Core.Modules.boot() end
 end
 task.spawn(function()
-    local ok, summary = pcall(registerEmbeddedModules)
+    local ok, summary = xpcall(registerEmbeddedModules, errorTrace)
     if not ok then
-        warn("[Brawl Empire] Embedded module registration failed: " .. tostring(summary))
-        notify("Modules", "Some game modules could not be loaded. Check connection.", "Warning", 8)
+        local detail = tostring(summary)
+        warn("[Brawl Empire][ModuleLoader] bootstrap failed stage=Core initialization error=" .. detail)
+        notify("Modules", "Core registration failed: " .. string.sub(detail, 1, 180), "Error", 12)
     elseif summary.failed > 0 then
-        notify("Modules", "Some game modules could not be registered. Check the console.", "Warning", 8)
+        local first = summary.errors[1]
+        local brief = first.name .. " / " .. first.stage .. ": " .. string.sub(first.detail, 1, 150)
+        warn("[Brawl Empire][ModuleLoader] summary registered=" .. summary.registered
+            .. " skipped=" .. summary.skipped .. " failed=" .. summary.failed)
+        notify("Modules", brief, "Warning", 12)
+    elseif summary.registered + summary.skipped == 0 then
+        warn("[Brawl Empire][ModuleLoader] no module entries were processed")
+        notify("Modules", "No module entries were processed. Check F9 console.", "Warning", 12)
+    else
+        print("[Brawl Empire][ModuleLoader] success registered=" .. summary.registered .. " skipped=" .. summary.skipped)
     end
     modulesReady = true
 end)
 """
-for prefix, source in (("RCU", rcu), ("UBG", ubg)):
+for prefix, source in (("BF", bf), ("UBG", ubg)):
     version, tier = meta(source, "Version", "?"), meta(source, "Tier", "free")
     print(f"{prefix} catalog: version {version}, tier {tier}")
     module_block = module_block.replace(f"__{prefix}_VERSION__", version).replace(f"__{prefix}_TIER__", tier)
-module_block = module_block.replace("__RCU_SOURCE__", lua_long(rcu)).replace("__UBG_SOURCE__", lua_long(ubg))
+module_block = module_block.replace("__BF_SOURCE__", lua_long(bf)).replace("__UBG_SOURCE__", lua_long(ubg))
 marker = "-- UNIVERSAL MODULE LOADER (TEST):"
 start = hub.index(marker)
 end = hub.index('\nshowTab("Home")', start)
@@ -246,7 +283,7 @@ end
 function HubUI.reload(destroy)
     destroy()
     task.defer(function()
-        local url = "https://raw.githubusercontent.com/brawlempire/BrawlEmpire-TestHub/test/rcu-module-sync/HubV2.native.lua"
+        local url = "https://raw.githubusercontent.com/brawlempire/BrawlEmpire-TestHub/test/bf-module-migration/HubV2.native.lua"
         local chunk, problem = loadstring(game:HttpGet(url))
         assert(chunk, problem)
         chunk()
@@ -255,9 +292,11 @@ end
 end
 """)
 artifact = "".join(out) + hub
-for forbidden in ("testhub.lua", "Universal.loader.lua", "RCU.loader.lua", "UntitledBoxing.loader.lua"):
+for forbidden in ("testhub.lua", "Universal.loader.lua", "UntitledBoxing.loader.lua"):
     assert forbidden not in artifact, "legacy runtime reference remains: " + forbidden
 assert artifact.count("local modulesReady = false") == 1
 assert artifact.count("Core.Modules.boot()") == 1
+assert "rebirth-champions-ultimate" not in artifact
+assert "74260430392611" not in artifact
 open("HubV2.native.lua", "w", newline="\n").write(artifact)
-print(f"Generated HubV2.native.lua ({len(artifact)} chars); {len(hub_edits)} Hub edits; embedded active-branch RCU module.")
+print(f"Generated HubV2.native.lua ({len(artifact)} chars); {len(hub_edits)} Hub edits; embedded active-branch BF module and pinned UBG module.")

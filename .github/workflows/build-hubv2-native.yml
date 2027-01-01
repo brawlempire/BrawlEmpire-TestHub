@@ -3,12 +3,11 @@ name: Build Hub V2 Native
 on:
   push:
     branches:
-      - test/rcu-functional-switches
+      - test/bf-module-migration
     paths:
       - "tools/build_hubv2.py"
       - "Modules/UI/**"
-      - "Modules/RCU.loader.lua"
-      - "Modules/RCU.module.lua"
+      - "Modules/BF.module.lua"
       - "Modules/UntitledBoxing.module.lua"
       - ".github/workflows/build-hubv2-native.yml"
   workflow_dispatch:
@@ -27,7 +26,7 @@ jobs:
       - name: Checkout TEST branch
         uses: actions/checkout@v4
         with:
-          ref: test/rcu-functional-switches
+          ref: ${{ github.ref }}
           fetch-depth: 0
 
       - name: Set up Python
@@ -49,13 +48,15 @@ jobs:
           grep -q 'presence.counts\[it.Id\]' HubV2.native.lua
           grep -q 'Settings.Animations == false' HubV2.native.lua
           grep -q 'ks.state.blocked' HubV2.native.lua
-          grep -q 'Auto Mine' HubV2.native.lua
-          grep -q 'Auto Tree' HubV2.native.lua
-          grep -q 'Auto Farm Claim' HubV2.native.lua
-          grep -q 'Auto Dungeon' HubV2.native.lua
           grep -q 'OTHER GAME' HubV2.native.lua
           grep -q 'OTRO JUEGO' HubV2.native.lua
-          grep -q 'rebirth-champions-ultimate' HubV2.native.lua
+          grep -q 'blox-fruits' HubV2.native.lua
+          grep -q 'Blox Fruits' HubV2.native.lua
+          grep -q 'Quest Planner' HubV2.native.lua
+          grep -q 'Collecting targets' HubV2.native.lua
+          grep -q 'Returning to combat position' HubV2.native.lua
+          grep -q 'Attacking group' HubV2.native.lua
+          ! grep -q 'rebirth-champions-ultimate' HubV2.native.lua
           grep -q 'untitled-boxing-game' HubV2.native.lua
           ! grep -E 'testhub\.lua|Universal\.loader\.lua|RCU\.loader\.lua|UntitledBoxing\.loader\.lua' HubV2.native.lua
           test "$(grep -o 'local modulesReady = false' HubV2.native.lua | wc -l)" -eq 1
@@ -69,6 +70,8 @@ jobs:
           unzip -q /tmp/luau.zip -d /tmp/luau
           test -x /tmp/luau/luau-compile
           /tmp/luau/luau-compile HubV2.native.lua >/dev/null
+          /tmp/luau/luau-compile Modules/BF.module.lua >/dev/null
+          /tmp/luau/luau-compile Modules/UntitledBoxing.module.lua >/dev/null
 
       - name: Commit generated artifact on TEST branch
         run: |
@@ -80,4 +83,19 @@ jobs:
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
           git add HubV2.native.lua
           git commit -m "Build HubV2.native.lua"
-          git push origin HEAD:test/rcu-module-sync
+          # A manual TEST commit may arrive after fetch/rebase but before push.
+          # Retry the fast-forward update instead of failing on that narrow race.
+          pushed=false
+          for attempt in 1 2 3 4 5; do
+            git fetch origin "${GITHUB_REF_NAME}"
+            git rebase "origin/${GITHUB_REF_NAME}"
+            if git push origin "HEAD:${GITHUB_REF_NAME}"; then
+              pushed=true
+              break
+            fi
+            echo "Push raced with another TEST update (attempt ${attempt}/5); retrying."
+          done
+          if [ "${pushed}" != "true" ]; then
+            echo "::error::Could not publish generated Hub artifact after 5 TEST-branch push attempts."
+            exit 1
+          fi
