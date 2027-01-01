@@ -262,7 +262,7 @@ return function(api)
 	-- an informational disabled row; RXRE receives the setting control while its native adapter
 	-- is being wired in a follow-up change. The saved preference is not proof of capture protection.
 	local function executorName()
-		for _, getter in ipairs({ identifyexecutor, getexecutorname }) do
+		for _, getter in pairs({ identifyexecutor, getexecutorname }) do
 			if type(getter) == "function" then
 				local ok, name = pcall(getter)
 				if ok and type(name) == "string" and name ~= "" then return string.lower(name) end
