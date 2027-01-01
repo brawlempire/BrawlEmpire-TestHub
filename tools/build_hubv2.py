@@ -175,8 +175,8 @@ local function registerEmbeddedModules()
     assert(type(Core.Modules) == "table" and type(Core.Modules.register) == "function", "Core.Modules.register unavailable")
     local registered, skipped, failed = 0, 0, 0
     local errors = {}
-    local function register(id, name, version, tier, gameId, placeId, source, sourcePath)
-        local matches = game.GameId == gameId or game.PlaceId == placeId
+    local function register(id, name, version, tier, gameId, placeIds, source, sourcePath)
+        local matches = game.GameId == gameId or table.find(placeIds, game.PlaceId) ~= nil
         local stage = "match"
         local ok, reason = xpcall(function()
             if type(source) ~= "string" or #source < 100 then
@@ -187,7 +187,7 @@ local function registerEmbeddedModules()
                 stage = "metadata registration"
                 local done, why = Core.Modules.register({
                     Id = id, Name = name, Version = version, Api = 1, Tier = tier,
-                    GameIds = { gameId }, PlaceIds = { placeId }, Icon = "activity", Defaults = {},
+                    GameIds = { gameId }, PlaceIds = placeIds, Icon = "activity", Defaults = {},
                     Tabs = { { Name = name, Icon = "activity", Build = function() end } },
                 })
                 if not done then error(tostring(why or "Core.Modules.register returned false")) end
@@ -225,8 +225,8 @@ local function registerEmbeddedModules()
             print("[Brawl Empire][ModuleLoader] metadata registered id=" .. id .. " (current game incompatible)")
         end
     end
-    register("blox-fruits", "Blox Fruits", "__BF_VERSION__", "__BF_TIER__", 994732206, 100117331123089, __BF_SOURCE__, "Modules/BF.module.lua")
-    register("untitled-boxing-game", "Untitled Boxing Game", "__UBG_VERSION__", "__UBG_TIER__", 4730278139, 13621938427, __UBG_SOURCE__, "Modules/UntitledBoxing.module.lua")
+    register("blox-fruits", "Blox Fruits", "__BF_VERSION__", "__BF_TIER__", 994732206, { 2753915549, 4442272183, 7449423635, 85211729168715, 113741252407134, 114279672983750, 79091703265657, 100117331123089 }, __BF_SOURCE__, "Modules/BF.module.lua")
+    register("untitled-boxing-game", "Untitled Boxing Game", "__UBG_VERSION__", "__UBG_TIER__", 4730278139, { 13621938427 }, __UBG_SOURCE__, "Modules/UntitledBoxing.module.lua")
     return { registered = registered, skipped = skipped, failed = failed, errors = errors }
 end
 local function bootModulesWhenReady()
