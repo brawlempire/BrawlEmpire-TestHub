@@ -234,10 +234,6 @@ local function buildFarmRoute(ctx, page)
         ["Fast · 600"] = 600,
         ["Ultra · 800 (Risk)"] = 800,
     }
-    local currentSpeedOption = "Normal · 400"
-    for option, speed in pairs(travelSpeedValues) do
-        if speed == travelSpeed then currentSpeedOption = option break end
-    end
     ui.dropdown(left, "Set Travel Speed", travelSpeedOptions, function(value)
         local speed = travelSpeedValues[value]
         if speed then
@@ -547,7 +543,7 @@ local function buildFarmRoute(ctx, page)
     end
 
     local attackTarget
-    local BATCH_SIZE, BATCH_SPAN, GROUP_RADIUS, FIGHT_RADIUS, MAX_LEAD = 12, 300, 16, 24, 22
+    local BATCH_SIZE, BATCH_SPAN, GROUP_RADIUS, FIGHT_RADIUS, MAX_LEAD = 12, 300, 25, 25, 22
 
     local function alive(model)
         local hum = model and model.Parent and model:FindFirstChildOfClass("Humanoid")
