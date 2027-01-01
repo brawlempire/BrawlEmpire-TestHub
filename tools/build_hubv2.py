@@ -155,6 +155,164 @@ hub = replace_once(hub,
 hub = hub.replace("local install, reload = ...", "local install, reload = HubUI.install, HubUI.reload")
 assert hub.count("local install, reload = HubUI.install, HubUI.reload") == 1
 
+# Startup asset barrier: preload all existing UI images and both official game icons
+# while the original loading screen is still visible, before Select a Game is opened.
+hub = replace_once(hub,
+    '''local function runBoot()
+\t\tif not KS.onFinish then return end
+\t\tlocal ok, err = pcall(KS.onFinish)
+\t\tif not ok then warn("[BrawlEmpire] carga de modulos: " .. tostring(err)) end
+\tend''',
+    '''local function preloadStartupAssets(u)
+\t\tif not (u and u.loadText and u.loadFill) then return end
+\t\tlocal assets, seen, official = {}, {}, {}
+\t\tlocal function add(object, isOfficial)
+\t\t\tlocal image = object.Image
+\t\t\tif type(image) ~= "string" or image == "" then return end
+\t\t\tlocal target = seen[image]
+\t\t\tif not target then
+\t\t\t\tseen[image] = object
+\t\t\t\ttarget = object
+\t\t\t\ttable.insert(assets, object)
+\t\t\tend
+\t\t\tif isOfficial then table.insert(official, target) end
+\t\tend
+\t\tfor _, object in ipairs(gui:GetDescendants()) do
+\t\t\tif object:IsA("ImageLabel") or object:IsA("ImageButton") then add(object, false) end
+\t\tend
+\t\t-- These are the exact same official Roblox GameIcon URIs used by SelectorCard.
+\t\tfor _, gameId in ipairs({ 994732206, 4730278139 }) do
+\t\t\tlocal thumb = Instance.new("ImageLabel")
+\t\t\tthumb.Name = "BEStartupOfficialGameIcon"
+\t\t\tthumb.Size = UDim2.fromOffset(1, 1)
+\t\t\tthumb.BackgroundTransparency = 1
+\t\t\tthumb.Visible = false
+\t\t\tthumb.Image = "rbxthumb://type=GameIcon&id=" .. tostring(gameId) .. "&w=150&h=150"
+\t\t\tthumb.Parent = gui
+\t\t\tadd(thumb, true)
+\t\tend
+\t\tlocal total = #assets
+\t\tif total == 0 then return end
+\t\tlocal function setProgress(labelText, completed, count)
+\t\t\tu.loadText.Text = labelText .. " (" .. tostring(math.min(completed, count)) .. "/" .. tostring(count) .. ")"
+\t\t\tu.loadText.TextTransparency = 0
+\t\t\tlocal fraction = count > 0 and math.clamp(completed / count, 0, 1) or 1
+\t\t\tu.loadFill.Size = UDim2.new(0.8 + fraction * 0.19, 0, 1, 0)
+\t\tend
+\t\tlocal function preload(batch, labelText)
+\t\t\tlocal completed = 0
+\t\t\tsetProgress(labelText, 0, #batch)
+\t\t\tlocal ok, err = pcall(function()
+\t\t\t\tContentProvider:PreloadAsync(batch, function()
+\t\t\t\t\tcompleted += 1
+\t\t\t\t\tsetProgress(labelText, completed, #batch)
+\t\t\t\tend)
+\t\t\tend)
+\t\t\tif not ok then warn("[BrawlEmpire][Assets] PreloadAsync failed: " .. tostring(err)) end
+\t\t\treturn ok
+\t\tend
+\t\tpreload(assets, "Downloading assets")
+\t\tlocal function loaded(object)
+\t\t\tlocal ok, value = pcall(function() return object.IsLoaded end)
+\t\t\treturn ok and value == true
+\t\tend
+\t\t-- Retry ordinary UI images twice; a failed optional decoration must not deadlock startup.
+\t\tfor attempt = 1, 2 do
+\t\t\tlocal pending = {}
+\t\t\tfor _, object in ipairs(assets) do if not loaded(object) then table.insert(pending, object) end end
+\t\t\tif #pending == 0 then break end
+\t\t\tpreload(pending, "Retrying assets")
+\t\t\tif attempt < 2 then task.wait(0.35) end
+\t\tend
+\t\t-- The selector is held back until both official game thumbnails are actually loaded.
+\t\twhile not Core.closed do
+\t\t\tlocal pending = {}
+\t\t\tfor _, object in ipairs(official) do if not loaded(object) then table.insert(pending, object) end end
+\t\t\tif #pending == 0 then break end
+\t\t\tpreload(pending, "Waiting for Roblox game icons")
+\t\t\ttask.wait(1)
+\t\tend
+\t\tfor _, object in ipairs(official) do
+\t\t\tif object and object.Parent and object.Name == "BEStartupOfficialGameIcon" then object:Destroy() end
+\t\tend
+\t\tif not Core.closed then
+\t\t\tu.loadText.Text = "Assets ready"
+\t\t\tu.loadFill.Size = UDim2.new(0.99, 0, 1, 0)
+\t\tend
+\tend
+\tlocal function runBoot()
+\t\tif not KS.onFinish then return end
+\t\tlocal ok, err = pcall(KS.onFinish)
+\t\tif not ok then warn("[BrawlEmpire] carga de modulos: " .. tostring(err)) end
+\t\tpreloadStartupAssets(ui)
+\tend''',
+    "preload startup assets before selector reveal")
+hub = replace_once(hub,
+    '''\t\t-- Precarga real: recursos de imagen ya instanciados (incluye iconos), miniaturas y arte del tema.
+\t\ttask.spawn(function()
+\t\t\tlocal assets, seen = {}, {}
+\t\t\tfor _, object in ipairs(gui:GetDescendants()) do
+\t\t\t\tif (object:IsA("ImageLabel") or object:IsA("ImageButton")) and object.Image ~= "" and not seen[object.Image] then
+\t\t\t\t\tseen[object.Image] = true
+\t\t\t\t\ttable.insert(assets, object)
+\t\t\t\tend
+\t\t\tend
+\t\t\tif #assets == 0 then refreshPresenceStatus() return end
+\t\t\tlocal completed = 0
+\t\t\tif presenceStatusLabel and presenceStatusLabel.Parent then
+\t\t\t\tpresenceStatusLabel:SetAttribute("Preloading", true)
+\t\t\t\tpresenceStatusLabel.Visible = true
+\t\t\t\tpresenceStatusLabel.Text = "Loading assets (0/" .. #assets .. ")..."
+\t\t\tend
+\t\t\tpcall(function()
+\t\t\t\tContentProvider:PreloadAsync(assets, function()
+\t\t\t\t\tcompleted += 1
+\t\t\t\t\tif presenceStatusLabel and presenceStatusLabel.Parent then
+\t\t\t\t\t\tpresenceStatusLabel.Text = "Loading assets (" .. math.min(completed, #assets) .. "/" .. #assets .. ")..."
+\t\t\t\t\tend
+\t\t\t\tend)
+\t\t\tend)
+\t\t\tif presenceStatusLabel and presenceStatusLabel.Parent then presenceStatusLabel:SetAttribute("Preloading", false) end
+\t\t\trefreshPresenceStatus()
+\t\tend)''',
+    "",
+    "remove late selector-time asset preload")
+hub = replace_once(hub,
+    '''\tfunction KS.gate(onFinish) KS.gating, KS.onFinish, KS.trace = true, onFinish, {} end
+\tfunction KS.finish()''',
+    '''\tfunction KS.gate(onFinish) KS.gating, KS.onFinish, KS.trace = true, onFinish, {} end
+\tfunction KS.startup(onFinish)
+\t\tif not ui then
+\t\t\tlocal ok, err = pcall(build)
+\t\t\tif not ok then warn("[BrawlEmpire] startup loading UI failed: " .. tostring(err)) end
+\t\tend
+\t\tif not ui then
+\t\t\tlocal ok, err = pcall(onFinish)
+\t\t\tif not ok then warn("[BrawlEmpire] startup module boot failed: " .. tostring(err)) end
+\t\t\treturn
+\t\tend
+\t\tlayout()
+\t\tKS.gating, KS.onFinish, KS.trace, KS.visible = true, onFinish, {}, true
+\t\tui.layer.Visible, ui.win.Visible, ui.load.Visible = true, true, false
+\t\tKS.finish()
+\tend
+\tfunction KS.finish()''',
+    "show the existing loading screen for returning Premium users")
+hub = replace_once(hub,
+    '''else
+\tbootModulesWhenReady() -- espera el registro RCU antes de cargar los modulos compatibles
+\tmain.Visible = false
+\tnotify("Brawl Empire", "notify.loaded", "Success")
+\ttask.defer(function()
+\t\tif not Core.closed and Core.Selector and Core.Selector.open then Core.Selector.open() end
+\tend)
+end''',
+    '''else
+\tmain.Visible = false
+\tCore.KeySystem.startup(bootModulesWhenReady) -- same loading screen and asset barrier for Premium sessions
+end''',
+    "route Premium startup through the same asset loading barrier")
+
 # Embed the Blox Fruits module from this TEST branch; UBG remains pinned and unchanged.
 bf = show("HEAD", "Modules/BF.module.lua")
 assert "blox-fruits" in bf, "checked-out BF module is missing its registration"
