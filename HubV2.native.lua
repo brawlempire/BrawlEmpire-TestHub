@@ -1097,7 +1097,7 @@ end
 function HubUI.reload(destroy)
     destroy()
     task.defer(function()
-        local url = "https://raw.githubusercontent.com/brawlempire/BrawlEmpire-TestHub/test/bf-module-migration/HubV2.native.lua"
+        local url = "https://raw.githubusercontent.com/brawlempire/BrawlEmpire-TestHub/test/startup-asset-preload/HubV2.native.lua"
         local chunk, problem = loadstring(game:HttpGet(url))
         assert(chunk, problem)
         chunk()
@@ -3324,33 +3324,7 @@ do
 			if object:IsA("Frame") and object.Parent == modalList then object.BackgroundTransparency = 0.12 end
 		end
 		refreshPresenceStatus()
-		-- Precarga real: recursos de imagen ya instanciados (incluye iconos), miniaturas y arte del tema.
-		task.spawn(function()
-			local assets, seen = {}, {}
-			for _, object in ipairs(gui:GetDescendants()) do
-				if (object:IsA("ImageLabel") or object:IsA("ImageButton")) and object.Image ~= "" and not seen[object.Image] then
-					seen[object.Image] = true
-					table.insert(assets, object)
-				end
-			end
-			if #assets == 0 then refreshPresenceStatus() return end
-			local completed = 0
-			if presenceStatusLabel and presenceStatusLabel.Parent then
-				presenceStatusLabel:SetAttribute("Preloading", true)
-				presenceStatusLabel.Visible = true
-				presenceStatusLabel.Text = "Loading assets (0/" .. #assets .. ")..."
-			end
-			pcall(function()
-				ContentProvider:PreloadAsync(assets, function()
-					completed += 1
-					if presenceStatusLabel and presenceStatusLabel.Parent then
-						presenceStatusLabel.Text = "Loading assets (" .. math.min(completed, #assets) .. "/" .. #assets .. ")..."
-					end
-				end)
-			end)
-			if presenceStatusLabel and presenceStatusLabel.Parent then presenceStatusLabel:SetAttribute("Preloading", false) end
-			refreshPresenceStatus()
-		end)
+
 		local overlay = modal
 		overlay.Destroying:Connect(function()
 			selectorOpen, modalList, modalInfo = false, nil, nil
@@ -4249,13 +4223,107 @@ do
 			if not Core.closed and Core.Selector and Core.Selector.open then Core.Selector.open() end
 		end)
 	end
+	local function preloadStartupAssets(u)
+		if not (u and u.loadText and u.loadFill) then return end
+		local assets, seen, official = {}, {}, {}
+		local function add(object, isOfficial)
+			local image = object.Image
+			if type(image) ~= "string" or image == "" then return end
+			local target = seen[image]
+			if not target then
+				seen[image] = object
+				target = object
+				table.insert(assets, object)
+			end
+			if isOfficial then table.insert(official, target) end
+		end
+		for _, object in ipairs(gui:GetDescendants()) do
+			if object:IsA("ImageLabel") or object:IsA("ImageButton") then add(object, false) end
+		end
+		-- These are the exact same official Roblox GameIcon URIs used by SelectorCard.
+		for _, gameId in ipairs({ 994732206, 4730278139 }) do
+			local thumb = Instance.new("ImageLabel")
+			thumb.Name = "BEStartupOfficialGameIcon"
+			thumb.Size = UDim2.fromOffset(1, 1)
+			thumb.BackgroundTransparency = 1
+			thumb.Visible = false
+			thumb.Image = "rbxthumb://type=GameIcon&id=" .. tostring(gameId) .. "&w=150&h=150"
+			thumb.Parent = gui
+			add(thumb, true)
+		end
+		local total = #assets
+		if total == 0 then return end
+		local function setProgress(labelText, completed, count)
+			u.loadText.Text = labelText .. " (" .. tostring(math.min(completed, count)) .. "/" .. tostring(count) .. ")"
+			u.loadText.TextTransparency = 0
+			local fraction = count > 0 and math.clamp(completed / count, 0, 1) or 1
+			u.loadFill.Size = UDim2.new(0.8 + fraction * 0.19, 0, 1, 0)
+		end
+		local function preload(batch, labelText)
+			local completed = 0
+			setProgress(labelText, 0, #batch)
+			local ok, err = pcall(function()
+				ContentProvider:PreloadAsync(batch, function()
+					completed += 1
+					setProgress(labelText, completed, #batch)
+				end)
+			end)
+			if not ok then warn("[BrawlEmpire][Assets] PreloadAsync failed: " .. tostring(err)) end
+			return ok
+		end
+		preload(assets, "Downloading assets")
+		local function loaded(object)
+			local ok, value = pcall(function() return object.IsLoaded end)
+			return ok and value == true
+		end
+		-- Retry ordinary UI images twice; a failed optional decoration must not deadlock startup.
+		for attempt = 1, 2 do
+			local pending = {}
+			for _, object in ipairs(assets) do if not loaded(object) then table.insert(pending, object) end end
+			if #pending == 0 then break end
+			preload(pending, "Retrying assets")
+			if attempt < 2 then task.wait(0.35) end
+		end
+		-- The selector is held back until both official game thumbnails are actually loaded.
+		while not Core.closed do
+			local pending = {}
+			for _, object in ipairs(official) do if not loaded(object) then table.insert(pending, object) end end
+			if #pending == 0 then break end
+			preload(pending, "Waiting for Roblox game icons")
+			task.wait(1)
+		end
+		for _, object in ipairs(official) do
+			if object and object.Parent and object.Name == "BEStartupOfficialGameIcon" then object:Destroy() end
+		end
+		if not Core.closed then
+			u.loadText.Text = "Assets ready"
+			u.loadFill.Size = UDim2.new(0.99, 0, 1, 0)
+		end
+	end
 	local function runBoot()
 		if not KS.onFinish then return end
 		local ok, err = pcall(KS.onFinish)
 		if not ok then warn("[BrawlEmpire] carga de modulos: " .. tostring(err)) end
+		preloadStartupAssets(ui)
 	end
 	-- Primera entrada: el HUD principal permanece oculto hasta que el usuario sale del Key System (Free o, en la etapa F, Premium)
 	function KS.gate(onFinish) KS.gating, KS.onFinish, KS.trace = true, onFinish, {} end
+	function KS.startup(onFinish)
+		if not ui then
+			local ok, err = pcall(build)
+			if not ok then warn("[BrawlEmpire] startup loading UI failed: " .. tostring(err)) end
+		end
+		if not ui then
+			local ok, err = pcall(onFinish)
+			if not ok then warn("[BrawlEmpire] startup module boot failed: " .. tostring(err)) end
+			reveal()
+			return
+		end
+		layout()
+		KS.gating, KS.onFinish, KS.trace, KS.visible = true, onFinish, {}, true
+		ui.layer.Visible, ui.win.Visible, ui.load.Visible = true, true, false
+		KS.finish()
+	end
 	function KS.finish()
 		if KS.loading or not KS.gating then return end
 		KS.gating, KS.loading = false, true
@@ -6882,12 +6950,8 @@ if Config.KeySystem.ShowOnStart and Core.Auth.tier ~= "premium" then
 	Core.KeySystem.gate(bootModulesWhenReady)
 	Core.KeySystem.open()
 else
-	bootModulesWhenReady() -- espera el registro RCU antes de cargar los modulos compatibles
 	main.Visible = false
-	notify("Brawl Empire", "notify.loaded", "Success")
-	task.defer(function()
-		if not Core.closed and Core.Selector and Core.Selector.open then Core.Selector.open() end
-	end)
+	Core.KeySystem.startup(bootModulesWhenReady) -- same loading screen and asset barrier for Premium sessions
 end
 
 task.spawn(Core.KeySystem.restore) -- recupera Premium si el token guardado sigue vigente
