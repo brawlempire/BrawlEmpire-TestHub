@@ -166,19 +166,26 @@ hub = replace_once(hub,
     '''local function preloadStartupAssets(u)
 \t\tif not (u and u.loadText and u.loadFill) then return end
 \t\tlocal assets, seen, official = {}, {}, {}
+\t\tlocal officialUris = {
+\t\t\t["rbxthumb://type=GameIcon&id=994732206&w=150&h=150"] = true,
+\t\t\t["rbxthumb://type=GameIcon&id=4730278139&w=150&h=150"] = true,
+\t\t}
 \t\tlocal function add(object, isOfficial)
 \t\t\tlocal image = object.Image
 \t\t\tif type(image) ~= "string" or image == "" then return end
+\t\t\tif isOfficial then
+\t\t\t\ttable.insert(official, object)
+\t\t\t\treturn
+\t\t\tend
 \t\t\tlocal target = seen[image]
 \t\t\tif not target then
 \t\t\t\tseen[image] = object
 \t\t\t\ttarget = object
 \t\t\t\ttable.insert(assets, object)
 \t\t\tend
-\t\t\tif isOfficial then table.insert(official, target) end
 \t\tend
 \t\tfor _, object in ipairs(gui:GetDescendants()) do
-\t\t\tif object:IsA("ImageLabel") or object:IsA("ImageButton") then add(object, false) end
+\t\t\tif (object:IsA("ImageLabel") or object:IsA("ImageButton")) and not officialUris[object.Image] then add(object, false) end
 \t\tend
 \t\t-- These are the exact same official Roblox GameIcon URIs used by SelectorCard.
 \t\tfor _, gameId in ipairs({ 994732206, 4730278139 }) do
