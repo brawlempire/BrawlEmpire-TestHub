@@ -204,13 +204,14 @@ local function buildFarmRoute(ctx, page)
     end
     local farmGoal = "Level + Beli"
     local savedTravelSpeed = tonumber(ctx.settings.farmTravelSpeed)
-    local travelSpeed = (not savedTravelSpeed or savedTravelSpeed == 250 or savedTravelSpeed == 600) and 800 or savedTravelSpeed
+    local allowedTravelSpeeds = { [200] = true, [400] = true, [600] = true, [800] = true }
+    local travelSpeed = allowedTravelSpeeds[savedTravelSpeed] and savedTravelSpeed or 400
     ctx.settings.farmTravelSpeed = travelSpeed
     local fastAttackEnabled = true
     local bringMobEnabled = true
     local autoQuestEnabled = ctx.settings.farmAutoQuest ~= false
     local aerialEnabled = true
-    local farmHoverHeight = 25
+    local farmHoverHeight = 30
 
     local function virtualLabel()
         return { Text = "" }
@@ -226,11 +227,21 @@ local function buildFarmRoute(ctx, page)
         ctx.settings.farmAutoQuest = value
         ctx.save()
     end, "scroll-text")
-    ui.slider(left, "Travel Speed", 100, 800, travelSpeed, function(value)
-        travelSpeed = value
-        ctx.settings.farmTravelSpeed = value
-        ctx.save()
-    end, "wind")
+    local travelSpeedOptions = { "Slow · 200", "Normal · 400", "Fast · 600", "Ultra · 800 (Risk)" }
+    local travelSpeedValues = {
+        ["Slow · 200"] = 200,
+        ["Normal · 400"] = 400,
+        ["Fast · 600"] = 600,
+        ["Ultra · 800 (Risk)"] = 800,
+    }
+    ui.dropdown(left, "Set Travel Speed", travelSpeedOptions, function(value)
+        local speed = travelSpeedValues[value]
+        if speed then
+            travelSpeed = speed
+            ctx.settings.farmTravelSpeed = speed
+            ctx.save()
+        end
+    end)
 
     local farmEnabled, disposed = false, false
     local generation = 0
@@ -238,6 +249,7 @@ local function buildFarmRoute(ctx, page)
     local travelVelocity, travelGyro, travelRoot
     local lastAttackAt, lastError, lastQuestAttempt = 0, nil, 0
     local farmCollisionState = {}
+    local bringHeartbeatConnection
     local farmNoclipCharacter
     -- Group farming uses natural aggro only; NPC state is never edited.
     local G = { noclip = false, failed = setmetatable({}, { __mode = "k" }) }
@@ -280,6 +292,10 @@ local function buildFarmRoute(ctx, page)
     local function stopFarm(reason)
         farmEnabled = false
         generation = generation + 1
+        if bringHeartbeatConnection then
+            pcall(function() bringHeartbeatConnection:Disconnect() end)
+            bringHeartbeatConnection = nil
+        end
         G.batch, G.noclip = nil, false
         stopTravel()
         setFarmNoclip(false)
@@ -527,7 +543,7 @@ local function buildFarmRoute(ctx, page)
     end
 
     local attackTarget
-    local BATCH_SIZE, BATCH_SPAN, GROUP_RADIUS, FIGHT_RADIUS, MAX_LEAD = 12, 300, 16, 24, 22
+    local BATCH_SIZE, BATCH_SPAN, GROUP_RADIUS, FIGHT_RADIUS, MAX_LEAD = 12, 300, 25, 25, 22
 
     local function alive(model)
         local hum = model and model.Parent and model:FindFirstChildOfClass("Humanoid")
@@ -617,7 +633,7 @@ local function buildFarmRoute(ctx, page)
         end
     end
 
-    local function sendFastHits(models, playerRoot)
+    local function sendFastHit(target, playerRoot, combo)
         local executorEnv
         if type(getrenv) == "function" then
             local ok, result = pcall(getrenv)
@@ -635,88 +651,88 @@ local function buildFarmRoute(ctx, page)
         if not registerAttack then
             return false, "RegisterAttack unavailable"
         end
-        local hits, head = {}, nil
-        for _, model in ipairs(models) do
-            local humanoid = model:FindFirstChildOfClass("Humanoid")
-            local part = model:FindFirstChild("Head") or rootOf(model)
-            if humanoid and humanoid.Health > 0 and part
-                and (part.Position - playerRoot.Position).Magnitude <= 60 then
-                head = head or part
-                table.insert(hits, { model, part })
-            end
+        local humanoid = target and target:FindFirstChildOfClass("Humanoid")
+        local head = target and target:FindFirstChild("Head")
+        if not humanoid or humanoid.Health <= 0 or not head
+            or (head.Position - playerRoot.Position).Magnitude > 60 then
+            return false, "Target outside hit-sender range"
         end
-        if not head or #hits == 0 then return false, "No targets inside hit-sender range" end
         local ok, err = pcall(function()
-            registerAttack:FireServer(0.4, 1)
-            sendHits(head, hits)
+            registerAttack:FireServer(0.4, combo)
+            sendHits(head, {})
         end)
         if not ok then return false, tostring(err) end
-        return true, #hits
+        return true, target.Name
     end
 
-    local function bringBatch(models, anchor)
-        if not bringMobEnabled then return 0 end
-        if type(sethiddenproperty) == "function" then
-            pcall(sethiddenproperty, player, "SimulationRadius", math.huge)
-        end
+    local function bringHeartbeatStep()
+        if not farmEnabled or not bringMobEnabled or not G.batch or not G.anchor then return end
         local ownerCheck = isnetworkowner
-        if type(ownerCheck) ~= "function" then return 0 end
-        local moved = 0
-        for _, model in ipairs(models) do
+        if type(ownerCheck) ~= "function" then return end
+        for _, model in ipairs(G.batch) do
             local part, humanoid = alive(model)
-            if part and humanoid and (part.Position - anchor).Magnitude <= 300 then
+            if part and humanoid and (part.Position - G.anchor).Magnitude <= 300 then
                 local ok, owns = pcall(ownerCheck, part)
                 if ok and owns then
                     pcall(function()
-                        part.CFrame = CFrame.new(anchor)
+                        part.CFrame = CFrame.new(G.anchor)
                         part.AssemblyLinearVelocity = Vector3.zero
                         part.AssemblyAngularVelocity = Vector3.zero
                         part.CanCollide = false
                         humanoid.WalkSpeed = 0
                         humanoid.JumpPower = 0
                     end)
-                    moved = moved + 1
                 end
             end
         end
-        return moved
     end
 
     local function fight(near, root)
-        local health = 0
+        local health, center, count = 0, Vector3.zero, 0
+        local inRange = {}
         for _, model in ipairs(near) do
-            local _, hum = alive(model)
-            if hum then health = health + hum.Health end
+            local part, hum = alive(model)
+            if part and hum then
+                health = health + hum.Health
+                center = center + part.Position
+                count = count + 1
+                local head = model:FindFirstChild("Head")
+                if head and (head.Position - root.Position).Magnitude <= 60 then
+                    table.insert(inRange, model)
+                end
+            end
         end
-
-        local target = nearestModel(near, root.Position)
-        local targetRoot = target and rootOf(target)
-        if not targetRoot then return end
-        local height = aerialEnabled and farmHoverHeight or 0
-        drive(targetRoot.Position + Vector3.new(0, height, 0), travelSpeed)
+        if count == 0 then return end
+        center = center / count
+        G.anchor = center
+        drive(center + Vector3.new(0, 30, 0), travelSpeed)
 
         local now = os.clock()
-        if G.count ~= #near then G.count, G.health, G.hitAt = #near, health, now end
+        if G.count ~= count then G.count, G.health, G.hitAt, G.attackIndex, G.combo = count, health, now, 0, 0 end
         if health < G.health then G.hitAt = now end
         G.health = health
 
         local sent, detail
-        if fastAttackEnabled then
-            if now - lastAttackAt >= 0.15 then
+        if fastAttackEnabled and #inRange > 0 then
+            if now - lastAttackAt >= 0.35 then
                 lastAttackAt = now
-                sent, detail = sendFastHits(near, root)
+                G.attackIndex = (G.attackIndex or 0) % #inRange + 1
+                G.combo = (G.combo or 0) % 4 + 1
+                sent, detail = sendFastHit(inRange[G.attackIndex], root, G.combo)
             else
                 sent = true
             end
+        elseif fastAttackEnabled then
+            sent, detail = false, "No NPC within 60 studs"
         else
-            sent = attackTarget(target)
+            sent = attackTarget(nearestModel(inRange, root.Position))
         end
         if not sent then
             statusLabel.Text = "Fast Attack unavailable · " .. tostring(detail or "checking targets")
         elseif now - G.hitAt > 4 then
             statusLabel.Text = "Sending hits · waiting for server damage confirmation"
         else
-            statusLabel.Text = "Attacking group · Fast Attack · " .. #near .. " NPCs"
+            statusLabel.Text = "Attacking group · Fast Attack · " .. count .. " NPCs"
         end
     end
 
@@ -890,13 +906,12 @@ local function buildFarmRoute(ctx, page)
                     local fighting = G.count ~= nil
                     if fighting then near, far = members(FIGHT_RADIUS) end
                     if bringMobEnabled then
-                        local moved = bringBatch(G.batch, G.anchor)
                         near, far = members(FIGHT_RADIUS)
                         if #near > 0 then
                             G.pull = nil
                             fight(near, root)
                         else
-                            statusLabel.Text = moved > 0 and ("Bringing " .. moved .. " NPCs") or "Waiting for NPC network ownership"
+                            statusLabel.Text = "Waiting for NPC network ownership"
                         end
                     elseif #far > 0 and (not fighting or #near == 0) then
                         G.count = nil
@@ -962,6 +977,11 @@ local function buildFarmRoute(ctx, page)
             stopFarm("Restarting Auto Farm")
             farmEnabled = true
             generation = generation + 1
+            if bringHeartbeatConnection then
+                pcall(function() bringHeartbeatConnection:Disconnect() end)
+                bringHeartbeatConnection = nil
+            end
+            bringHeartbeatConnection = game:GetService("RunService").Heartbeat:Connect(bringHeartbeatStep)
             beliAtStart = readSnapshot().beli
             lastAttackAt = 0
             local runId = generation
