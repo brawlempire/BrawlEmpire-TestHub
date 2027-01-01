@@ -5474,6 +5474,302 @@ local function buildFarmRoute(ctx, page)
 
 end
 
+-- TEST Boss / Chest automation, isolated from the level-farm controller.
+local function buildBossFarm(ctx, page)
+    local ui = ctx.ui
+    local left = ui.section(page.left, "Boss & Chest Farming", "crown")
+    local right = ui.section(page.right, "Boss Farm Status", "activity")
+    local RunService = game:GetService("RunService")
+    local CollectionService = game:GetService("CollectionService")
+    local HttpService = game:GetService("HttpService")
+    local env = (getgenv and getgenv()) or _G
+    local BOSSES = { "Stone", "Hydra Leader", "Kilo Admiral", "Captain Elephant", "Longma", "Cake Queen" }
+    local quests = {}
+    local questModule = ReplicatedStorage:FindFirstChild("Quests")
+    if questModule then
+        local ok, catalog = pcall(require, questModule)
+        if ok and type(catalog) == "table" then
+            for series, stages in pairs(catalog) do
+                if type(stages) == "table" then
+                    for index, stage in pairs(stages) do
+                        local tasks = type(stage) == "table" and stage.Task or nil
+                        if type(tasks) == "table" then
+                            for name, count in pairs(tasks) do
+                                if count == 1 and table.find(BOSSES, name) then
+                                    quests[name] = { id = series, index = index, level = tonumber(stage.LevelReq) or math.huge }
+                                end
+                            end
+                        end
+                    end
+                end
+            end
+        end
+    end
+    local state = { boss = false, quest = false, bring = false, fast = false, chest = false, hop = false }
+    local selected, weapon, speed = "Todos", "Melee", 300
+    local currentBoss, anchor = nil, nil
+    local movementConnection, bringConnection, loopRunning
+    local disposed, lastHit, combo, lastQuest, lastHop = false, 0, 0, 0, 0
+    local missingSince, skipped = nil, setmetatable({}, { __mode = "k" })
+    local collisionState = {}
+    local status = ui.info(right, "Status", "Idle", "activity")
+    local targetLabel = ui.info(right, "Target", "—", "target")
+    local distanceLabel = ui.info(right, "Distance", "—", "move")
+    local beliLabel = ui.info(right, "Beli", tostring(valueAt(dataFolder(), "Beli", 0)), "coins")
+    local questStateLabel = ui.info(right, "Quest", "—", "scroll-text")
+    ui.info(right, "Supported bosses", table.concat(BOSSES, " · "), "crown")
+    ui.info(right, "Server Hop", "Uses the game's __ServerBrowser teleport remote.", "server")
+
+    local function character()
+        local c = player.Character
+        local h = c and c:FindFirstChildOfClass("Humanoid")
+        local root = c and c:FindFirstChild("HumanoidRootPart")
+        if c and h and root and h.Health > 0 then return c, h, root end
+    end
+    local function restoreCollision()
+        for part, original in pairs(collisionState) do
+            if part and part.Parent then pcall(function() part.CanCollide = original end) end
+        end
+        table.clear(collisionState)
+    end
+    local moveGoal
+    local function stopMovement()
+        moveGoal = nil
+        if movementConnection then pcall(function() movementConnection:Disconnect() end) end
+        movementConnection = nil
+        restoreCollision()
+    end
+    local function moveTo(position)
+        moveGoal = position
+        if movementConnection then return end
+        movementConnection = RunService.Heartbeat:Connect(function(dt)
+            local c, h, root = character()
+            if not c or not moveGoal then return end
+            if h.SeatPart then h.Sit = false return end
+            for _, part in ipairs(c:GetDescendants()) do
+                if part:IsA("BasePart") then
+                    if collisionState[part] == nil then collisionState[part] = part.CanCollide end
+                    if part.CanCollide then part.CanCollide = false end
+                end
+            end
+            local delta = moveGoal - root.Position
+            root.AssemblyLinearVelocity = Vector3.zero
+            if delta.Magnitude > 0.5 then
+                root.CFrame = root.CFrame.Rotation + (root.Position + delta.Unit * math.min(delta.Magnitude, speed * dt))
+            end
+        end)
+    end
+    local function findBoss()
+        local folders = {}
+        local enemies = workspace:FindFirstChild("Enemies")
+        if enemies then table.insert(folders, enemies) end
+        table.insert(folders, ReplicatedStorage)
+        local names = selected == "Todos" and BOSSES or { selected }
+        for _, folder in ipairs(folders) do
+            for _, name in ipairs(names) do
+                local model = folder:FindFirstChild(name)
+                if model and model:IsA("Model") then
+                    local hum, root = model:FindFirstChildOfClass("Humanoid"), model:FindFirstChild("HumanoidRootPart")
+                    if hum and root and hum.Health > 0 then return model, hum, root end
+                end
+            end
+        end
+    end
+    local function equipWeapon()
+        local c, hum = character()
+        if not c then return end
+        local backpack = player:FindFirstChildOfClass("Backpack")
+        for _, container in ipairs({ c, backpack }) do
+            if container then
+                for _, tool in ipairs(container:GetChildren()) do
+                    if tool:IsA("Tool") and tostring(tool.ToolTip) == weapon then
+                        if tool.Parent ~= c then pcall(function() hum:EquipTool(tool) end) end
+                        return tool
+                    end
+                end
+            end
+        end
+    end
+    local function fastHit(model, root)
+        local head = model and model:FindFirstChild("Head")
+        local runtime
+        if type(getrenv) == "function" then local ok, result = pcall(getrenv); if ok then runtime = result end end
+        local send = runtime and runtime._G and runtime._G.SendHitsToServer
+        local modules = ReplicatedStorage:FindFirstChild("Modules")
+        local net = modules and modules:FindFirstChild("Net")
+        local register = net and net:FindFirstChild("RE/RegisterAttack")
+        local hum = model and model:FindFirstChildOfClass("Humanoid")
+        if not head or not hum or hum.Health <= 0 or type(send) ~= "function" or not register
+            or (head.Position - root.Position).Magnitude > 60 or os.clock() - lastHit < 0.35 then return end
+        lastHit, combo = os.clock(), combo % 4 + 1
+        local ok, err = pcall(function() register:FireServer(0.4, combo); send(head, {}) end)
+        if not ok then status.Text = "Fast Attack error · " .. tostring(err) end
+    end
+    local function takeBossQuest(name)
+        local q, data = quests[name], dataFolder()
+        if not q or not data or (tonumber(valueAt(data, "Level", 0)) or 0) < q.level or os.clock() - lastQuest < 4 then return end
+        local guide = ReplicatedStorage:FindFirstChild("GuideModule")
+        local guideData = guide and guide:FindFirstChild("GuideData")
+        if guideData then
+            local ok, result = pcall(require, guideData)
+            if ok and result and result.Data and result.Data.QuestData then
+                questStateLabel.Text = "Active quest detected · not replaced"
+                return
+            end
+        end
+        local remotes = ReplicatedStorage:FindFirstChild("Remotes")
+        local comm = remotes and remotes:FindFirstChild("CommF_")
+        if not comm then questStateLabel.Text = "Quest remote unavailable"; return end
+        lastQuest = os.clock()
+        local ok, result = pcall(function() return comm:InvokeServer("StartQuest", q.id, q.index) end)
+        questStateLabel.Text = ok and ("Requested · " .. tostring(name)) or ("Quest error · " .. tostring(result))
+    end
+    local function nextChest(origin)
+        local best, bestDistance
+        for _, chest in ipairs(CollectionService:GetTagged("_ChestTagged")) do
+            if chest:IsA("BasePart") and chest.CanTouch and chest:IsDescendantOf(workspace)
+                and (skipped[chest] or 0) <= os.clock() then
+                local distance = (chest.Position - origin).Magnitude
+                if not bestDistance or distance < bestDistance then best, bestDistance = chest, distance end
+            end
+        end
+        return best, bestDistance
+    end
+    local function serverHop()
+        if os.clock() - lastHop < 15 then return end
+        lastHop = os.clock()
+        local requestFn = env.request or env.http_request or request
+        if type(requestFn) ~= "function" then status.Text = "Hop unavailable · HTTP request missing"; return end
+        local ok, response = pcall(requestFn, {
+            Url = "https://games.roblox.com/v1/games/" .. tostring(game.PlaceId) .. "/servers/Public?sortOrder=Asc&limit=100",
+            Method = "GET",
+        })
+        if not ok or not response or response.StatusCode ~= 200 then status.Text = "Hop · server list unavailable"; return end
+        local decodedOk, decoded = pcall(function() return HttpService:JSONDecode(response.Body) end)
+        if not decodedOk or type(decoded) ~= "table" or type(decoded.data) ~= "table" then
+            status.Text = "Hop · invalid server response"; return
+        end
+        local choices = {}
+        for _, server in ipairs(decoded.data) do
+            if server.id ~= game.JobId and (tonumber(server.playing) or 0) < (tonumber(server.maxPlayers) or 0) - 1 then
+                table.insert(choices, server.id)
+            end
+        end
+        if #choices == 0 then status.Text = "Hop · no free servers"; return end
+        local queue = env.queue_on_teleport or env.queueonteleport
+        local hubUrl = "https://raw.githubusercontent.com/brawlempire/BrawlEmpire-TestHub/test/bf-boss-chest-hop-integration/HubV2.native.lua"
+        if type(queue) == "function" then pcall(queue, ('loadstring(game:HttpGet(%q))()'):format(hubUrl)) end
+        status.Text = "Boss Hop · changing server"
+        local browser = ReplicatedStorage:FindFirstChild("__ServerBrowser")
+        if not browser then status.Text = "Hop failed · ServerBrowser missing"; return end
+        local sent, err = pcall(function() return browser:InvokeServer("teleport", choices[math.random(1, #choices)]) end)
+        if not sent then status.Text = "Hop failed · " .. tostring(err) end
+    end
+    local function setBring(enabled)
+        state.bring = enabled
+        if bringConnection then pcall(function() bringConnection:Disconnect() end) end
+        bringConnection = nil
+        if not enabled then return end
+        bringConnection = RunService.Heartbeat:Connect(function()
+            local bossRoot = state.boss and currentBoss and currentBoss:FindFirstChild("HumanoidRootPart")
+            local ownerCheck = isnetworkowner
+            if bossRoot and anchor and type(ownerCheck) == "function" then
+                local ok, owns = pcall(ownerCheck, bossRoot)
+                if ok and owns then
+                    pcall(function()
+                        bossRoot.CFrame = CFrame.new(anchor)
+                        bossRoot.AssemblyLinearVelocity = Vector3.zero
+                        bossRoot.AssemblyAngularVelocity = Vector3.zero
+                    end)
+                end
+            end
+        end)
+    end
+    local function step()
+        local _, _, root = character()
+        if not root then stopMovement(); return end
+        local boss, hum, bossRoot
+        if state.boss then boss, hum, bossRoot = findBoss() end
+        if currentBoss and currentBoss ~= boss then
+            local previousHum = currentBoss:FindFirstChildOfClass("Humanoid")
+            if previousHum and previousHum.Health <= 0 then status.Text = "Boss defeated · " .. currentBoss.Name end
+            currentBoss, anchor = nil, nil
+        end
+        if boss then
+            missingSince = nil
+            if currentBoss ~= boss then currentBoss, anchor = boss, bossRoot.Position end
+            if state.quest then takeBossQuest(boss.Name) end
+            moveTo((state.bring and anchor or bossRoot.Position) + Vector3.new(0, 30, 0))
+            local distance = (root.Position - bossRoot.Position).Magnitude
+            if distance < 60 then equipWeapon(); if state.fast then fastHit(boss, root) end end
+            targetLabel.Text = boss.Name .. " · HP " .. tostring(math.floor(hum.Health))
+            distanceLabel.Text = tostring(math.floor(distance)) .. " studs"
+            beliLabel.Text = tostring(valueAt(dataFolder(), "Beli", 0))
+            status.Text = "Boss active · " .. boss.Name
+            return
+        end
+        if state.boss and state.hop then
+            missingSince = missingSince or os.clock()
+            if os.clock() - missingSince > 8 then serverHop(); return end
+        end
+        if state.chest then
+            local chest, distance = nextChest(root.Position)
+            if chest then
+                moveTo(chest.Position)
+                if distance < 4 then skipped[chest] = os.clock() + 60 end
+                targetLabel.Text, distanceLabel.Text = "Chest", tostring(math.floor(distance)) .. " studs"
+                beliLabel.Text = tostring(valueAt(dataFolder(), "Beli", 0))
+                status.Text = "Collecting chests"
+                return
+            end
+            targetLabel.Text, distanceLabel.Text = "No loaded chests", "—"
+            status.Text = "Chest Farm · waiting for chests"
+        elseif state.boss then
+            targetLabel.Text, distanceLabel.Text = selected, "—"
+            status.Text = "Boss not spawned in this server"
+        end
+        stopMovement()
+    end
+    local function start()
+        if loopRunning or disposed then return end
+        loopRunning = true
+        task.spawn(function()
+            while not disposed and (state.boss or state.chest) do
+                local ok, err = pcall(step)
+                if not ok then status.Text = "Boss Farm error · " .. tostring(err) end
+                task.wait(0.1)
+            end
+            loopRunning, currentBoss, anchor = false, nil, nil
+            stopMovement()
+            if not disposed then status.Text = "Idle" end
+        end)
+    end
+    ui.dropdown(left, "Select Boss", { "Todos", table.unpack(BOSSES) }, function(value) selected, currentBoss, anchor = value, nil, nil end)
+    ui.dropdown(left, "Weapon", { "Melee", "Sword" }, function(value) weapon = value end)
+    ui.toggle(left, "Auto Boss", "Find and fight the selected boss; choose Todos to target any supported boss.", false, function(value)
+        state.boss, missingSince = value, nil
+        if value then start() else currentBoss, anchor = nil, nil end
+        setActiveFeature("Auto Boss", value)
+    end, "crown")
+    ui.toggle(left, "Auto Quest", "Accept the matching boss quest when no quest is already active.", false, function(value) state.quest = value end, "scroll-text")
+    ui.toggle(left, "Bring Boss", "Hold the boss at its initial position when the client owns its network simulation.", false, setBring, "magnet")
+    ui.toggle(left, "Fast Attack", "Use the game's registered hit sender while the boss is within 60 studs.", false, function(value) state.fast = value end, "swords")
+    ui.toggle(left, "Chest Farm", "Move to nearby loaded chests and continue scanning for the next one.", false, function(value)
+        state.chest = value
+        if value then start() end
+        setActiveFeature("Chest Farm", value)
+    end, "box")
+    ui.toggle(left, "Boss Hop", "Change public server after no selected boss is found for eight seconds.", false, function(value) state.hop = value end, "server")
+    ctx.onUnload(function()
+        disposed = true
+        for key in pairs(state) do state[key] = false end
+        setBring(false)
+        stopMovement()
+        setActiveFeature("Auto Boss", false)
+        setActiveFeature("Chest Farm", false)
+    end)
+end
+
 local function buildInventory(ctx, page)
     local ui = ctx.ui
     local left, right = makeTab(ctx, page, "Inventory", "backpack")
@@ -6072,7 +6368,7 @@ local definition = {
         { Name = "Blox Fruits / Player - Movement", Icon = "user", Build = buildSystem },
         { Name = "Blox Fruits / Farm", Icon = "tractor", Build = function(ctx, page)
             buildFarmRoute(ctx, page)
-            buildPendingSection(ctx, page, "Boss Auto Farm", "crown")
+            buildBossFarm(ctx, page)
         end },
         { Name = "Blox Fruits / Quest Planner", Icon = "compass", Build = buildQuestPlanner },
         { Name = "Blox Fruits / Materials & Mastery", Icon = "gem", Build = buildInventory },
