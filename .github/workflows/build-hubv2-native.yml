@@ -5,6 +5,7 @@ on:
     branches:
       - test/bf-module-migration
       - test/startup-asset-preload
+      - test/rxre-compatibility
     paths:
       - "tools/build_hubv2.py"
       - "Modules/UI/**"
