@@ -224,13 +224,34 @@ hub = replace_once(hub,
 \t\t\tpreload(pending, "Retrying assets")
 \t\t\tif attempt < 2 then task.wait(0.35) end
 \t\tend
-\t\t-- The selector is held back until both official game thumbnails are actually loaded.
-\t\twhile not Core.closed do
-\t\t\tlocal pending = {}
-\t\t\tfor _, object in ipairs(official) do if not loaded(object) then table.insert(pending, object) end end
-\t\t\tif #pending == 0 then break end
-\t\t\tpreload(pending, "Waiting for Roblox game icons")
-\t\t\ttask.wait(1)
+\t\t-- Give Roblox thumbnails a short, strict window. Never hold startup indefinitely.
+\t\tlocal pending = {}
+\t\tfor _, object in ipairs(official) do if not loaded(object) then table.insert(pending, object) end end
+\t\tif #pending > 0 then
+\t\t\tlocal startedAt, deadline = os.clock(), os.clock() + 10
+\t\t\tlocal finished = false
+\t\t\ttask.spawn(function()
+\t\t\t\tlocal ok, err = pcall(function()
+\t\t\t\t\tContentProvider:PreloadAsync(pending, function()
+\t\t\t\t\t\tlocal done = 0
+\t\t\t\t\t\tfor _, object in ipairs(official) do if loaded(object) then done += 1 end end
+\t\t\t\t\t\tsetProgress("Downloading game icons", done, #official)
+\t\t\t\t\tend)
+\t\t\t\tend)
+\t\t\t\tif not ok then warn("[BrawlEmpire][Assets] Official icon preload failed: " .. tostring(err)) end
+\t\t\t\tfinished = true
+\t\t\tend)
+\t\t\twhile not Core.closed and not finished and os.clock() < deadline do
+\t\t\t\tlocal done = 0
+\t\t\t\tfor _, object in ipairs(official) do if loaded(object) then done += 1 end end
+\t\t\t\tsetProgress("Downloading game icons", done, #official)
+\t\t\t\ttask.wait(0.15)
+\t\t\tend
+\t\t\tlocal done = 0
+\t\t\tfor _, object in ipairs(official) do if loaded(object) then done += 1 end end
+\t\t\tif done < #official then
+\t\t\t\twarn("[BrawlEmpire][Assets] Game icon preload timed out after " .. tostring(math.floor(os.clock() - startedAt)) .. "s; continuing startup.")
+\t\t\tend
 \t\tend
 \t\tfor _, object in ipairs(official) do
 \t\t\tif object and object.Parent and object.Name == "BEStartupOfficialGameIcon" then object:Destroy() end
