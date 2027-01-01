@@ -196,87 +196,38 @@ end
 
 local function buildFarmRoute(ctx, page)
     local ui = ctx.ui
-    local left, right = makeTab(ctx, page, "Farming", "swords")
-    local selectedWeapon = ctx.settings.farmWeapon or "Melee"
+    local left = ui.section(page.left, "Farming", "swords")
+    local selectedWeapon = "Melee"
     if selectedWeapon ~= "Melee" and selectedWeapon ~= "Sword" then
         selectedWeapon = "Melee"
         ctx.settings.farmWeapon = selectedWeapon
     end
-    local farmGoal = ctx.settings.farmGoal or "Level + Beli"
+    local farmGoal = "Level + Beli"
     local savedTravelSpeed = tonumber(ctx.settings.farmTravelSpeed)
-    -- Migrate the previous 250 default once; preserve any newer user-selected value.
-    local travelSpeed = (not savedTravelSpeed or savedTravelSpeed == 250) and 600 or savedTravelSpeed
+    local travelSpeed = (not savedTravelSpeed or savedTravelSpeed == 250 or savedTravelSpeed == 600) and 800 or savedTravelSpeed
     ctx.settings.farmTravelSpeed = travelSpeed
-    local attackRange = tonumber(ctx.settings.farmAttackRange) or 14
-    local fastAttackEnabled = ctx.settings.farmFastAttack ~= false
-    local bringMobEnabled = ctx.settings.farmBringMob == true
+    local fastAttackEnabled = true
+    local bringMobEnabled = true
     local autoQuestEnabled = ctx.settings.farmAutoQuest ~= false
-    local aerialEnabled = ctx.settings.farmAerial ~= false
-    local farmHoverHeight = tonumber(ctx.settings.farmHoverHeight) or 25
-    local weaponOptions = { "Melee", "Sword" }
-    local goalOptions = { "Level + Beli", "Beli Priority" }
+    local aerialEnabled = true
+    local farmHoverHeight = 25
 
-    local levelLabel = ui.info(left, "Player level", "Reading…", "activity")
-    local seaLabel = ui.info(left, "Detected Sea", "Reading Workspace.MAP…", "waves")
-    local questLabel = ui.info(left, "Current quest", "—", "book_open")
-    local routeLabel = ui.info(left, "Recommended quest", "—", "map")
-    local npcLabel = ui.info(left, "Quest NPC", "—", "user")
-    local targetLabel = ui.info(left, "Target", "—", "target")
-    local progressLabel = ui.info(left, "Quest progress", "—", "list-checks")
-    local beliLabel = ui.info(left, "Beli earned this run", "0", "coins")
-    local statusLabel = ui.info(right, "Farm status", "Stopped", "shield")
-    local routeLevelLabel = ui.info(right, "Quest level", "—", "book_open")
-    local mobLabel = ui.info(right, "Matching NPCs", "—", "users")
-    local rewardLabel = ui.info(right, "Quest reward", "—", "coins")
-    local selectedWeaponLabel = ui.info(left, "Selected weapon", selectedWeapon, "swords")
-    local levelCapLabel = ui.info(right, "EXP / Beli mode", "EXP + Beli", "trending-up")
+    local function virtualLabel()
+        return { Text = "" }
+    end
+    local levelLabel, seaLabel = virtualLabel(), virtualLabel()
+    local questLabel, routeLabel, npcLabel = virtualLabel(), virtualLabel(), virtualLabel()
+    local targetLabel, progressLabel, beliLabel = virtualLabel(), virtualLabel(), virtualLabel()
+    local statusLabel, routeLevelLabel, mobLabel = virtualLabel(), virtualLabel(), virtualLabel()
+    local rewardLabel, levelCapLabel = virtualLabel(), virtualLabel()
 
-    ui.dropdown(left, "Select Weapon", weaponOptions, function(value)
-        if table.find(weaponOptions, value) then
-            selectedWeapon = value
-            selectedWeaponLabel.Text = value
-            ctx.settings.farmWeapon = value
-            ctx.save()
-        end
-    end)
-    ui.dropdown(left, "Farm Goal", goalOptions, function(value)
-        if table.find(goalOptions, value) then
-            farmGoal = value
-            ctx.settings.farmGoal = value
-            ctx.save()
-        end
-    end)
-    ui.slider(left, "Attack Range", 8, 60, attackRange, function(value)
-        attackRange = value
-        ctx.settings.farmAttackRange = value
-        ctx.save()
-    end, "target")
-    ui.toggle(left, "Fast Attack", "Use the verified Blox Fruits hit-sender with the native RegisterAttack event.", fastAttackEnabled, function(value)
-        fastAttackEnabled = value
-        ctx.settings.farmFastAttack = value
-        ctx.save()
-    end, "zap")
-    ui.toggle(left, "Bring Mob", "Pull locally network-owned quest NPCs into the current farm group.", bringMobEnabled, function(value)
-        bringMobEnabled = value
-        ctx.settings.farmBringMob = value
-        ctx.save()
-    end, "magnet")
-    ui.toggle(left, "Auto Quest", "Automatically accept the recommended repeatable quest when none is active.", autoQuestEnabled, function(value)
+    ui.toggle(left, "Auto Farm Level / Beli", "Automatically farms repeatable quests with Fast Attack and Bring Mob enabled.", false, nil, "swords")
+    ui.toggle(left, "Auto Quest", "Accept the next repeatable quest automatically without visiting its quest giver.", autoQuestEnabled, function(value)
         autoQuestEnabled = value
         ctx.settings.farmAutoQuest = value
         ctx.save()
     end, "scroll-text")
-    ui.toggle(right, "Fly Over NPC", "Keep the character hovering above the selected quest target.", aerialEnabled, function(value)
-        aerialEnabled = value
-        ctx.settings.farmAerial = value
-        ctx.save()
-    end, "wind")
-    ui.slider(right, "Hover Height", 10, 45, farmHoverHeight, function(value)
-        farmHoverHeight = value
-        ctx.settings.farmHoverHeight = value
-        ctx.save()
-    end, "move-vertical")
-    ui.slider(right, "Travel Speed", 100, 800, travelSpeed, function(value)
+    ui.slider(left, "Travel Speed", 100, 800, travelSpeed, function(value)
         travelSpeed = value
         ctx.settings.farmTravelSpeed = value
         ctx.save()
@@ -841,50 +792,17 @@ local function buildFarmRoute(ctx, page)
         return true
     end
 
-    local function acceptQuest(quest, npcInfo)
-        local npcFolder = workspace:FindFirstChild("NPCs")
-        local npc = npcFolder and npcFolder:FindFirstChild(npcInfo.NPCName)
-        if not npc then
-            statusLabel.Text = "At quest location · waiting for NPC to stream in"
-            return false
-        end
-        local npcRoot = npc:FindFirstChild("HumanoidRootPart") or npc.PrimaryPart
-        local character = player.Character
-        local playerRoot = character and character:FindFirstChild("HumanoidRootPart")
-        if not npcRoot or not playerRoot or (npcRoot.Position - playerRoot.Position).Magnitude > 20 then
-            statusLabel.Text = "Quest giver is not in interaction range yet"
-            return false
-        end
-        if os.clock() - lastQuestAttempt < 2.5 then return false end
+    local function acceptQuest(quest)
+        if os.clock() - lastQuestAttempt < 1.0 then return false end
         lastQuestAttempt = os.clock()
         local remotes = ReplicatedStorage:FindFirstChild("Remotes")
-        local talk = remotes and remotes:FindFirstChild("OnTalkToNPC")
         local comm = remotes and remotes:FindFirstChild("CommF_")
-        if not talk or not comm then
-            statusLabel.Text = "Quest interaction remotes unavailable"
-            return false
-        end
-        talk:FireServer(npc)
-        task.wait(0.2)
+        if not comm then return false end
         local ok, result = pcall(function()
             return comm:InvokeServer("StartQuest", quest.series, quest.index)
         end)
-        if not ok then
-            statusLabel.Text = "Quest acceptance request failed"
-            return false
-        end
-        if result == 0 then
-            statusLabel.Text = "Quest accepted · tracking objectives"
-            return true
-        elseif result == 3 then
-            statusLabel.Text = "Quest already active · syncing progress"
-            return true
-        elseif result == 2 then
-            statusLabel.Text = "Quest already completed · refreshing route"
-            return false
-        end
-        statusLabel.Text = "Quest not accepted · server response " .. tostring(result)
-        return false
+        if not ok then return false end
+        return result == 0 or result == 3
     end
 
     local function runFarm(runId)
@@ -1014,22 +932,9 @@ local function buildFarmRoute(ctx, page)
                     rewardLabel.Text = tostring(quest.beli) .. " Beli · " .. tostring(quest.total) .. " NPCs"
                     progressLabel.Text = "—"
 
-                    local guide = getGuide()
-                    local npcInfo = guide and findNpcForQuest(guide, quest, root.Position)
-                    if not npcInfo or typeof(npcInfo.Position) ~= "Vector3" then
-                        stopTravel()
-                        noclip(false)
-                        statusLabel.Text = "Quest giver route unavailable in current Sea"
-                        return
-                    end
-                    npcLabel.Text = tostring(npcInfo.NPCName)
-                    noclip(true)
-                    local distance = drive(npcInfo.Position + Vector3.new(0, 4, 0))
-                    if distance and distance <= 10 then
-                        acceptQuest(quest, npcInfo)
-                    elseif distance then
-                        statusLabel.Text = "Moving to " .. tostring(npcInfo.NPCName)
-                    end
+                    stopTravel()
+                    noclip(false)
+                    acceptQuest(quest)
                 end
             end)
 
@@ -1068,10 +973,7 @@ local function buildFarmRoute(ctx, page)
         end
     end
 
-    ui.toggle(left, "Auto Farm Level / Beli", "Completes repeatable NPC quests in the detected Sea. At level 2800+, keeps farming for Beli.", false, setFarm, "swords")
-    ui.action(left, "Stop Auto Farm", "Stop", function()
-        setFarm(false)
-    end, { icon = "square", desc = "Stops Auto Farm movement and attacks immediately.", width = 84 })
+    ui.toggle(left, "Auto Farm Level / Beli", "Automatically farms repeatable NPC quests with Fast Attack and Bring Mob enabled.", false, setFarm, "swords")
 
     local function refresh()
         local snapshot = readSnapshot()
@@ -1099,17 +1001,7 @@ local function buildFarmRoute(ctx, page)
         stopFarm("Module unloaded")
         pcall(function() seaConnection:Disconnect() end)
     end)
-    ui.action(left, "Refresh live farm route", "Refresh", refresh, {
-        icon = "refresh",
-        desc = "Reads live Guide NPC data, the repeatable quest catalog and Beli rewards.",
-        width = 84
-    })
-    ui.info(right, "Movement / combat", "Uses the verified RegisterAttack + SendHitsToServer flow when Fast Attack is enabled; native CombatController remains available when it is disabled.", "zap")
-    ui.info(right, "Aerial farm", "Hovers over the selected NPC at your configured height and travel speed.", "wind")
-    ui.info(right, "Bring Mob", "Moves NPC roots only when the executor reports local network ownership.", "magnet")
-    ui.info(right, "Respawn handling", "Re-equips the selected Melee or Sword tool after respawn and waits at real EnemySpawns when no target is alive.", "clock")
-    ui.info(right, "Travel note", "Temporary character noclip is used only during transit; collisions are restored before aerial combat.", "wind")
-    ui.info(right, "Secret Levels", "Island Secrets remain separate; normal repeatable quests continue for Beli at level cap.", "key")
+
 end
 
 local function buildInventory(ctx, page)
@@ -1682,7 +1574,7 @@ local definition = {
     Tier = "premium",
     GameIds = { 994732206 },
     Icon = "compass",
-    Defaults = { showMastery = true, farmWeapon = "Melee", farmGoal = "Level + Beli", farmTravelSpeed = 300, farmAttackRange = 14, farmFastAttack = true, farmBringMob = false, farmAutoQuest = true, farmAerial = true, farmHoverHeight = 25, espMaxDistance = 2500, espShowDistance = true, espThroughWalls = false, walkSpeed = 80, flySpeed = 90, flyMode = "MoveDirection", fpsCap = 60 },
+    Defaults = { showMastery = true, farmWeapon = "Melee", farmGoal = "Level + Beli", farmTravelSpeed = 800, farmAttackRange = 14, farmFastAttack = true, farmBringMob = true, farmAutoQuest = true, farmAerial = true, farmHoverHeight = 25, espMaxDistance = 2500, espShowDistance = true, espThroughWalls = false, walkSpeed = 80, flySpeed = 90, flyMode = "MoveDirection", fpsCap = 60 },
     Tabs = {
         { Name = "BF Home", Icon = "compass", Build = buildHome },
         { Name = "Visuals / ESP", Icon = "eye", Build = buildVisuals },
