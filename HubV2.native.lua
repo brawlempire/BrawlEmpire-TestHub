@@ -4766,6 +4766,7 @@ local function buildFarmRoute(ctx, page)
 
     local function stopFarm(reason)
         farmEnabled = false
+        setActiveFeature("Auto Farm", false)
         generation = generation + 1
         if bringHeartbeatConnection then
             pcall(function() bringHeartbeatConnection:Disconnect() end)
