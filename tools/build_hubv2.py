@@ -55,16 +55,6 @@ hub = replace_once(hub,
     '\t\t\t\tlocal tabOk, tabErr = xpcall(function() t.Build(inst.ctx, page) end, function(e)\n\t\t\t\t\tif debug and type(debug.traceback) == "function" then return debug.traceback(tostring(e), 2) end\n\t\t\t\t\treturn tostring(e)\n\t\t\t\tend)\n\t\t\t\tif not tabOk then warn("[BrawlEmpire][TabBuild] module=" .. tostring(id) .. " tab=" .. tostring(t.Name) .. " error=" .. tostring(tabErr)) end',
     "trace module tab build errors")
 
-# Restore the requested Blox Fruits / Settings sidebar labels in the generated native source.
-hub = replace_once(hub,
-    'local function moduleName(id, keys)\\n\\t\\tlocal word = keys[1] and string.match(tabButtons[keys[1]].Text, "^(%\\S+) ")\\n\\t\\tfor _, key in ipairs(keys) do\\n\\t\\t\\tif word and string.sub(tabButtons[key].Text, 1, #word + 1) ~= word .. " " then word = nil end\\n\\t\\tend\\n\\t\\treturn word or string.upper(string.sub(id, 1, 8)), word\\n\\tend',
-    'local function moduleName(id, keys)\\n\\t\\tif id == "blox-fruits" then return "Blox Fruits", "Blox Fruits" end\\n\\t\\tlocal word = keys[1] and string.match(tabButtons[keys[1]].Text, "^(%\\S+) ")\\n\\t\\tfor _, key in ipairs(keys) do\\n\\t\\t\\tif word and string.sub(tabButtons[key].Text, 1, #word + 1) ~= word .. " " then word = nil end\\n\\t\\tend\\n\\t\\treturn word or string.upper(string.sub(id, 1, 8)), word\\n\\tend',
-    "label Blox Fruits sidebar module")
-hub = replace_once(hub,
-    'local function base(key)\\n\\t\\t\\tif not tabButtons[key] then return end\\n\\t\\t\\tentry(railList, tabButtons[key].Text, tabIcons[key].Image, current == key, UDim2.new(1, 0, 0, 36),\\n\\t\\t\\t\\tfunction() api.showTab(key) end, compact)\\n\\t\\tend',
-    'local function base(key)\\n\\t\\t\\tif not tabButtons[key] then return end\\n\\t\\t\\tlocal displayName = key == "Misc" and "Settings" or tabButtons[key].Text\\n\\t\\t\\tentry(railList, displayName, tabIcons[key].Image, current == key, UDim2.new(1, 0, 0, 36),\\n\\t\\t\\t\\tfunction() api.showTab(key) end, compact)\\n\\t\\tend',
-    "label Settings sidebar item")
-
 # Localized blocked-access presentation. The server remains the authority; this only maps explicit denial codes.
 hub = replace_once(hub, 'local KNOWN = { ok = true, pending = true, invalid = true, expired = true, revoked = true, mismatch = true, rate_limited = true, bad_request = true, unavailable = true }',
     'local KNOWN = { ok = true, pending = true, invalid = true, expired = true, revoked = true, mismatch = true, blocked = true, hwid_invalid = true, hwid_mismatch = true, rate_limited = true, bad_request = true, unavailable = true }',
