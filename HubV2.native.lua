@@ -403,13 +403,83 @@ return function(api)
 		stroke.Transparency = o.selected and 0.1 or 0.6
 		card:SetAttribute("ModuleId", it.Id)
 
-		local thumb = new("ImageLabel", { Size = UDim2.fromOffset(64, 64), Position = UDim2.fromOffset(12, 16),
-			BackgroundColor3 = C.Panel, ScaleType = Enum.ScaleType.Crop, Image = "" }, card)
+		local thumb = new("ImageLabel", {
+			Size = UDim2.fromOffset(64, 64), Position = UDim2.fromOffset(12, 16),
+			BackgroundColor3 = C.Panel, BackgroundTransparency = 0.05,
+			ScaleType = Enum.ScaleType.Crop, Image = "", ImageTransparency = 0,
+			ImageColor3 = Color3.new(1, 1, 1), ZIndex = 1,
+		}, card)
 		round(thumb, 12)
+
+		-- Always render a recognizable fallback first. It remains visible until Roblox confirms
+		-- that one of the thumbnail candidates actually loaded (assignment alone is not proof).
+		local initials = it.Id == "blox-fruits" and "BF"
+			or it.Id == "untitled-boxing-game" and "UBG"
+			or string.upper(string.sub(tostring(it.Name or "BE"), 1, 2))
+		local fallback = new("TextLabel", {
+			Name = "GameIconFallback", Size = UDim2.fromOffset(64, 64),
+			Position = UDim2.fromOffset(12, 16), BackgroundColor3 = C.Panel,
+			BackgroundTransparency = 0.04, Text = initials, TextColor3 = C.Text,
+			TextSize = initials == "UBG" and 14 or 18, Font = Enum.Font.GothamBold,
+			TextXAlignment = Enum.TextXAlignment.Center, TextYAlignment = Enum.TextYAlignment.Center,
+			TextWrapped = true, ZIndex = 3, Active = false,
+		}, card)
+		round(fallback, 12)
+		line(fallback, C.Accent).Transparency = 0.45
+
 		local gameId = it.GameIds[1] or (it.PlaceIds[1] == game.PlaceId and game.GameId) or nil
-		local uri = gameId and ("rbxthumb://type=GameIcon&id=" .. tostring(gameId) .. "&w=150&h=150")
-			or (it.PlaceIds[1] and ("rbxthumb://type=Asset&id=" .. tostring(it.PlaceIds[1]) .. "&w=150&h=150"))
-		if uri then pcall(function() thumb.Image = uri end) end
+		local candidates = {}
+		local function addCandidate(uri)
+			if type(uri) ~= "string" or uri == "" then return end
+			if not table.find(candidates, uri) then table.insert(candidates, uri) end
+		end
+		if gameId then
+			addCandidate("rbxthumb://type=GameIcon&id=" .. tostring(gameId) .. "&w=150&h=150")
+		end
+		if it.PlaceIds and it.PlaceIds[1] then
+			addCandidate("rbxthumb://type=Asset&id=" .. tostring(it.PlaceIds[1]) .. "&w=150&h=150")
+		end
+		if gameId then
+			addCandidate("rbxthumb://type=GameThumbnail&id=" .. tostring(gameId) .. "&w=256&h=144")
+		end
+
+		local iconGeneration = 0
+		local function loadIconCandidate(index)
+			if not thumb.Parent then return end
+			iconGeneration += 1
+			local generation = iconGeneration
+			local uri = candidates[index]
+			if not uri then
+				pcall(function() thumb.Image = "" end)
+				fallback.Visible = true
+				thumb:SetAttribute("IconStatus", "fallback")
+				return
+			end
+			local assigned = pcall(function() thumb.Image = uri end)
+			if not assigned then
+				task.defer(function() if thumb.Parent and generation == iconGeneration then loadIconCandidate(index + 1) end end)
+				return
+			end
+			thumb:SetAttribute("IconStatus", "loading")
+			task.spawn(function()
+				local deadline = os.clock() + 4
+				repeat
+					if not thumb.Parent or generation ~= iconGeneration then return end
+					local loaded = false
+					pcall(function() loaded = thumb.IsLoaded end)
+					if loaded then
+						fallback.Visible = false
+						thumb:SetAttribute("IconStatus", "loaded")
+						return
+					end
+					task.wait(0.2)
+				until os.clock() >= deadline
+				if thumb.Parent and generation == iconGeneration then
+					loadIconCandidate(index + 1)
+				end
+			end)
+		end
+		task.defer(function() loadIconCandidate(1) end)
 
 		label(card, it.Name, 13, UDim2.new(1, -196, 0, 20), UDim2.fromOffset(88, 14), C.Text, true)
 		label(card, "v" .. tostring(it.Version) .. "  ·  " .. T("tier." .. it.Tier), 9, UDim2.new(1, -196, 0, 14), UDim2.fromOffset(88, 37), C.Muted)
