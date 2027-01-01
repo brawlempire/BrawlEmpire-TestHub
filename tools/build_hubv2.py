@@ -155,8 +155,8 @@ hub = replace_once(hub,
 hub = hub.replace("local install, reload = ...", "local install, reload = HubUI.install, HubUI.reload")
 assert hub.count("local install, reload = HubUI.install, HubUI.reload") == 1
 
-# Startup asset barrier: preload all existing UI images and both official game icons
-# while the original loading screen is still visible, before Select a Game is opened.
+# Startup asset barrier: preload UI images (15 s limit) and then both official game icons
+# (10 s limit) while the original loading screen is still visible, before Select a Game.
 hub = replace_once(hub,
     '''local function runBoot()
 \t\tif not KS.onFinish then return end
@@ -165,104 +165,72 @@ hub = replace_once(hub,
 \tend''',
     '''local function preloadStartupAssets(u)
 \t\tif not (u and u.loadText and u.loadFill) then return end
-\t\tlocal assets, seen, official = {}, {}, {}
-\t\tlocal officialUris = {
-\t\t\t["rbxthumb://type=GameIcon&id=994732206&w=150&h=150"] = true,
-\t\t\t["rbxthumb://type=GameIcon&id=4730278139&w=150&h=150"] = true,
-\t\t}
-\t\tlocal function add(object, isOfficial)
-\t\t\tlocal image = object.Image
-\t\t\tif type(image) ~= "string" or image == "" then return end
-\t\t\tif isOfficial then
-\t\t\t\ttable.insert(official, object)
-\t\t\t\treturn
-\t\t\tend
-\t\t\tlocal target = seen[image]
-\t\t\tif not target then
-\t\t\t\tseen[image] = object
-\t\t\t\ttarget = object
-\t\t\t\ttable.insert(assets, object)
-\t\t\tend
-\t\tend
+\t\tlocal assets, seen = {}, {}
 \t\tfor _, object in ipairs(gui:GetDescendants()) do
-\t\t\tif (object:IsA("ImageLabel") or object:IsA("ImageButton")) and not officialUris[object.Image] then add(object, false) end
+\t\t\tif object:IsA("ImageLabel") or object:IsA("ImageButton") then
+\t\t\t\tlocal image = object.Image
+\t\t\t\tif image ~= "" and not seen[image] and not string.find(image, "type=GameIcon", 1, true) then
+\t\t\t\t\tseen[image] = true
+\t\t\t\t\ttable.insert(assets, object)
+\t\t\t\tend
+\t\t\tend
 \t\tend
-\t\t-- These are the exact same official Roblox GameIcon URIs used by SelectorCard.
-\t\tfor _, gameId in ipairs({ 994732206, 4730278139 }) do
-\t\t\tlocal thumb = Instance.new("ImageLabel")
-\t\t\tthumb.Name = "BEStartupOfficialGameIcon"
-\t\t\tthumb.Size = UDim2.fromOffset(1, 1)
-\t\t\tthumb.BackgroundTransparency = 1
-\t\t\tthumb.Visible = false
-\t\t\tthumb.Image = "rbxthumb://type=GameIcon&id=" .. tostring(gameId) .. "&w=150&h=150"
-\t\t\tthumb.Parent = gui
-\t\t\tadd(thumb, true)
-\t\tend
-\t\tlocal total = #assets
-\t\tif total == 0 then return end
-\t\tlocal function setProgress(labelText, completed, count)
-\t\t\tu.loadText.Text = labelText .. " (" .. tostring(math.min(completed, count)) .. "/" .. tostring(count) .. ")"
+\t\tlocal games = { { 994732206, 2753915549 }, { 4730278139, 13621938427 } }
+\t\tlocal total, startedAt = #assets + #games, os.clock()
+\t\tlocal function setProgress(completed)
+\t\t\tu.loadText.Text = "Downloading assets " .. tostring(completed) .. "/" .. tostring(total)
 \t\t\tu.loadText.TextTransparency = 0
-\t\t\tlocal fraction = count > 0 and math.clamp(completed / count, 0, 1) or 1
-\t\t\tu.loadFill.Size = UDim2.new(0.8 + fraction * 0.19, 0, 1, 0)
+\t\t\tu.loadFill.Size = UDim2.new(0.8 + completed / total * 0.19, 0, 1, 0)
 \t\tend
-\t\tlocal function preload(batch, labelText)
-\t\t\tlocal completed = 0
-\t\t\tsetProgress(labelText, 0, #batch)
-\t\t\tlocal ok, err = pcall(function()
-\t\t\t\tContentProvider:PreloadAsync(batch, function()
-\t\t\t\t\tcompleted += 1
-\t\t\t\t\tsetProgress(labelText, completed, #batch)
-\t\t\t\tend)
-\t\t\tend)
-\t\t\tif not ok then warn("[BrawlEmpire][Assets] PreloadAsync failed: " .. tostring(err)) end
-\t\t\treturn ok
-\t\tend
-\t\tpreload(assets, "Downloading assets")
-\t\tlocal function loaded(object)
-\t\t\tlocal ok, value = pcall(function() return object.IsLoaded end)
-\t\t\treturn ok and value == true
-\t\tend
-\t\t-- Retry ordinary UI images twice; a failed optional decoration must not deadlock startup.
-\t\tfor attempt = 1, 2 do
-\t\t\tlocal pending = {}
-\t\t\tfor _, object in ipairs(assets) do if not loaded(object) then table.insert(pending, object) end end
-\t\t\tif #pending == 0 then break end
-\t\t\tpreload(pending, "Retrying assets")
-\t\t\tif attempt < 2 then task.wait(0.35) end
-\t\tend
-\t\t-- Give Roblox thumbnails a short, strict window. Never hold startup indefinitely.
-\t\tlocal pending = {}
-\t\tfor _, object in ipairs(official) do if not loaded(object) then table.insert(pending, object) end end
-\t\tif #pending > 0 then
-\t\t\tlocal startedAt, deadline = os.clock(), os.clock() + 10
-\t\t\tlocal finished = false
+\t\tprint("[BrawlEmpire][Assets] preload started: " .. tostring(total) .. " resources")
+\t\tsetProgress(0)
+\t\tlocal completed, failed, finished, active = 0, 0, #assets == 0, true
+\t\tif not finished then
 \t\t\ttask.spawn(function()
 \t\t\t\tlocal ok, err = pcall(function()
-\t\t\t\t\tContentProvider:PreloadAsync(pending, function()
-\t\t\t\t\t\tlocal done = 0
-\t\t\t\t\t\tfor _, object in ipairs(official) do if loaded(object) then done += 1 end end
-\t\t\t\t\t\tsetProgress("Downloading game icons", done, #official)
+\t\t\t\t\tContentProvider:PreloadAsync(assets, function(contentId, status)
+\t\t\t\t\t\tif not active or completed >= #assets then return end
+\t\t\t\t\t\tcompleted += 1
+\t\t\t\t\t\tif status ~= Enum.AssetFetchStatus.Success then
+\t\t\t\t\t\t\tfailed += 1
+\t\t\t\t\t\t\twarn("[BrawlEmpire][Assets] failed: " .. tostring(contentId))
+\t\t\t\t\t\tend
+\t\t\t\t\t\tsetProgress(completed)
 \t\t\t\t\tend)
 \t\t\t\tend)
-\t\t\t\tif not ok then warn("[BrawlEmpire][Assets] Official icon preload failed: " .. tostring(err)) end
+\t\t\t\tif not ok then warn("[BrawlEmpire][Assets] PreloadAsync failed: " .. tostring(err)) end
 \t\t\t\tfinished = true
 \t\t\tend)
-\t\t\twhile not Core.closed and not finished and os.clock() < deadline do
-\t\t\t\tlocal done = 0
-\t\t\t\tfor _, object in ipairs(official) do if loaded(object) then done += 1 end end
-\t\t\t\tsetProgress("Downloading game icons", done, #official)
-\t\t\t\ttask.wait(0.15)
-\t\t\tend
-\t\t\tlocal done = 0
-\t\t\tfor _, object in ipairs(official) do if loaded(object) then done += 1 end end
-\t\t\tif done < #official then
-\t\t\t\twarn("[BrawlEmpire][Assets] Game icon preload timed out after " .. tostring(math.floor(os.clock() - startedAt)) .. "s; continuing startup.")
-\t\t\tend
 \t\tend
-\t\tfor _, object in ipairs(official) do
-\t\t\tif object and object.Parent and object.Name == "BEStartupOfficialGameIcon" then object:Destroy() end
+\t\tlocal deadline = os.clock() + 15
+\t\twhile not Core.closed and not finished and os.clock() < deadline do task.wait(0.1) end
+\t\tactive = false
+\t\tif not finished then
+\t\t\twarn("[BrawlEmpire][Assets] General preload timed out at " .. tostring(completed) .. "/" .. tostring(#assets) .. "; skipping the rest.")
 \t\tend
+\t\tsetProgress(#assets)
+\t\tlocal iconsDone, iconsLoaded, iconsActive = 0, 0, true
+\t\tfor _, entry in ipairs(games) do
+\t\t\ttask.spawn(function()
+\t\t\t\tlocal ok, loaded = pcall(function() return Core.ResolveGameIcon(entry[1], entry[2]) end)
+\t\t\t\tif not iconsActive then return end
+\t\t\t\ticonsDone += 1
+\t\t\t\tif ok and loaded then
+\t\t\t\t\ticonsLoaded += 1
+\t\t\t\telse
+\t\t\t\t\twarn("[BrawlEmpire][Assets] game icon not loaded: " .. tostring(entry[1]) .. (ok and "" or " " .. tostring(loaded)))
+\t\t\t\tend
+\t\t\t\tsetProgress(#assets + iconsDone)
+\t\t\tend)
+\t\tend
+\t\tlocal iconDeadline = os.clock() + 10
+\t\twhile not Core.closed and iconsDone < #games and os.clock() < iconDeadline do task.wait(0.1) end
+\t\ticonsActive = false
+\t\tif iconsDone < #games then
+\t\t\twarn("[BrawlEmpire][Assets] Game icon preload timed out; continuing to Select a Game.")
+\t\tend
+\t\tprint("[BrawlEmpire][Assets] done in " .. string.format("%.1f", os.clock() - startedAt) .. "s; general "
+\t\t\t.. tostring(completed - failed) .. "/" .. tostring(#assets) .. ", icons " .. tostring(iconsLoaded) .. "/" .. tostring(#games))
 \t\tif not Core.closed then
 \t\t\tu.loadText.Text = "Assets ready"
 \t\t\tu.loadFill.Size = UDim2.new(0.99, 0, 1, 0)
