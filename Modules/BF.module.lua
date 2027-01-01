@@ -221,7 +221,6 @@ local function buildFarmRoute(ctx, page)
     local statusLabel, routeLevelLabel, mobLabel = virtualLabel(), virtualLabel(), virtualLabel()
     local rewardLabel, levelCapLabel = virtualLabel(), virtualLabel()
 
-    ui.toggle(left, "Auto Farm Level / Beli", "Automatically farms repeatable quests with Fast Attack and Bring Mob enabled.", false, nil, "swords")
     ui.toggle(left, "Auto Quest", "Accept the next repeatable quest automatically without visiting its quest giver.", autoQuestEnabled, function(value)
         autoQuestEnabled = value
         ctx.settings.farmAutoQuest = value
@@ -975,31 +974,9 @@ local function buildFarmRoute(ctx, page)
 
     ui.toggle(left, "Auto Farm Level / Beli", "Automatically farms repeatable NPC quests with Fast Attack and Bring Mob enabled.", false, setFarm, "swords")
 
-    local function refresh()
-        local snapshot = readSnapshot()
-        levelLabel.Text, seaLabel.Text = tostring(snapshot.level), snapshot.sea
-        beliLabel.Text = tostring(snapshot.beli - beliAtStart)
-        local quest = recommendedQuest(snapshot.level, snapshot.sea, farmGoal)
-        if quest then
-            routeLabel.Text = quest.name
-            routeLevelLabel.Text = tostring(quest.required)
-            rewardLabel.Text = tostring(quest.beli) .. " Beli · " .. tostring(quest.total) .. " NPCs"
-            targetLabel.Text = quest.targets
-            local guide = getGuide()
-            local root = player.Character and player.Character:FindFirstChild("HumanoidRootPart")
-            local npcInfo = guide and root and findNpcForQuest(guide, quest, root.Position)
-            if npcInfo then npcLabel.Text = tostring(npcInfo.NPCName) end
-        else
-            routeLabel.Text, routeLevelLabel.Text = "No repeatable quest", "—"
-        end
-    end
-
-    refresh()
-    local seaConnection = workspace:GetAttributeChangedSignal("MAP"):Connect(refresh)
     ctx.onUnload(function()
         disposed = true
         stopFarm("Module unloaded")
-        pcall(function() seaConnection:Disconnect() end)
     end)
 
 end
