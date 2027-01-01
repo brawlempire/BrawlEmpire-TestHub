@@ -194,6 +194,7 @@ local function buildQuestPlanner(ctx, page)
 end
 
 
+-- TEST farm: single-target rotating Fast Attack, guarded Heartbeat Bring Mob, and group-centred hover.
 local function buildFarmRoute(ctx, page)
     local ui = ctx.ui
     local left = ui.section(page.left, "Farming", "swords")
