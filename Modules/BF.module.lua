@@ -177,6 +177,66 @@ local function buildHome(ctx, page)
     })
 end
 
+local function buildPendingPage(ctx, page, leftTitle, rightTitle, leftItems, rightItems)
+    local ui = ctx.ui
+    local left = ui.section(page.left, leftTitle, "layers")
+    local right = ui.section(page.right, rightTitle, "clock")
+    for _, item in ipairs(leftItems) do
+        ui.info(left, item[1], "Pending", item[2])
+    end
+    for _, item in ipairs(rightItems) do
+        ui.info(right, item[1], "Pending", item[2])
+    end
+end
+
+local function buildBosses(ctx, page)
+    buildPendingPage(ctx, page, "Boss Farming", "Boss Utilities",
+        { { "Auto Boss", "skull" }, { "Boss Selector", "list-filter" }, { "Bring Boss", "magnet" } },
+        { { "Boss Hop", "server" }, { "Boss Spawn Tracker", "radar" } })
+end
+
+local function buildMaterialsMastery(ctx, page)
+    buildPendingPage(ctx, page, "Materials", "Mastery",
+        { { "Material Farm", "package" }, { "Auto Collect Materials", "package-check" }, { "Material Tracker", "notebook-tabs" } },
+        { { "Fruit Mastery Farm", "flame" }, { "Sword Mastery", "swords" }, { "Gun Mastery", "crosshair" }, { "Fighting Style Mastery", "hand-fist" } })
+end
+
+local function buildSeaEvents(ctx, page)
+    buildPendingPage(ctx, page, "Sea Events", "Special Events",
+        { { "Sea Beast Farm", "waves" }, { "Leviathan Hunt", "fish" }, { "Mirage Island", "island" } },
+        { { "Kitsune Event", "fox" }, { "Fishing", "fish-symbol" }, { "FishSlap", "hand" } })
+end
+
+local function buildDragonDojo(ctx, page)
+    buildPendingPage(ctx, page, "Dragon Update", "Prehistoric & Dojo",
+        { { "Berry Farm", "cherry" }, { "Dojo Belt Progress", "award" } },
+        { { "Prehistoric Event", "volcano" }, { "Draco Race", "dragon" } })
+end
+
+local function buildDungeonsTrials(ctx, page)
+    buildPendingPage(ctx, page, "Dungeons & Raids", "Trials V4",
+        { { "Raid Automation", "swords" }, { "Lair / Dungeon", "castle" }, { "Raid Chip Helper", "ticket" } },
+        { { "Race Trials", "crown" }, { "Trial Teleports", "map-pin" }, { "Trial Support", "users" } })
+end
+
+local function buildTravel(ctx, page)
+    buildPendingPage(ctx, page, "Travel", "Server Utilities",
+        { { "World Teleport", "globe" }, { "Island Teleport", "map-pin" }, { "NPC Teleport", "user-round" } },
+        { { "Server Hop", "refresh-cw" }, { "AFK Hop", "repeat" }, { "Premium Server Browser", "server" } })
+end
+
+local function buildShopCrafting(ctx, page)
+    buildPendingPage(ctx, page, "Shop", "Crafting",
+        { { "Fruit Dealer", "store" }, { "Fruit Stock Tracker", "apple" }, { "Race Reroll", "dices" } },
+        { { "Fragment Shop", "gem" }, { "Material Crafting", "hammer" }, { "Recipe Tracker", "book-open" } })
+end
+
+local function buildMiscWebhook(ctx, page)
+    buildPendingPage(ctx, page, "Miscellaneous", "Webhook",
+        { { "Redeem Codes", "ticket-percent" }, { "Team Switch", "users" }, { "Quick Menu Shortcuts", "layout-grid" } },
+        { { "World Event Alerts", "bell" }, { "Fruit Alerts", "apple" }, { "Farm Logs", "scroll-text" }, { "Discord Webhook", "webhook" } })
+end
+
 local function buildQuestPlanner(ctx, page)
     local ui = ctx.ui
     local left, right = makeTab(ctx, page, "Quest Planner", "map")
@@ -1595,11 +1655,19 @@ local definition = {
     Icon = "compass",
     Defaults = { showMastery = true, farmWeapon = "Melee", farmGoal = "Level + Beli", farmTravelSpeed = 800, farmAttackRange = 14, farmFastAttack = true, farmBringMob = true, farmAutoQuest = true, farmAerial = true, farmHoverHeight = 25, espMaxDistance = 2500, espShowDistance = true, espThroughWalls = false, walkSpeed = 80, flySpeed = 90, flyMode = "MoveDirection", fpsCap = 60 },
     Tabs = {
-        { Name = "BF Home", Icon = "compass", Build = buildHome },
-        { Name = "Visuals / ESP", Icon = "eye", Build = buildVisuals },
-        { Name = "System", Icon = "settings", Build = buildSystem },
+        { Name = "Blox Fruits Dashboard", Icon = "layout-dashboard", Build = buildHome },
         { Name = "Farming", Icon = "swords", Build = buildFarmRoute },
         { Name = "Quest Planner", Icon = "map", Build = buildQuestPlanner },
+        { Name = "Bosses", Icon = "skull", Build = buildBosses },
+        { Name = "Materials & Mastery", Icon = "package", Build = buildMaterialsMastery },
+        { Name = "Sea Events", Icon = "waves", Build = buildSeaEvents },
+        { Name = "Dragon & Dojo", Icon = "dragon", Build = buildDragonDojo },
+        { Name = "Dungeons & Trials", Icon = "castle", Build = buildDungeonsTrials },
+        { Name = "Travel", Icon = "plane", Build = buildTravel },
+        { Name = "Shop & Crafting", Icon = "store", Build = buildShopCrafting },
+        { Name = "Misc & Webhook", Icon = "webhook", Build = buildMiscWebhook },
+        { Name = "Visuals / ESP", Icon = "eye", Build = buildVisuals },
+        { Name = "System", Icon = "settings", Build = buildSystem },
         { Name = "Inventory", Icon = "backpack", Build = buildInventory },
         { Name = "Build Planner", Icon = "chart-no-axes-combined", Build = buildBuildPlanner },
         { Name = "Progression", Icon = "milestone", Build = buildProgression },
