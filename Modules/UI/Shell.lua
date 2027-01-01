@@ -92,6 +92,7 @@ return function(api)
 	end
 	-- Module labels are derived from the common first word of their tab names.
 	local function moduleName(id, keys)
+		if id == "blox-fruits" then return "Blox Fruits", "Blox Fruits" end
 		local word = keys[1] and string.match(tabButtons[keys[1]].Text, "^(%S+) ")
 		for _, key in ipairs(keys) do
 			if word and string.sub(tabButtons[key].Text, 1, #word + 1) ~= word .. " " then word = nil end
@@ -124,13 +125,13 @@ return function(api)
 		local current = api.current()
 		local currentModule = moduleOf(current)
 		local compact = S.CompactButtons
-		local function base(key)
+		local function base(key, displayText)
 			if not tabButtons[key] then return end
-			entry(railList, tabButtons[key].Text, tabIcons[key].Image, current == key, UDim2.new(1, 0, 0, 36),
+			entry(railList, displayText or tabButtons[key].Text, tabIcons[key].Image, current == key, UDim2.new(1, 0, 0, 36),
 				function() api.showTab(key) end, compact)
 		end
-		base("Home")
-		base("Player")
+		base("Home", "Home")
+		base("Player", "Player")
 		local ids, seen = {}, {}
 		for key in pairs(tabButtons) do
 			local id = moduleOf(key)
@@ -147,7 +148,7 @@ return function(api)
 				end, compact)
 			end
 		end
-		base("Misc")
+		base("Misc", "Settings")
 		if currentModule then
 			lastInModule[currentModule] = current
 			local keys = tabsOf(currentModule)
