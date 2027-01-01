@@ -162,7 +162,7 @@ local function buildHome(ctx, page)
     local ui = ctx.ui
     local left, right = makeTab(ctx, page, "Blox Fruits Dashboard", "compass")
     local level = ui.info(left, "Level", "Reading…", "activity")
-    local sea = ui.info(left, "Detected Sea", "Reading Workspace.MAP…", "waves")
+    local sea = ui.info(left, "Active Sea", "Reading Workspace.MAP…", "waves")
     local fruit = ui.info(left, "Blox Fruit", "Reading…", "flame")
     local race = ui.info(left, "Race", "Reading…", "users")
     local active = ui.info(left, "Active Features", "No active features", "activity")
