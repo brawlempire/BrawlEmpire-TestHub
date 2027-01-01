@@ -5583,20 +5583,35 @@ local function buildBossFarm(ctx, page)
             end
         end
     end
+    -- Reuse the same server hit sender and validation used by Auto Farm Level / Beli.
     local function fastHit(model, root)
-        local head = model and model:FindFirstChild("Head")
-        local runtime
-        if type(getrenv) == "function" then local ok, result = pcall(getrenv); if ok then runtime = result end end
-        local send = runtime and runtime._G and runtime._G.SendHitsToServer
+        local executorEnv
+        if type(getrenv) == "function" then
+            local ok, result = pcall(getrenv)
+            if ok then executorEnv = result end
+        end
+        executorEnv = executorEnv or _G
+        local runtimeGlobals = type(executorEnv) == "table" and executorEnv._G
+        local sendHits = type(runtimeGlobals) == "table" and runtimeGlobals.SendHitsToServer
+        if type(sendHits) ~= "function" then return false, "SendHitsToServer unavailable" end
         local modules = ReplicatedStorage:FindFirstChild("Modules")
         local net = modules and modules:FindFirstChild("Net")
-        local register = net and net:FindFirstChild("RE/RegisterAttack")
-        local hum = model and model:FindFirstChildOfClass("Humanoid")
-        if not head or not hum or hum.Health <= 0 or type(send) ~= "function" or not register
-            or (head.Position - root.Position).Magnitude > 60 or os.clock() - lastHit < 0.35 then return end
+        local registerAttack = net and net:FindFirstChild("RE/RegisterAttack")
+        if not registerAttack then return false, "RegisterAttack unavailable" end
+        local humanoid = model and model:FindFirstChildOfClass("Humanoid")
+        local head = model and model:FindFirstChild("Head")
+        if not humanoid or humanoid.Health <= 0 or not head
+            or (head.Position - root.Position).Magnitude > 60 then
+            return false, "Target outside hit-sender range"
+        end
+        if os.clock() - lastHit < 0.35 then return true, model.Name end
         lastHit, combo = os.clock(), combo % 4 + 1
-        local ok, err = pcall(function() register:FireServer(0.4, combo); send(head, {}) end)
-        if not ok then warn("[Brawl Empire] Fast Attack error:", err) end
+        local ok, err = pcall(function()
+            registerAttack:FireServer(0.4, combo)
+            sendHits(head, {})
+        end)
+        if not ok then return false, tostring(err) end
+        return true, model.Name
     end
     local function takeBossQuest(name)
         local q, data = quests[name], dataFolder()
@@ -5656,23 +5671,29 @@ local function buildBossFarm(ctx, page)
         local sent, err = pcall(function() return browser:InvokeServer("teleport", choices[math.random(1, #choices)]) end)
         if not sent then warn("[Brawl Empire] Hop failed:", err) end
     end
+    -- Boss Bring mirrors Auto Farm's Bring Mob ownership-safe Heartbeat behavior.
     local function setBring(enabled)
         state.bring = enabled
         if bringConnection then pcall(function() bringConnection:Disconnect() end) end
         bringConnection = nil
         if not enabled then return end
         bringConnection = RunService.Heartbeat:Connect(function()
-            local bossRoot = state.boss and currentBoss and currentBoss:FindFirstChild("HumanoidRootPart")
+            if not state.boss or not currentBoss or not anchor then return end
+            local bossRoot = currentBoss:FindFirstChild("HumanoidRootPart")
+            local bossHumanoid = currentBoss:FindFirstChildOfClass("Humanoid")
             local ownerCheck = isnetworkowner
-            if bossRoot and anchor and type(ownerCheck) == "function" then
-                local ok, owns = pcall(ownerCheck, bossRoot)
-                if ok and owns then
-                    pcall(function()
-                        bossRoot.CFrame = CFrame.new(anchor)
-                        bossRoot.AssemblyLinearVelocity = Vector3.zero
-                        bossRoot.AssemblyAngularVelocity = Vector3.zero
-                    end)
-                end
+            if not bossRoot or not bossHumanoid or bossHumanoid.Health <= 0
+                or type(ownerCheck) ~= "function" then return end
+            local ok, owns = pcall(ownerCheck, bossRoot)
+            if ok and owns then
+                pcall(function()
+                    bossRoot.CFrame = CFrame.new(anchor)
+                    bossRoot.AssemblyLinearVelocity = Vector3.zero
+                    bossRoot.AssemblyAngularVelocity = Vector3.zero
+                    bossRoot.CanCollide = false
+                    bossHumanoid.WalkSpeed = 0
+                    bossHumanoid.JumpPower = 0
+                end)
             end
         end)
     end
