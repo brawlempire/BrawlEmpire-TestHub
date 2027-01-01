@@ -1139,17 +1139,30 @@ local function buildBossFarm(ctx, page)
                 moveGyro.CFrame = root.CFrame
                 moveGyro.Parent = root
             end
-            local delta = moveGoal - root.Position
-            local distance = delta.Magnitude
-            if distance > 1 then
-                local velocity = delta.Unit * math.min(speed, math.max(10, distance * 3.5))
-                moveVelocity.Velocity = velocity
+            -- Match Auto Farm's exact long-distance flight profile:
+            -- climb to goal.Y + 85 first, then travel horizontally at cruise altitude.
+            if root:FindFirstChild("BE_BF_FlyVelocity") then
+                moveVelocity.Velocity = Vector3.zero
+                return
+            end
+            local destination = moveGoal
+            local horizontalDistance = Vector3.new(moveGoal.X - root.Position.X, 0, moveGoal.Z - root.Position.Z).Magnitude
+            if horizontalDistance > 250 then
+                local cruise = moveGoal.Y + 85
+                if root.Position.Y < cruise - 7 then
+                    destination = Vector3.new(root.Position.X, cruise, root.Position.Z)
+                else
+                    destination = Vector3.new(moveGoal.X, root.Position.Y, moveGoal.Z)
+                end
+            end
+            local delta = destination - root.Position
+            if delta.Magnitude > 1 then
+                moveVelocity.Velocity = delta.Unit * math.min(speed, math.max(8, delta.Magnitude * 4))
             else
                 moveVelocity.Velocity = Vector3.zero
             end
-            local horizontal = Vector3.new(delta.X, 0, delta.Z)
-            if horizontal.Magnitude > 0.5 then
-                moveGyro.CFrame = CFrame.lookAt(root.Position, root.Position + horizontal.Unit)
+            if horizontalDistance > 0.5 then
+                moveGyro.CFrame = CFrame.lookAt(root.Position, Vector3.new(moveGoal.X, root.Position.Y, moveGoal.Z))
             end
         end)
     end
