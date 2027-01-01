@@ -1289,20 +1289,25 @@ local function buildBossFarm(ctx, page)
     end
     ui.dropdown(left, "Select Boss", { "Todos", table.unpack(BOSSES) }, function(value) selected, currentBoss, anchor = value, nil, nil end)
     ui.dropdown(left, "Weapon", { "Melee", "Sword" }, function(value) weapon = value end)
-    ui.toggle(left, "Auto Boss", "Find and fight the selected boss; choose Todos to target any supported boss.", false, function(value)
+    ui.toggle(left, "Auto Boss", "Automatically runs Bring Boss and Fast Attack together while locating and fighting the selected boss.", false, function(value)
         state.boss, missingSince = value, nil
-        if value then start() else currentBoss, anchor = nil, nil end
+        state.fast = value
+        setBring(value)
+        if value then
+            start()
+        else
+            currentBoss, anchor = nil, nil
+            stopMovement()
+        end
         setActiveFeature("Auto Boss", value)
     end, "crown")
     ui.toggle(utilities, "Auto Quest", "Accept the matching boss quest when no quest is already active.", false, function(value) state.quest = value end, "scroll-text")
-    ui.toggle(left, "Bring Boss", "Hold the boss at its initial position when the client owns its network simulation.", false, setBring, "magnet")
-    ui.toggle(left, "Fast Attack", "Use the game's registered hit sender while the boss is within 60 studs.", false, function(value) state.fast = value end, "swords")
     ui.toggle(utilities, "Chest Farm", "Move to nearby loaded chests and continue scanning for the next one.", false, function(value)
         state.chest = value
         if value then start() end
         setActiveFeature("Chest Farm", value)
     end, "box")
-    ui.toggle(utilities, "Boss Hop", "Change public server after no selected boss is found for eight seconds.", false, function(value) state.hop = value end, "refresh-cw")
+    ui.toggle(utilities, "Boss Hop", "Change public server after no selected boss is found for eight seconds.", false, function(value) state.hop = value end, "refresh")
     ctx.onUnload(function()
         disposed = true
         for key in pairs(state) do state[key] = false end
