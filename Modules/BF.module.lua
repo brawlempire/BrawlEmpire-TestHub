@@ -198,6 +198,10 @@ local function buildFarmRoute(ctx, page)
     local ui = ctx.ui
     local left, right = makeTab(ctx, page, "Farming", "swords")
     local selectedWeapon = ctx.settings.farmWeapon or "Melee"
+    if selectedWeapon ~= "Melee" and selectedWeapon ~= "Sword" then
+        selectedWeapon = "Melee"
+        ctx.settings.farmWeapon = selectedWeapon
+    end
     local farmGoal = ctx.settings.farmGoal or "Level + Beli"
     local savedTravelSpeed = tonumber(ctx.settings.farmTravelSpeed)
     -- Migrate the previous 250 default once; preserve any newer user-selected value.
