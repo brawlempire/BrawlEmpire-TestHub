@@ -4569,7 +4569,7 @@ end
 
 local function makeTab(ctx, page, title, icon)
     local ui = ctx.ui
-    return ui.section(page.left, title, icon), ui.section(page.right, "", nil)
+    return ui.section(page.left, title, icon), ui.section(page.right, title, icon)
 end
 
 local activeFeatureStates = {}
