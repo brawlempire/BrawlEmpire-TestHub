@@ -5462,7 +5462,7 @@ local function buildFarmRoute(ctx, page)
         end
     end
 
-    ui.toggle(left, "Auto Farm Level / Beli", "Automatically farms repeatable NPC quests with Fast Attack and Bring Mob enabled.", false, function(value)
+    ui.toggle(left, "Auto Farm Level / Beli", "Automatically farms repeatable NPC quests using the integrated combat and group controller.", false, function(value)
         setFarm(value)
         setActiveFeature("Auto Farm", value)
     end, "swords")
@@ -5753,7 +5753,7 @@ local function buildBossFarm(ctx, page)
     end
     ui.dropdown(left, "Select Boss", { "Todos", table.unpack(BOSSES) }, function(value) selected, currentBoss, anchor = value, nil, nil end)
     ui.dropdown(left, "Weapon", { "Melee", "Sword" }, function(value) weapon = value end)
-    ui.toggle(left, "Auto Boss", "Automatically runs Bring Boss and Fast Attack together while locating and fighting the selected boss.", false, function(value)
+    ui.toggle(left, "Auto Boss", "Automatically locates and fights the selected boss using its integrated combat and positioning controller.", false, function(value)
         state.boss, missingSince = value, nil
         state.fast = value
         setBring(value)
