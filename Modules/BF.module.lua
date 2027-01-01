@@ -1625,6 +1625,7 @@ local definition = {
     Api = 1,
     Tier = "premium",
     GameIds = { 994732206 },
+    PlaceIds = { 2753915549, 4442272183, 7449423635, 85211729168715, 113741252407134, 114279672983750, 79091703265657, 100117331123089 },
     Icon = "compass",
     Defaults = { showMastery = true, farmWeapon = "Melee", farmGoal = "Level + Beli", farmTravelSpeed = 800, farmAttackRange = 14, farmFastAttack = true, farmBringMob = true, farmAutoQuest = true, farmAerial = true, farmHoverHeight = 25, espMaxDistance = 2500, espShowDistance = true, espThroughWalls = false, walkSpeed = 80, flySpeed = 90, flyMode = "MoveDirection", fpsCap = 60 },
     Tabs = {
