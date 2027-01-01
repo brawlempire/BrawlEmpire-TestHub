@@ -197,20 +197,20 @@ end
 
 local function buildMaterialsMastery(ctx, page)
     buildPendingPage(ctx, page, "Materials", "Mastery",
-        { { "Material Farm", "package" }, { "Auto Collect Materials", "package-check" }, { "Material Tracker", "notebook-tabs" } },
+        { { "Material Farm", "package" }, { "Auto Collect Materials", "package-check" }, { "Material Tracker", "book-open" } },
         { { "Fruit Mastery Farm", "flame" }, { "Sword Mastery", "swords" }, { "Gun Mastery", "crosshair" }, { "Fighting Style Mastery", "hand-fist" } })
 end
 
 local function buildSeaEvents(ctx, page)
     buildPendingPage(ctx, page, "Sea Events", "Special Events",
-        { { "Sea Beast Farm", "waves" }, { "Leviathan Hunt", "fish" }, { "Mirage Island", "island" } },
-        { { "Kitsune Event", "fox" }, { "Fishing", "fish-symbol" }, { "FishSlap", "hand" } })
+        { { "Sea Beast Farm", "waves" }, { "Leviathan Hunt", "fish" }, { "Mirage Island", "map-pin" } },
+        { { "Kitsune Event", "sparkles" }, { "Fishing", "fish" }, { "FishSlap", "hand" } })
 end
 
 local function buildDragonDojo(ctx, page)
     buildPendingPage(ctx, page, "Dragon Update", "Prehistoric & Dojo",
         { { "Berry Farm", "cherry" }, { "Dojo Belt Progress", "award" } },
-        { { "Prehistoric Event", "volcano" }, { "Draco Race", "dragon" } })
+        { { "Prehistoric Event", "mountain" }, { "Draco Race", "flame" } })
 end
 
 local function buildDungeonsTrials(ctx, page)
@@ -227,13 +227,13 @@ end
 
 local function buildShopCrafting(ctx, page)
     buildPendingPage(ctx, page, "Shop", "Crafting",
-        { { "Fruit Dealer", "store" }, { "Fruit Stock Tracker", "apple" }, { "Race Reroll", "dices" } },
+        { { "Fruit Dealer", "store" }, { "Fruit Stock Tracker", "apple" }, { "Race Reroll", "dice-5" } },
         { { "Fragment Shop", "gem" }, { "Material Crafting", "hammer" }, { "Recipe Tracker", "book-open" } })
 end
 
 local function buildMiscWebhook(ctx, page)
     buildPendingPage(ctx, page, "Miscellaneous", "Webhook",
-        { { "Redeem Codes", "ticket-percent" }, { "Team Switch", "users" }, { "Quick Menu Shortcuts", "layout-grid" } },
+        { { "Redeem Codes", "ticket" }, { "Team Switch", "users" }, { "Quick Menu Shortcuts", "layout-grid" } },
         { { "World Event Alerts", "bell" }, { "Fruit Alerts", "apple" }, { "Farm Logs", "scroll-text" }, { "Discord Webhook", "webhook" } })
 end
 
@@ -1661,9 +1661,9 @@ local definition = {
         { Name = "Bosses", Icon = "skull", Build = buildBosses },
         { Name = "Materials & Mastery", Icon = "package", Build = buildMaterialsMastery },
         { Name = "Sea Events", Icon = "waves", Build = buildSeaEvents },
-        { Name = "Dragon & Dojo", Icon = "dragon", Build = buildDragonDojo },
+        { Name = "Dragon & Dojo", Icon = "flame", Build = buildDragonDojo },
         { Name = "Dungeons & Trials", Icon = "castle", Build = buildDungeonsTrials },
-        { Name = "Travel", Icon = "plane", Build = buildTravel },
+        { Name = "Travel", Icon = "navigation", Build = buildTravel },
         { Name = "Shop & Crafting", Icon = "store", Build = buildShopCrafting },
         { Name = "Misc & Webhook", Icon = "webhook", Build = buildMiscWebhook },
         { Name = "Visuals / ESP", Icon = "eye", Build = buildVisuals },
