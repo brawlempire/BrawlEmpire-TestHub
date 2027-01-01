@@ -465,7 +465,7 @@ end
 function HubUI.reload(destroy)
     destroy()
     task.defer(function()
-        local url = "https://raw.githubusercontent.com/brawlempire/BrawlEmpire-TestHub/test/bf-module-migration/HubV2.native.lua"
+        local url = "https://raw.githubusercontent.com/brawlempire/BrawlEmpire-TestHub/test/startup-asset-preload/HubV2.native.lua"
         local chunk, problem = loadstring(game:HttpGet(url))
         assert(chunk, problem)
         chunk()
