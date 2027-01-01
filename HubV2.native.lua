@@ -5477,8 +5477,8 @@ end
 -- TEST Boss / Chest automation, isolated from the level-farm controller.
 local function buildBossFarm(ctx, page)
     local ui = ctx.ui
-    local left = ui.section(page.left, "Boss & Chest Farming", "crown")
-    local right = ui.section(page.right, "Boss Farm Status", "activity")
+    local left = ui.section(page.left, "Boss Farming", "crown")
+    local utilities = ui.section(page.right, "Quest & Server", "compass")
     local RunService = game:GetService("RunService")
     local CollectionService = game:GetService("CollectionService")
     local HttpService = game:GetService("HttpService")
@@ -5512,13 +5512,6 @@ local function buildBossFarm(ctx, page)
     local disposed, lastHit, combo, lastQuest, lastHop = false, 0, 0, 0, 0
     local missingSince, skipped = nil, setmetatable({}, { __mode = "k" })
     local collisionState = {}
-    local status = ui.info(right, "Status", "Idle", "activity")
-    local targetLabel = ui.info(right, "Target", "—", "target")
-    local distanceLabel = ui.info(right, "Distance", "—", "move")
-    local beliLabel = ui.info(right, "Beli", tostring(valueAt(dataFolder(), "Beli", 0)), "coins")
-    local questStateLabel = ui.info(right, "Quest", "—", "scroll-text")
-    ui.info(right, "Supported bosses", table.concat(BOSSES, " · "), "crown")
-    ui.info(right, "Server Hop", "Uses the game's __ServerBrowser teleport remote.", "server")
 
     local function character()
         local c = player.Character
@@ -5603,7 +5596,7 @@ local function buildBossFarm(ctx, page)
             or (head.Position - root.Position).Magnitude > 60 or os.clock() - lastHit < 0.35 then return end
         lastHit, combo = os.clock(), combo % 4 + 1
         local ok, err = pcall(function() register:FireServer(0.4, combo); send(head, {}) end)
-        if not ok then status.Text = "Fast Attack error · " .. tostring(err) end
+        if not ok then warn("[Brawl Empire] Fast Attack error:", err) end
     end
     local function takeBossQuest(name)
         local q, data = quests[name], dataFolder()
@@ -5613,16 +5606,15 @@ local function buildBossFarm(ctx, page)
         if guideData then
             local ok, result = pcall(require, guideData)
             if ok and result and result.Data and result.Data.QuestData then
-                questStateLabel.Text = "Active quest detected · not replaced"
                 return
             end
         end
         local remotes = ReplicatedStorage:FindFirstChild("Remotes")
         local comm = remotes and remotes:FindFirstChild("CommF_")
-        if not comm then questStateLabel.Text = "Quest remote unavailable"; return end
+        if not comm then warn("[Brawl Empire] Quest remote unavailable"); return end
         lastQuest = os.clock()
         local ok, result = pcall(function() return comm:InvokeServer("StartQuest", q.id, q.index) end)
-        questStateLabel.Text = ok and ("Requested · " .. tostring(name)) or ("Quest error · " .. tostring(result))
+        if not ok then warn("[Brawl Empire] Quest error:", result) end
     end
     local function nextChest(origin)
         local best, bestDistance
@@ -5639,15 +5631,15 @@ local function buildBossFarm(ctx, page)
         if os.clock() - lastHop < 15 then return end
         lastHop = os.clock()
         local requestFn = env.request or env.http_request or request
-        if type(requestFn) ~= "function" then status.Text = "Hop unavailable · HTTP request missing"; return end
+        if type(requestFn) ~= "function" then warn("[Brawl Empire] Hop unavailable: HTTP request missing"); return end
         local ok, response = pcall(requestFn, {
             Url = "https://games.roblox.com/v1/games/" .. tostring(game.PlaceId) .. "/servers/Public?sortOrder=Asc&limit=100",
             Method = "GET",
         })
-        if not ok or not response or response.StatusCode ~= 200 then status.Text = "Hop · server list unavailable"; return end
+        if not ok or not response or response.StatusCode ~= 200 then warn("[Brawl Empire] Hop: server list unavailable"); return end
         local decodedOk, decoded = pcall(function() return HttpService:JSONDecode(response.Body) end)
         if not decodedOk or type(decoded) ~= "table" or type(decoded.data) ~= "table" then
-            status.Text = "Hop · invalid server response"; return
+            warn("[Brawl Empire] Hop: invalid server response"); return
         end
         local choices = {}
         for _, server in ipairs(decoded.data) do
@@ -5655,15 +5647,14 @@ local function buildBossFarm(ctx, page)
                 table.insert(choices, server.id)
             end
         end
-        if #choices == 0 then status.Text = "Hop · no free servers"; return end
+        if #choices == 0 then warn("[Brawl Empire] Hop: no free servers"); return end
         local queue = env.queue_on_teleport or env.queueonteleport
         local hubUrl = "https://raw.githubusercontent.com/brawlempire/BrawlEmpire-TestHub/test/bf-module-migration/HubV2.native.lua"
         if type(queue) == "function" then pcall(queue, ('loadstring(game:HttpGet(%q))()'):format(hubUrl)) end
-        status.Text = "Boss Hop · changing server"
         local browser = ReplicatedStorage:FindFirstChild("__ServerBrowser")
-        if not browser then status.Text = "Hop failed · ServerBrowser missing"; return end
+        if not browser then warn("[Brawl Empire] Hop failed: ServerBrowser missing"); return end
         local sent, err = pcall(function() return browser:InvokeServer("teleport", choices[math.random(1, #choices)]) end)
-        if not sent then status.Text = "Hop failed · " .. tostring(err) end
+        if not sent then warn("[Brawl Empire] Hop failed:", err) end
     end
     local function setBring(enabled)
         state.bring = enabled
@@ -5692,7 +5683,7 @@ local function buildBossFarm(ctx, page)
         if state.boss then boss, hum, bossRoot = findBoss() end
         if currentBoss and currentBoss ~= boss then
             local previousHum = currentBoss:FindFirstChildOfClass("Humanoid")
-            if previousHum and previousHum.Health <= 0 then status.Text = "Boss defeated · " .. currentBoss.Name end
+            if previousHum and previousHum.Health <= 0 then print("[Brawl Empire] Boss defeated:", currentBoss.Name) end
             currentBoss, anchor = nil, nil
         end
         if boss then
@@ -5705,7 +5696,6 @@ local function buildBossFarm(ctx, page)
             targetLabel.Text = boss.Name .. " · HP " .. tostring(math.floor(hum.Health))
             distanceLabel.Text = tostring(math.floor(distance)) .. " studs"
             beliLabel.Text = tostring(valueAt(dataFolder(), "Beli", 0))
-            status.Text = "Boss active · " .. boss.Name
             return
         end
         if state.boss and state.hop then
@@ -5719,14 +5709,11 @@ local function buildBossFarm(ctx, page)
                 if distance < 4 then skipped[chest] = os.clock() + 60 end
                 targetLabel.Text, distanceLabel.Text = "Chest", tostring(math.floor(distance)) .. " studs"
                 beliLabel.Text = tostring(valueAt(dataFolder(), "Beli", 0))
-                status.Text = "Collecting chests"
                 return
             end
             targetLabel.Text, distanceLabel.Text = "No loaded chests", "—"
-            status.Text = "Chest Farm · waiting for chests"
         elseif state.boss then
             targetLabel.Text, distanceLabel.Text = selected, "—"
-            status.Text = "Boss not spawned in this server"
         end
         stopMovement()
     end
@@ -5736,12 +5723,11 @@ local function buildBossFarm(ctx, page)
         task.spawn(function()
             while not disposed and (state.boss or state.chest) do
                 local ok, err = pcall(step)
-                if not ok then status.Text = "Boss Farm error · " .. tostring(err) end
+                if not ok then warn("[Brawl Empire] Boss Farm error:", err) end
                 task.wait(0.1)
             end
             loopRunning, currentBoss, anchor = false, nil, nil
             stopMovement()
-            if not disposed then status.Text = "Idle" end
         end)
     end
     ui.dropdown(left, "Select Boss", { "Todos", table.unpack(BOSSES) }, function(value) selected, currentBoss, anchor = value, nil, nil end)
@@ -5751,15 +5737,15 @@ local function buildBossFarm(ctx, page)
         if value then start() else currentBoss, anchor = nil, nil end
         setActiveFeature("Auto Boss", value)
     end, "crown")
-    ui.toggle(left, "Auto Quest", "Accept the matching boss quest when no quest is already active.", false, function(value) state.quest = value end, "scroll-text")
+    ui.toggle(utilities, "Auto Quest", "Accept the matching boss quest when no quest is already active.", false, function(value) state.quest = value end, "scroll-text")
     ui.toggle(left, "Bring Boss", "Hold the boss at its initial position when the client owns its network simulation.", false, setBring, "magnet")
     ui.toggle(left, "Fast Attack", "Use the game's registered hit sender while the boss is within 60 studs.", false, function(value) state.fast = value end, "swords")
-    ui.toggle(left, "Chest Farm", "Move to nearby loaded chests and continue scanning for the next one.", false, function(value)
+    ui.toggle(utilities, "Chest Farm", "Move to nearby loaded chests and continue scanning for the next one.", false, function(value)
         state.chest = value
         if value then start() end
         setActiveFeature("Chest Farm", value)
     end, "box")
-    ui.toggle(left, "Boss Hop", "Change public server after no selected boss is found for eight seconds.", false, function(value) state.hop = value end, "server")
+    ui.toggle(utilities, "Boss Hop", "Change public server after no selected boss is found for eight seconds.", false, function(value) state.hop = value end, "refresh-cw")
     ctx.onUnload(function()
         disposed = true
         for key in pairs(state) do state[key] = false end
