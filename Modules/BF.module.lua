@@ -1101,8 +1101,10 @@ local function buildBossFarm(ctx, page)
         table.clear(collisionState)
     end
     local moveGoal, moveVelocity, moveGyro, moveRoot
+    local moveCruiseY, moveCruiseKey
     local function stopMovement()
         moveGoal = nil
+        moveCruiseY, moveCruiseKey = nil, nil
         if movementConnection then pcall(function() movementConnection:Disconnect() end) end
         movementConnection = nil
         if moveVelocity then pcall(function() moveVelocity:Destroy() end) end
@@ -1110,8 +1112,16 @@ local function buildBossFarm(ctx, page)
         moveVelocity, moveGyro, moveRoot = nil, nil, nil
         restoreCollision()
     end
-    local function moveTo(position)
+    local function moveTo(position, cruiseKey)
         moveGoal = position
+        if cruiseKey ~= nil and moveCruiseKey ~= cruiseKey then
+            -- Lock the cruise altitude when a boss is acquired. The boss can move
+            -- while we climb; its changing Y must not pull the player into a dive.
+            moveCruiseKey = cruiseKey
+            moveCruiseY = position.Y + 85
+        elseif cruiseKey == nil then
+            moveCruiseKey, moveCruiseY = nil, nil
+        end
         if movementConnection then return end
         movementConnection = RunService.Heartbeat:Connect(function(dt)
             local c, h, root = character()
@@ -1139,22 +1149,26 @@ local function buildBossFarm(ctx, page)
                 moveGyro.CFrame = root.CFrame
                 moveGyro.Parent = root
             end
-            -- Match Auto Farm's exact long-distance flight profile:
-            -- climb to goal.Y + 85 first, then travel horizontally at cruise altitude.
             if root:FindFirstChild("BE_BF_FlyVelocity") then
                 moveVelocity.Velocity = Vector3.zero
                 return
             end
+
             local destination = moveGoal
-            local horizontalDistance = Vector3.new(moveGoal.X - root.Position.X, 0, moveGoal.Z - root.Position.Z).Magnitude
-            if horizontalDistance > 250 then
-                local cruise = moveGoal.Y + 85
-                if root.Position.Y < cruise - 7 then
-                    destination = Vector3.new(root.Position.X, cruise, root.Position.Z)
+            local horizontalDistance = Vector3.new(
+                moveGoal.X - root.Position.X, 0, moveGoal.Z - root.Position.Z
+            ).Magnitude
+            if moveCruiseY and horizontalDistance > 250 then
+                -- Phase 1: rise vertically first. Do not advance toward the boss
+                -- until the Auto Farm cruise altitude (target Y + 85) is reached.
+                if root.Position.Y < moveCruiseY - 7 then
+                    destination = Vector3.new(root.Position.X, moveCruiseY, root.Position.Z)
                 else
-                    destination = Vector3.new(moveGoal.X, root.Position.Y, moveGoal.Z)
+                    -- Phase 2: fly in a straight horizontal line at cruise height.
+                    destination = Vector3.new(moveGoal.X, moveCruiseY, moveGoal.Z)
                 end
             end
+
             local delta = destination - root.Position
             if delta.Magnitude > 1 then
                 moveVelocity.Velocity = delta.Unit * math.min(speed, math.max(8, delta.Magnitude * 4))
@@ -1162,7 +1176,9 @@ local function buildBossFarm(ctx, page)
                 moveVelocity.Velocity = Vector3.zero
             end
             if horizontalDistance > 0.5 then
-                moveGyro.CFrame = CFrame.lookAt(root.Position, Vector3.new(moveGoal.X, root.Position.Y, moveGoal.Z))
+                moveGyro.CFrame = CFrame.lookAt(
+                    root.Position, Vector3.new(moveGoal.X, root.Position.Y, moveGoal.Z)
+                )
             end
         end)
     end
@@ -1326,7 +1342,7 @@ local function buildBossFarm(ctx, page)
             missingSince = nil
             if currentBoss ~= boss then currentBoss, anchor = boss, bossRoot.Position end
             if state.quest then takeBossQuest(boss.Name) end
-            moveTo((state.bring and anchor or bossRoot.Position) + Vector3.new(0, 30, 0))
+            moveTo((state.bring and anchor or bossRoot.Position) + Vector3.new(0, 30, 0), boss)
             local distance = (root.Position - bossRoot.Position).Magnitude
             if distance < 60 then equipWeapon(); if state.fast then fastHit(boss, root) end end
             targetLabel.Text = boss.Name .. " · HP " .. tostring(math.floor(hum.Health))
