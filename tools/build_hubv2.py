@@ -159,6 +159,18 @@ assert hub.count("local install, reload = HubUI.install, HubUI.reload") == 1
 bf = show("HEAD", "Modules/BF.module.lua")
 assert "blox-fruits" in bf, "checked-out BF module is missing its registration"
 assert "994732206" in bf, "Blox Fruits universe registration missing"
+# UI contract: integrated combat helpers must never become independent controls.
+for forbidden in (
+    'ui.toggle(left, "Fast Attack"',
+    'ui.toggle(left, "Bring Mob"',
+    'ui.toggle(left, "Bring Boss"',
+    'ui.toggle(utilities, "Fast Attack"',
+    'ui.toggle(utilities, "Bring Mob"',
+    'ui.toggle(utilities, "Bring Boss"',
+):
+    assert forbidden not in bf, "forbidden standalone combat control: " + forbidden
+assert 'ui.toggle(left, "Auto Boss"' in bf, "Auto Boss control missing")
+assert 'ui.toggle(utilities, "Boss Hop"' in bf and ', "refresh")' in bf, "Boss Hop icon missing"
 ubg = show(UBG, "Modules/UntitledBoxing.module.lua")
 
 # Fail the build if an embedded module file is missing its Core registration contract.
