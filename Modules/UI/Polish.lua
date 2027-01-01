@@ -20,6 +20,66 @@ return function(api)
 		Core.save()
 	end
 
+	-- OFFICIAL GAME ICONS: GameIcon thumbnail first; if Roblox does not deliver it,
+	-- the experience's own icon asset (IconImageAssetId). Never a placeholder.
+	local iconReady, iconFallback, iconBusy = {}, {}, {}
+
+	local function thumbnailUri(gameId)
+		return "rbxthumb://type=GameIcon&id=" .. tostring(gameId) .. "&w=150&h=150"
+	end
+
+	function Core.GameIconUri(gameId)
+		return iconReady[gameId] or iconFallback[gameId] or thumbnailUri(gameId)
+	end
+
+	local function fetch(uri) -- bounded: a PreloadAsync that never returns is abandoned after 4 s
+		local success, finished = false, false
+		local deadline = os.clock() + 4
+		task.spawn(function()
+			local ok, err = pcall(function()
+				local probe = Instance.new("ImageLabel")
+				probe.Image = uri
+				game:GetService("ContentProvider"):PreloadAsync({ probe }, function(_, status)
+					if status == Enum.AssetFetchStatus.Success then success = true end
+				end)
+				probe:Destroy()
+			end)
+			if not ok then warn("[BrawlEmpire][Icons] preload error: " .. tostring(err)) end
+			finished = true
+		end)
+		while not finished and os.clock() < deadline do task.wait(0.1) end
+		return success
+	end
+
+	function Core.ResolveGameIcon(gameId, placeId)
+		if iconReady[gameId] then return true end
+		if iconBusy[gameId] then
+			local deadline = os.clock() + 9
+			while iconBusy[gameId] and os.clock() < deadline do task.wait(0.1) end
+			return iconReady[gameId] ~= nil
+		end
+		iconBusy[gameId] = true
+		local ok, err = pcall(function()
+			local uri = thumbnailUri(gameId)
+			if fetch(uri) then
+				iconReady[gameId] = uri
+				return
+			end
+			warn("[BrawlEmpire][Icons] GameIcon thumbnail not delivered for " .. tostring(gameId))
+			if not placeId then return end
+			local info = game:GetService("MarketplaceService"):GetProductInfo(placeId)
+			local imageId = info and tonumber(info.IconImageAssetId)
+			if imageId and imageId > 0 then
+				local asset = "rbxassetid://" .. tostring(imageId)
+				iconFallback[gameId] = asset
+				if fetch(asset) then iconReady[gameId] = asset end
+			end
+		end)
+		iconBusy[gameId] = nil
+		if not ok then warn("[BrawlEmpire][Icons] " .. tostring(gameId) .. ": " .. tostring(err)) end
+		return iconReady[gameId] ~= nil
+	end
+
 	-- GAME SELECTOR CARD: o = { selected, color, presence, onSelect, onLoad }
 	function Core.SelectorCard(parent, it, o)
 		local card = box(parent, UDim2.new(1, -8, 0, 96), nil, C.Second, { BackgroundTransparency = 0.12 })
@@ -28,8 +88,8 @@ return function(api)
 		stroke.Transparency = o.selected and 0.1 or 0.6
 		card:SetAttribute("ModuleId", it.Id)
 
-		-- Use only the official Roblox GameIcon thumbnail. No initials, generated artwork,
-		-- place asset, or gameplay screenshot is substituted if the official icon is delayed.
+		-- Use only the official Roblox game icon. No initials, generated artwork,
+		-- place thumbnail, or gameplay screenshot is substituted if the icon is delayed.
 		local thumb = new("ImageLabel", {
 			Name = "OfficialGameIcon",
 			Size = UDim2.fromOffset(64, 64), Position = UDim2.fromOffset(12, 16),
@@ -41,30 +101,15 @@ return function(api)
 
 		local gameId = it.GameIds and it.GameIds[1]
 		if gameId then
-			local iconUri = "rbxthumb://type=GameIcon&id=" .. tostring(gameId) .. "&w=150&h=150"
-			local assigned = pcall(function()
-				thumb.Image = iconUri
-				thumb:SetAttribute("IconStatus", "loading")
+			thumb.Image = Core.GameIconUri(gameId)
+			thumb:SetAttribute("IconStatus", "loading")
+			task.spawn(function()
+				local loaded = Core.ResolveGameIcon(gameId, it.PlaceIds and it.PlaceIds[1])
+				if thumb.Parent then
+					thumb.Image = Core.GameIconUri(gameId)
+					thumb:SetAttribute("IconStatus", loaded and "loaded" or "pending")
+				end
 			end)
-			if not assigned then
-				thumb:SetAttribute("IconStatus", "unavailable")
-			else
-				task.spawn(function()
-					local ok, contentProvider = pcall(function()
-						return game:GetService("ContentProvider")
-					end)
-					if ok and contentProvider then
-						pcall(function()
-							contentProvider:PreloadAsync({ thumb })
-						end)
-					end
-					if thumb.Parent then
-						local loaded = false
-						pcall(function() loaded = thumb.IsLoaded end)
-						thumb:SetAttribute("IconStatus", loaded and "loaded" or "pending")
-					end
-				end)
-			end
 		else
 			thumb:SetAttribute("IconStatus", "unavailable")
 		end
