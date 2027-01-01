@@ -1214,7 +1214,7 @@ local function buildBossFarm(ctx, page)
         end
         if #choices == 0 then status.Text = "Hop · no free servers"; return end
         local queue = env.queue_on_teleport or env.queueonteleport
-        local hubUrl = "https://raw.githubusercontent.com/brawlempire/BrawlEmpire-TestHub/test/bf-boss-chest-hop-integration/HubV2.native.lua"
+        local hubUrl = "https://raw.githubusercontent.com/brawlempire/BrawlEmpire-TestHub/test/bf-module-migration/HubV2.native.lua"
         if type(queue) == "function" then pcall(queue, ('loadstring(game:HttpGet(%q))()'):format(hubUrl)) end
         status.Text = "Boss Hop · changing server"
         local browser = ReplicatedStorage:FindFirstChild("__ServerBrowser")
