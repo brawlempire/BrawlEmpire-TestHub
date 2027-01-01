@@ -169,7 +169,7 @@ for forbidden in (
     'ui.toggle(utilities, "Bring Boss"',
 ):
     assert forbidden not in bf, "forbidden standalone combat control: " + forbidden
-assert 'ui.toggle(left, "Auto Boss"' in bf, "Auto Boss control missing")
+assert 'ui.toggle(left, "Auto Boss"' in bf, "Auto Boss control missing"
 assert 'ui.toggle(utilities, "Boss Hop"' in bf and ', "refresh")' in bf, "Boss Hop icon missing"
 ubg = show(UBG, "Modules/UntitledBoxing.module.lua")
 
