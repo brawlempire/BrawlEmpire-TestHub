@@ -289,6 +289,7 @@ hub = replace_once(hub,
 \t\tif not ui then
 \t\t\tlocal ok, err = pcall(onFinish)
 \t\t\tif not ok then warn("[BrawlEmpire] startup module boot failed: " .. tostring(err)) end
+\t\t\treveal()
 \t\t\treturn
 \t\tend
 \t\tlayout()
