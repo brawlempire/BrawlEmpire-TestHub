@@ -5512,6 +5512,24 @@ local function buildBossFarm(ctx, page)
     local disposed, lastHit, combo, lastQuest, lastHop = false, 0, 0, 0, 0
     local missingSince, skipped = nil, setmetatable({}, { __mode = "k" })
     local collisionState = {}
+    local lastBossAuraAttempt, bossAuraCharacter = 0, nil
+    local function ensureBossAura()
+        local c = player.Character
+        if not c then return false end
+        if c ~= bossAuraCharacter then
+            bossAuraCharacter = c
+            lastBossAuraAttempt = 0
+        end
+        if c:FindFirstChild("HasBuso") or c:GetAttribute("BusoEnabled") == true then return true end
+        if os.clock() - lastBossAuraAttempt < 2 then return false end
+        lastBossAuraAttempt = os.clock()
+        local remotes = ReplicatedStorage:FindFirstChild("Remotes")
+        local comm = remotes and remotes:FindFirstChild("CommF_")
+        if not comm then return false end
+        local ok, err = pcall(function() comm:InvokeServer("Buso") end)
+        if not ok then warn("[Brawl Empire] Boss Aura activation failed:", err) end
+        return c:FindFirstChild("HasBuso") ~= nil or c:GetAttribute("BusoEnabled") == true
+    end
 
     local function character()
         local c = player.Character
@@ -5525,11 +5543,14 @@ local function buildBossFarm(ctx, page)
         end
         table.clear(collisionState)
     end
-    local moveGoal
+    local moveGoal, moveVelocity, moveGyro, moveRoot
     local function stopMovement()
         moveGoal = nil
         if movementConnection then pcall(function() movementConnection:Disconnect() end) end
         movementConnection = nil
+        if moveVelocity then pcall(function() moveVelocity:Destroy() end) end
+        if moveGyro then pcall(function() moveGyro:Destroy() end) end
+        moveVelocity, moveGyro, moveRoot = nil, nil, nil
         restoreCollision()
     end
     local function moveTo(position)
@@ -5545,10 +5566,33 @@ local function buildBossFarm(ctx, page)
                     if part.CanCollide then part.CanCollide = false end
                 end
             end
+            if moveRoot ~= root or not moveVelocity or moveVelocity.Parent ~= root then
+                if moveVelocity then pcall(function() moveVelocity:Destroy() end) end
+                if moveGyro then pcall(function() moveGyro:Destroy() end) end
+                moveRoot = root
+                moveVelocity = Instance.new("BodyVelocity")
+                moveVelocity.Name = "BE_BF_BossVelocity"
+                moveVelocity.MaxForce = Vector3.new(1000000, 1000000, 1000000)
+                moveVelocity.P = 50000
+                moveVelocity.Parent = root
+                moveGyro = Instance.new("BodyGyro")
+                moveGyro.Name = "BE_BF_BossGyro"
+                moveGyro.MaxTorque = Vector3.new(1000000, 1000000, 1000000)
+                moveGyro.P = 12000
+                moveGyro.CFrame = root.CFrame
+                moveGyro.Parent = root
+            end
             local delta = moveGoal - root.Position
-            root.AssemblyLinearVelocity = Vector3.zero
-            if delta.Magnitude > 0.5 then
-                root.CFrame = root.CFrame.Rotation + (root.Position + delta.Unit * math.min(delta.Magnitude, speed * dt))
+            local distance = delta.Magnitude
+            if distance > 1 then
+                local velocity = delta.Unit * math.min(speed, math.max(10, distance * 3.5))
+                moveVelocity.Velocity = velocity
+            else
+                moveVelocity.Velocity = Vector3.zero
+            end
+            local horizontal = Vector3.new(delta.X, 0, delta.Z)
+            if horizontal.Magnitude > 0.5 then
+                moveGyro.CFrame = CFrame.lookAt(root.Position, root.Position + horizontal.Unit)
             end
         end)
     end
@@ -5700,6 +5744,7 @@ local function buildBossFarm(ctx, page)
     local function step()
         local _, _, root = character()
         if not root then stopMovement(); return end
+        if state.boss then ensureBossAura() end
         local boss, hum, bossRoot
         if state.boss then boss, hum, bossRoot = findBoss() end
         if currentBoss and currentBoss ~= boss then
