@@ -1,4 +1,5 @@
 # Reproducible Hub V2 native builder. Run from the repository root with lupa==2.4 installed.
+# Rebuild checkpoint: dashboard labels and Blox Fruits sidebar are part of the generated artifact.
 import re
 import subprocess
 import lupa.lua54 as L
