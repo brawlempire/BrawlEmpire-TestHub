@@ -97,7 +97,6 @@ return function(api)
 	end
 	-- Module labels are derived from the common first word of their tab names.
 	local function moduleName(id, keys)
-		if id == "blox-fruits" then return "Blox Fruits", "Blox Fruits" end
 		local word = keys[1] and string.match(tabButtons[keys[1]].Text, "^(%S+) ")
 		for _, key in ipairs(keys) do
 			if word and string.sub(tabButtons[key].Text, 1, #word + 1) ~= word .. " " then word = nil end
@@ -130,13 +129,13 @@ return function(api)
 		local current = api.current()
 		local currentModule = moduleOf(current)
 		local compact = S.CompactButtons
-		local function base(key, displayText)
+		local function base(key)
 			if not tabButtons[key] then return end
-			entry(railList, displayText or tabButtons[key].Text, tabIcons[key].Image, current == key, UDim2.new(1, 0, 0, 36),
+			entry(railList, tabButtons[key].Text, tabIcons[key].Image, current == key, UDim2.new(1, 0, 0, 36),
 				function() api.showTab(key) end, compact)
 		end
-		base("Home", "Home")
-		base("Player", "Player")
+		base("Home")
+		base("Player")
 		local ids, seen = {}, {}
 		for key in pairs(tabButtons) do
 			local id = moduleOf(key)
@@ -153,7 +152,7 @@ return function(api)
 				end, compact)
 			end
 		end
-		base("Misc", "Settings")
+		base("Misc")
 		if currentModule then
 			lastInModule[currentModule] = current
 			local keys = tabsOf(currentModule)
@@ -4512,7 +4511,12 @@ local function readSnapshot()
     end
     local character = player.Character
     local humanoid = character and character:FindFirstChildOfClass("Humanoid")
+    local health = humanoid and math.max(0, math.floor(humanoid.Health)) or 0
+    local maxHealth = humanoid and math.max(0, math.floor(humanoid.MaxHealth)) or 0
     return {
+        health = health,
+        maxHealth = maxHealth,
+        characterReady = character ~= nil and humanoid ~= nil,
         level = tonumber(valueAt(data, "Level", 0)) or 0,
         sea = detectSea(),
         beli = tonumber(valueAt(data, "Beli", 0)) or 0,
@@ -4569,7 +4573,7 @@ end
 
 local function makeTab(ctx, page, title, icon)
     local ui = ctx.ui
-    return ui.section(page.left, title, icon), ui.section(page.right, title, icon)
+    return ui.section(page.left, title, icon), ui.section(page.right, "Live reference", "book_open")
 end
 
 local activeFeatureStates = {}
@@ -4592,87 +4596,42 @@ end
 
 local function buildHome(ctx, page)
     local ui = ctx.ui
-    local left, right = makeTab(ctx, page, "Dashboard", "layout-dashboard")
-    local level = ui.info(left, "Level", "Reading…", "user")
-    local sea = ui.info(left, "Active Sea", "Reading…", "waves")
+    local left, right = makeTab(ctx, page, "Blox Fruits Dashboard", "compass")
+    local level = ui.info(left, "Level", "Reading…", "activity")
+    local sea = ui.info(left, "Detected Sea", "Reading Workspace.MAP…", "waves")
     local fruit = ui.info(left, "Blox Fruit", "Reading…", "flame")
     local race = ui.info(left, "Race", "Reading…", "users")
-    local active = ui.info(right, "Active Features", "No active features", "activity")
+    local beli = ui.info(left, "Beli", "Reading…", "coins")
+    local fragments = ui.info(right, "Fragments", "Reading…", "gem")
+    local mastery = ui.info(right, "Fruit mastery", "Reading…", "award")
+    local equipped = ui.info(right, "Owned tools", "Reading…", "swords")
+    local character = ui.info(right, "Character", "Reading…", "user-round")
+    local health = ui.info(right, "Health", "Reading…", "heart")
+    local active = ui.info(left, "Active Features", "No active features", "activity")
+    ui.info(right, "Module scope", "Live player data and verified local feature states.", "shield")
     activeFeatureSubscribers[active] = true
     local function refresh()
         local s = readSnapshot()
         level.Text, sea.Text, fruit.Text, race.Text = tostring(s.level), s.sea, s.fruit, s.race
+        beli.Text, fragments.Text, mastery.Text = tostring(s.beli), tostring(s.fragments), tostring(s.fruitMastery)
+        equipped.Text = tostring(#s.tools)
+        character.Text = s.characterReady and player.DisplayName or "Character unavailable"
+        health.Text = s.characterReady and (tostring(s.health) .. " / " .. tostring(s.maxHealth)) or "Unavailable"
         refreshActiveFeatureSubscribers()
     end
     refresh()
     local seaConnection = workspace:GetAttributeChangedSignal("MAP"):Connect(refresh)
+    local characterConnection = player.CharacterAdded:Connect(function() task.defer(refresh) end)
     ctx.onUnload(function()
         activeFeatureSubscribers[active] = nil
         pcall(function() seaConnection:Disconnect() end)
+        pcall(function() characterConnection:Disconnect() end)
     end)
     ui.action(left, "Refresh player snapshot", "Refresh", refresh, {
-        icon = "refresh", width = 78
+        icon = "refresh", desc = "Re-read your own level, fruit, race and currencies.", width = 78
     })
-end
-
-local function buildPendingPage(ctx, page, leftTitle, rightTitle, leftItems, rightItems)
-    local ui = ctx.ui
-    local left = ui.section(page.left, leftTitle, "layers")
-    local right = ui.section(page.right, rightTitle, "clock")
-    for _, item in ipairs(leftItems) do
-        ui.info(left, item[1], "Pending", item[2])
-    end
-    for _, item in ipairs(rightItems) do
-        ui.info(right, item[1], "Pending", item[2])
-    end
-end
-
-local function buildBosses(ctx, page)
-    buildPendingPage(ctx, page, "Boss Farming", "Boss Utilities",
-        { { "Auto Boss", "skull" }, { "Boss Selector", "list-filter" }, { "Bring Boss", "magnet" } },
-        { { "Boss Hop", "server" }, { "Boss Spawn Tracker", "radar" } })
-end
-
-local function buildMaterialsMastery(ctx, page)
-    buildPendingPage(ctx, page, "Materials", "Mastery",
-        { { "Material Farm", "package" }, { "Auto Collect Materials", "package-check" }, { "Material Tracker", "book-open" } },
-        { { "Fruit Mastery Farm", "flame" }, { "Sword Mastery", "swords" }, { "Gun Mastery", "crosshair" }, { "Fighting Style Mastery", "hand-fist" } })
-end
-
-local function buildSeaEvents(ctx, page)
-    buildPendingPage(ctx, page, "Sea Events", "Special Events",
-        { { "Sea Beast Farm", "waves" }, { "Leviathan Hunt", "fish" }, { "Mirage Island", "map-pin" } },
-        { { "Kitsune Event", "sparkles" }, { "Fishing", "fish" }, { "FishSlap", "hand" } })
-end
-
-local function buildDragonDojo(ctx, page)
-    buildPendingPage(ctx, page, "Dragon Update", "Prehistoric & Dojo",
-        { { "Berry Farm", "cherry" }, { "Dojo Belt Progress", "award" } },
-        { { "Prehistoric Event", "mountain" }, { "Draco Race", "flame" } })
-end
-
-local function buildDungeonsTrials(ctx, page)
-    buildPendingPage(ctx, page, "Dungeons & Raids", "Trials V4",
-        { { "Raid Automation", "swords" }, { "Lair / Dungeon", "castle" }, { "Raid Chip Helper", "ticket" } },
-        { { "Race Trials", "crown" }, { "Trial Teleports", "map-pin" }, { "Trial Support", "users" } })
-end
-
-local function buildTravel(ctx, page)
-    buildPendingPage(ctx, page, "Travel", "Server Utilities",
-        { { "World Teleport", "globe" }, { "Island Teleport", "map-pin" }, { "NPC Teleport", "user-round" } },
-        { { "Server Hop", "refresh-cw" }, { "AFK Hop", "repeat" }, { "Premium Server Browser", "server" } })
-end
-
-local function buildShopCrafting(ctx, page)
-    buildPendingPage(ctx, page, "Shop", "Crafting",
-        { { "Fruit Dealer", "store" }, { "Fruit Stock Tracker", "apple" }, { "Race Reroll", "dice-5" } },
-        { { "Fragment Shop", "gem" }, { "Material Crafting", "hammer" }, { "Recipe Tracker", "book-open" } })
-end
-
-local function buildMiscWebhook(ctx, page)
-    buildPendingPage(ctx, page, "Miscellaneous", "Webhook",
-        { { "Redeem Codes", "ticket" }, { "Team Switch", "users" }, { "Quick Menu Shortcuts", "layout-grid" } },
-        { { "World Event Alerts", "bell" }, { "Fruit Alerts", "apple" }, { "Farm Logs", "scroll-text" }, { "Discord Webhook", "webhook" } })
+    ui.info(left, "Game universe", tostring(game.GameId), "globe")
+    ui.info(right, "Fair-play boundary", "PvE uses the game combat controller only; no PvP automation, silent aim, forged hits or anti-cheat bypass.", "shield")
 end
 
 local function buildQuestPlanner(ctx, page)
@@ -4684,6 +4643,8 @@ local function buildQuestPlanner(ctx, page)
     local requirementLabel = ui.info(left, "Required level", "—", "info")
     local targetsLabel = ui.info(left, "Targets", "—", "target")
     local rewardLabel = ui.info(right, "Quest reward", "—", "trophy")
+    local sourceLabel = ui.info(right, "Catalog source", "ReplicatedStorage.Quests (read-only)", "database")
+    local limitation = ui.info(right, "Navigation", "This planner does not accept quests, teleport, attack or claim rewards.", "shield")
     local function refresh()
         local s = readSnapshot()
         local quest = recommendedQuest(s.level, s.sea, "Level + Beli")
@@ -5560,6 +5521,8 @@ local function buildBuildPlanner(ctx, page)
     for _, stat in ipairs({ "Melee", "Defense", "Sword", "Gun", "Demon Fruit" }) do
         labels[stat] = ui.info(left, stat, "Reading…", "bar-chart")
     end
+    local advice = ui.info(right, "Planning note", "Compare your stat allocation with the weapon or fruit you actually use.", "lightbulb")
+    local boundary = ui.info(right, "No automatic respec", "This page never spends Beli, fragments or stat refunds.", "shield")
     local function refresh()
         local s = readSnapshot()
         for stat, label in pairs(labels) do label.Text = tostring(s.stats[stat] or 0) end
@@ -5576,7 +5539,9 @@ local function buildProgression(ctx, page)
     local level = ui.info(left, "Level", "—", "activity")
     local spawn = ui.info(left, "Saved spawn", "—", "map-pin")
     local seaEvents = ui.info(left, "Sea events cleared", "—", "waves")
+    local currency = ui.info(right, "Beli / Fragments", "—", "coins")
     local race = ui.info(right, "Race", "—", "users")
+    local note = ui.info(right, "Progression systems", "Quests · mastery · races · raids · bosses · sea events · materials · trading.", "book_open")
     local function refresh()
         local s = readSnapshot()
         level.Text, spawn.Text, seaEvents.Text = tostring(s.level), s.spawn, tostring(s.seaEvents)
@@ -5596,6 +5561,8 @@ local function buildSettings(ctx, page)
         ctx.settings.showMastery = value
         ctx.save()
     end, "award")
+    ui.info(right, "Data handling", "All displayed player information is read locally from your own character and data folder.", "shield")
+    ui.info(right, "Not included", "Silent aim, aimbot, PvP target selection, automated attacks and anti-cheat evasion.", "shield")
 end
 
 
@@ -5810,6 +5777,8 @@ local function buildVisuals(ctx, page)
         end
         ctx.save()
     end, "scan")
+    ui.info(right, "Live sources", "Players · Workspace.ChestModels · Workspace.Enemies · _WorldOrigin.Locations · dropped Fruit Tools.", "database")
+    ui.info(right, "Collectibles", "Berry and flower markers appear when their collectible folders or models exist in the current region.", "sprout")
 
     task.spawn(function()
         while running do
@@ -6024,6 +5993,9 @@ local function buildSystem(ctx, page)
             ctx.notify("FPS Cap", "This executor does not expose setfpscap.", "Warning")
         end
     end, "activity")
+    ui.info(right, "Platform note", "Fly uses the active movement controls; vertical descent is available with LeftControl on keyboard.", "info")
+    ui.info(right, "Unavailable engine control", "Disable 3D Rendering is protected by RobloxScriptSecurity in this client and cannot be called by this module.", "shield")
+    ui.info(right, "Pending controller mapping", "Camera shake, damage numbers, ally effects and attack-effect suppression need their current client controllers mapped before they can be safely changed.", "info")
 
     local steppedConnection = RunService.Stepped:Connect(function()
         if noclipEnabled then
@@ -6093,19 +6065,11 @@ local definition = {
     Icon = "compass",
     Defaults = { showMastery = true, farmWeapon = "Melee", farmGoal = "Level + Beli", farmTravelSpeed = 800, farmAttackRange = 14, farmFastAttack = true, farmBringMob = true, farmAutoQuest = true, farmAerial = true, farmHoverHeight = 25, espMaxDistance = 2500, espShowDistance = true, espThroughWalls = false, walkSpeed = 80, flySpeed = 90, flyMode = "MoveDirection", fpsCap = 60 },
     Tabs = {
-        { Name = "Blox Fruits Dashboard", Icon = "layout-dashboard", Build = buildHome },
-        { Name = "Farming", Icon = "swords", Build = buildFarmRoute },
-        { Name = "Quest Planner", Icon = "map", Build = buildQuestPlanner },
-        { Name = "Bosses", Icon = "skull", Build = buildBosses },
-        { Name = "Materials & Mastery", Icon = "package", Build = buildMaterialsMastery },
-        { Name = "Sea Events", Icon = "waves", Build = buildSeaEvents },
-        { Name = "Dragon & Dojo", Icon = "flame", Build = buildDragonDojo },
-        { Name = "Dungeons & Trials", Icon = "castle", Build = buildDungeonsTrials },
-        { Name = "Travel", Icon = "navigation", Build = buildTravel },
-        { Name = "Shop & Crafting", Icon = "store", Build = buildShopCrafting },
-        { Name = "Misc & Webhook", Icon = "webhook", Build = buildMiscWebhook },
+        { Name = "BF Home", Icon = "compass", Build = buildHome },
         { Name = "Visuals / ESP", Icon = "eye", Build = buildVisuals },
         { Name = "System", Icon = "settings", Build = buildSystem },
+        { Name = "Farming", Icon = "swords", Build = buildFarmRoute },
+        { Name = "Quest Planner", Icon = "map", Build = buildQuestPlanner },
         { Name = "Inventory", Icon = "backpack", Build = buildInventory },
         { Name = "Build Planner", Icon = "chart-no-axes-combined", Build = buildBuildPlanner },
         { Name = "Progression", Icon = "milestone", Build = buildProgression },
