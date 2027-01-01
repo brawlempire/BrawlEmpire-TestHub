@@ -131,7 +131,7 @@ end
 
 local function makeTab(ctx, page, title, icon)
     local ui = ctx.ui
-    return ui.section(page.left, title, icon), ui.section(page.right, title, icon)
+    return ui.section(page.left, title, icon), ui.section(page.right, "", nil)
 end
 
 local activeFeatureStates = {}
