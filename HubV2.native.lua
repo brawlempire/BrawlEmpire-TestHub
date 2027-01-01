@@ -4385,8 +4385,8 @@ local function registerEmbeddedModules()
     assert(type(Core.Modules) == "table" and type(Core.Modules.register) == "function", "Core.Modules.register unavailable")
     local registered, skipped, failed = 0, 0, 0
     local errors = {}
-    local function register(id, name, version, tier, gameId, placeId, source, sourcePath)
-        local matches = game.GameId == gameId or game.PlaceId == placeId
+    local function register(id, name, version, tier, gameId, placeIds, source, sourcePath)
+        local matches = game.GameId == gameId or table.find(placeIds, game.PlaceId) ~= nil
         local stage = "match"
         local ok, reason = xpcall(function()
             if type(source) ~= "string" or #source < 100 then
@@ -4397,7 +4397,7 @@ local function registerEmbeddedModules()
                 stage = "metadata registration"
                 local done, why = Core.Modules.register({
                     Id = id, Name = name, Version = version, Api = 1, Tier = tier,
-                    GameIds = { gameId }, PlaceIds = { placeId }, Icon = "activity", Defaults = {},
+                    GameIds = { gameId }, PlaceIds = placeIds, Icon = "activity", Defaults = {},
                     Tabs = { { Name = name, Icon = "activity", Build = function() end } },
                 })
                 if not done then error(tostring(why or "Core.Modules.register returned false")) end
@@ -4435,7 +4435,7 @@ local function registerEmbeddedModules()
             print("[Brawl Empire][ModuleLoader] metadata registered id=" .. id .. " (current game incompatible)")
         end
     end
-    register("blox-fruits", "Blox Fruits", "0.1.0-test", "premium", 994732206, 100117331123089, [[-- BRAWL EMPIRE | Blox Fruits module (TEST)
+    register("blox-fruits", "Blox Fruits", "0.1.0-test", "premium", 994732206, { 2753915549, 4442272183, 7449423635, 85211729168715, 113741252407134, 114279672983750, 79091703265657, 100117331123089 }, [[-- BRAWL EMPIRE | Blox Fruits module (TEST)
 -- TEST module: Blox Fruits live data, local ESP, movement, quest routing and standard PvE combat.
 -- Quest acceptance follows the game StartQuest flow; attacks use CombatController, never forged hit registration.
 
@@ -6062,6 +6062,7 @@ local definition = {
     Api = 1,
     Tier = "premium",
     GameIds = { 994732206 },
+    PlaceIds = { 2753915549, 4442272183, 7449423635, 85211729168715, 113741252407134, 114279672983750, 79091703265657, 100117331123089 },
     Icon = "compass",
     Defaults = { showMastery = true, farmWeapon = "Melee", farmGoal = "Level + Beli", farmTravelSpeed = 800, farmAttackRange = 14, farmFastAttack = true, farmBringMob = true, farmAutoQuest = true, farmAerial = true, farmHoverHeight = 25, espMaxDistance = 2500, espShowDistance = true, espThroughWalls = false, walkSpeed = 80, flySpeed = 90, flyMode = "MoveDirection", fpsCap = 60 },
     Tabs = {
@@ -6094,7 +6095,7 @@ if Core.Modules.booted then
 end
 return true
 ]], "Modules/BF.module.lua")
-    register("untitled-boxing-game", "Untitled Boxing Game", "0.1.0-test", "premium", 4730278139, 13621938427, [[-- BRAWL EMPIRE | Untitled Boxing Game module (V0.1)
+    register("untitled-boxing-game", "Untitled Boxing Game", "0.1.0-test", "premium", 4730278139, { 13621938427 }, [[-- BRAWL EMPIRE | Untitled Boxing Game module (V0.1)
 -- Practice, reference and manual Ranked tracking only.
 -- This module does not inspect opponents, invoke game remotes, or automate PvP inputs.
 
