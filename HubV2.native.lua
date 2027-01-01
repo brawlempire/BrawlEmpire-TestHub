@@ -4226,19 +4226,26 @@ do
 	local function preloadStartupAssets(u)
 		if not (u and u.loadText and u.loadFill) then return end
 		local assets, seen, official = {}, {}, {}
+		local officialUris = {
+			["rbxthumb://type=GameIcon&id=994732206&w=150&h=150"] = true,
+			["rbxthumb://type=GameIcon&id=4730278139&w=150&h=150"] = true,
+		}
 		local function add(object, isOfficial)
 			local image = object.Image
 			if type(image) ~= "string" or image == "" then return end
+			if isOfficial then
+				table.insert(official, object)
+				return
+			end
 			local target = seen[image]
 			if not target then
 				seen[image] = object
 				target = object
 				table.insert(assets, object)
 			end
-			if isOfficial then table.insert(official, target) end
 		end
 		for _, object in ipairs(gui:GetDescendants()) do
-			if object:IsA("ImageLabel") or object:IsA("ImageButton") then add(object, false) end
+			if (object:IsA("ImageLabel") or object:IsA("ImageButton")) and not officialUris[object.Image] then add(object, false) end
 		end
 		-- These are the exact same official Roblox GameIcon URIs used by SelectorCard.
 		for _, gameId in ipairs({ 994732206, 4730278139 }) do
