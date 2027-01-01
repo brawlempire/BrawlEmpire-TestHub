@@ -1627,9 +1627,11 @@ local definition = {
         { Name = "Blox Fruits / Dashboard", Icon = "compass", Build = buildHome },
         { Name = "Blox Fruits / Player - ESP", Icon = "eye", Build = buildVisuals },
         { Name = "Blox Fruits / Player - Movement", Icon = "user", Build = buildSystem },
-        { Name = "Blox Fruits / Farming", Icon = "tractor", Build = buildFarmRoute },
+        { Name = "Blox Fruits / Farm", Icon = "tractor", Build = function(ctx, page)
+            buildFarmRoute(ctx, page)
+            buildPendingSection(ctx, page, "Boss Auto Farm", "crown")
+        end },
         { Name = "Blox Fruits / Quest Planner", Icon = "compass", Build = buildQuestPlanner },
-        { Name = "Blox Fruits / Bosses", Icon = "crown", Build = function(ctx, page) buildPendingSection(ctx, page, "Bosses", "crown") end },
         { Name = "Blox Fruits / Materials & Mastery", Icon = "gem", Build = buildInventory },
         { Name = "Blox Fruits / Sea Events", Icon = "wifi", Build = function(ctx, page) buildPendingSection(ctx, page, "Sea Events", "wifi") end },
         { Name = "Blox Fruits / Dragon & Dojo", Icon = "flame", Build = function(ctx, page) buildPendingSection(ctx, page, "Dragon & Dojo", "flame") end },
