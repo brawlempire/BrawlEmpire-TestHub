@@ -49,6 +49,17 @@ hub_block = hub_loader[hub_loader.index("local EDITS = {"):hub_loader.index("\n\
 hub_edits = extract_table(hub_block, "EDITS")
 assert len(hub_edits) == 19, "expected all 19 Hub V2 edits"
 hub = apply_hub(hub_edits, show(HUB, "testhub.lua"))
+# Map every legacy Lucide identifier used by the BF UI to an icon present in IconData.
+# This keeps module validation and the PNG asset renderer on the same icon registry.
+hub = replace_once(hub, 'hand = "user" }',
+    'hand = "user", ["layout-dashboard"] = "compass", ["user-round"] = "user", '
+    .. '["waves"] = "wifi", ["box"] = "gem", ["target"] = "search", ["gauge"] = "activity", '
+    .. '["move"] = "compass", ["wind"] = "activity", ["sun"] = "zap", ["cloud"] = "globe", '
+    .. '["scroll-text"] = "info", ["skull"] = "crown", ["backpack"] = "gem", ["layers"] = "badge", '
+    .. '["award"] = "trophy", ["shopping-bag"] = "cart", ["webhook"] = "terminal", '
+    .. '["chart-no-axes-combined"] = "activity", ["bar-chart"] = "activity", ["lightbulb"] = "info", '
+    .. '["milestone"] = "trophy", ["coins"] = "gem", ["layout-dashboard"] = "compass" }',
+    "map legacy Lucide identifiers to bundled PNG icons")
 hub = hub.replace('-- "rebirth-champions-ultimate" -> "RCU" from the common first word of its tab names', "-- Module labels are derived from the common first word of their tab names.")
 hub = replace_once(hub,
     '\t\t\t\tt.Build(inst.ctx, page)',
