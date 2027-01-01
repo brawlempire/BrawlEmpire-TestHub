@@ -4284,13 +4284,34 @@ do
 			preload(pending, "Retrying assets")
 			if attempt < 2 then task.wait(0.35) end
 		end
-		-- The selector is held back until both official game thumbnails are actually loaded.
-		while not Core.closed do
-			local pending = {}
-			for _, object in ipairs(official) do if not loaded(object) then table.insert(pending, object) end end
-			if #pending == 0 then break end
-			preload(pending, "Waiting for Roblox game icons")
-			task.wait(1)
+		-- Give Roblox thumbnails a short, strict window. Never hold startup indefinitely.
+		local pending = {}
+		for _, object in ipairs(official) do if not loaded(object) then table.insert(pending, object) end end
+		if #pending > 0 then
+			local startedAt, deadline = os.clock(), os.clock() + 10
+			local finished = false
+			task.spawn(function()
+				local ok, err = pcall(function()
+					ContentProvider:PreloadAsync(pending, function()
+						local done = 0
+						for _, object in ipairs(official) do if loaded(object) then done += 1 end end
+						setProgress("Downloading game icons", done, #official)
+					end)
+				end)
+				if not ok then warn("[BrawlEmpire][Assets] Official icon preload failed: " .. tostring(err)) end
+				finished = true
+			end)
+			while not Core.closed and not finished and os.clock() < deadline do
+				local done = 0
+				for _, object in ipairs(official) do if loaded(object) then done += 1 end end
+				setProgress("Downloading game icons", done, #official)
+				task.wait(0.15)
+			end
+			local done = 0
+			for _, object in ipairs(official) do if loaded(object) then done += 1 end end
+			if done < #official then
+				warn("[BrawlEmpire][Assets] Game icon preload timed out after " .. tostring(math.floor(os.clock() - startedAt)) .. "s; continuing startup.")
+			end
 		end
 		for _, object in ipairs(official) do
 			if object and object.Parent and object.Name == "BEStartupOfficialGameIcon" then object:Destroy() end
