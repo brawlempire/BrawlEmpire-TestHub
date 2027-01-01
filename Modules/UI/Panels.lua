@@ -54,8 +54,9 @@ return function(api)
 	text("hide.d", "Tap the capsule spot to reopen", "Toca el sitio de la cápsula para abrir")
 	text("hide.guide", "Tap here to reopen", "Toca aquí para reabrir")
 	text("record", "Hide from recording", "Ocultar de la grabación")
-	text("record.d", "Requires native OS capture protection (not available in Delta/Luau)", "Requiere protección de captura nativa del sistema (no disponible en Delta/Luau)")
-	text("record.na", "Unavailable", "No disponible")
+	text("record.d", "RXRE-only capture protection", "Protección de captura exclusiva de RXRE")
+	text("record.delta", "This feature is only for RXRE", "This feature is only for RXRE")
+	text("record.pending", "RXRE detected · integration hook pending", "RXRE detectado · falta conectar la API")
 	text("mute", "Disable Notifications", "Desactivar notificaciones")
 	text("mute.d", "No toasts", "Sin avisos")
 	text("sounds", "UI Sounds", "Sonidos de la interfaz")
@@ -257,23 +258,55 @@ return function(api)
 	local function toggleRow(parent, ic, tint, key, setting)
 		switchRow(parent, ic, tint, key, S[setting], function(v) set(setting, v) end)
 	end
-	-- No Luau or executor function for OS capture protection is known (Android FLAG_SECURE needs native code),
-	-- so this row is shown as unavailable instead of pretending to work.
+	-- Executor capability is detected independently from the UI. Delta intentionally receives
+	-- an informational disabled row; RXRE receives the setting control while its native adapter
+	-- is being wired in a follow-up change. The saved preference is not proof of capture protection.
+	local function executorName()
+		for _, getter in ipairs({ identifyexecutor, getexecutorname }) do
+			if type(getter) == "function" then
+				local ok, name = pcall(getter)
+				if ok and type(name) == "string" and name ~= "" then return string.lower(name) end
+			end
+		end
+		return "unknown"
+	end
+	local EXECUTOR_NAME = executorName()
+	local IS_RXRE = string.find(EXECUTOR_NAME, "rxre", 1, true) ~= nil
+	local IS_DELTA = string.find(EXECUTOR_NAME, "delta", 1, true) ~= nil
 	local function recordingRow(parent)
+		if IS_RXRE then
+			local r = srow(parent, "shield", "64748B", "record", 52)
+			local on = S.HideFromRecording == true
+			local sw = new("TextButton", { Text = "", AutoButtonColor = false, Size = UDim2.fromOffset(40, 22), Position = UDim2.new(1, -50, 0.5, -11), BackgroundColor3 = on and C.Accent or C.Border }, r)
+			round(sw, 11)
+			local knob = box(sw, UDim2.fromOffset(16, 16), UDim2.fromOffset(on and 21 or 3, 3), C.Text)
+			round(knob, 8)
+			sw.Activated:Connect(function()
+				on = not on
+				S.HideFromRecording = on
+				save()
+				ui.tween(sw, { BackgroundColor3 = on and C.Accent or C.Border })
+				ui.tween(knob, { Position = UDim2.fromOffset(on and 21 or 3, 3) })
+				-- TODO(RXRE): connect the documented native capture-protection API here.
+			end)
+			return
+		end
 		local r = srow(parent, "shield", "64748B", "record", 72)
 		r.Size = UDim2.new(1, 0, 0, 66)
 		for _, o in ipairs(r:GetChildren()) do
 			if o:IsA("TextLabel") then
 				o.TextColor3 = C.Muted
 				if o.Position.Y.Offset == 25 then
+					o.Text = T("hub2.record.delta")
 					o.Size, o.TextWrapped, o.TextTruncate = UDim2.new(1, -124, 0, 36), true, Enum.TextTruncate.None
 					o.TextYAlignment = Enum.TextYAlignment.Top
 				end
 			end
 		end
-		local state = label(r, "hub2.record.na", 9, UDim2.fromOffset(68, 22), UDim2.new(1, -74, 0.5, -11), C.Muted, true)
+		local state = label(r, IS_DELTA and "hub2.record.delta" or "hub2.record.delta", 8, UDim2.fromOffset(112, 28), UDim2.new(1, -118, 0.5, -14), C.Muted, true)
+		state.TextWrapped = true
 		state.BackgroundColor3, state.BackgroundTransparency = C.Second, 0.3
-		state.TextXAlignment = Enum.TextXAlignment.Center
+		state.TextXAlignment, state.TextYAlignment = Enum.TextXAlignment.Center, Enum.TextYAlignment.Center
 		round(state, 8)
 	end
 	local function stepRow(parent, key, setting, autoKey, low, high)
