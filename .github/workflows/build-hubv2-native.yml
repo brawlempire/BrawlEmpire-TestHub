@@ -4,6 +4,7 @@ on:
   push:
     branches:
       - test/bf-module-migration
+      - test/bf-boss-chest-hop-integration
     paths:
       - "tools/build_hubv2.py"
       - "Modules/UI/**"
