@@ -72,7 +72,14 @@ local function readSnapshot()
     for _, name in ipairs(statNames) do
         statValues[name] = tonumber(valueAt(stats and stats:FindFirstChild(name), "Level", 0)) or 0
     end
+    local character = player.Character
+    local humanoid = character and character:FindFirstChildOfClass("Humanoid")
+    local health = humanoid and math.max(0, math.floor(humanoid.Health)) or 0
+    local maxHealth = humanoid and math.max(0, math.floor(humanoid.MaxHealth)) or 0
     return {
+        health = health,
+        maxHealth = maxHealth,
+        characterReady = character ~= nil and humanoid ~= nil,
         level = tonumber(valueAt(data, "Level", 0)) or 0,
         sea = detectSea(),
         beli = tonumber(valueAt(data, "Beli", 0)) or 0,
@@ -132,9 +139,27 @@ local function makeTab(ctx, page, title, icon)
     return ui.section(page.left, title, icon), ui.section(page.right, "Live reference", "book_open")
 end
 
+local activeFeatureStates = {}
+local activeFeatureSubscribers = {}
+
+local function refreshActiveFeatureSubscribers()
+    local names = {}
+    for name, enabled in pairs(activeFeatureStates) do
+        if enabled then table.insert(names, name) end
+    end
+    table.sort(names)
+    local summary = #names == 0 and "No active features" or table.concat(names, " · ")
+    for label in pairs(activeFeatureSubscribers) do label.Text = summary end
+end
+
+local function setActiveFeature(name, enabled)
+    activeFeatureStates[name] = enabled == true
+    refreshActiveFeatureSubscribers()
+end
+
 local function buildHome(ctx, page)
     local ui = ctx.ui
-    local left, right = makeTab(ctx, page, "Blox Fruits", "compass")
+    local left, right = makeTab(ctx, page, "Blox Fruits Dashboard", "compass")
     local level = ui.info(left, "Level", "Reading…", "activity")
     local sea = ui.info(left, "Detected Sea", "Reading Workspace.MAP…", "waves")
     local fruit = ui.info(left, "Blox Fruit", "Reading…", "flame")
@@ -143,16 +168,28 @@ local function buildHome(ctx, page)
     local fragments = ui.info(right, "Fragments", "Reading…", "gem")
     local mastery = ui.info(right, "Fruit mastery", "Reading…", "award")
     local equipped = ui.info(right, "Owned tools", "Reading…", "swords")
-    local safety = ui.info(right, "Module scope", "Read-only game data and planning tools.", "shield")
+    local character = ui.info(right, "Character", "Reading…", "user-round")
+    local health = ui.info(right, "Health", "Reading…", "heart")
+    local active = ui.info(left, "Active Features", "No active features", "activity")
+    ui.info(right, "Module scope", "Live player data and verified local feature states.", "shield")
+    activeFeatureSubscribers[active] = true
     local function refresh()
         local s = readSnapshot()
         level.Text, sea.Text, fruit.Text, race.Text = tostring(s.level), s.sea, s.fruit, s.race
         beli.Text, fragments.Text, mastery.Text = tostring(s.beli), tostring(s.fragments), tostring(s.fruitMastery)
         equipped.Text = tostring(#s.tools)
+        character.Text = s.characterReady and player.DisplayName or "Character unavailable"
+        health.Text = s.characterReady and (tostring(s.health) .. " / " .. tostring(s.maxHealth)) or "Unavailable"
+        refreshActiveFeatureSubscribers()
     end
     refresh()
     local seaConnection = workspace:GetAttributeChangedSignal("MAP"):Connect(refresh)
-    ctx.onUnload(function() pcall(function() seaConnection:Disconnect() end) end)
+    local characterConnection = player.CharacterAdded:Connect(function() task.defer(refresh) end)
+    ctx.onUnload(function()
+        activeFeatureSubscribers[active] = nil
+        pcall(function() seaConnection:Disconnect() end)
+        pcall(function() characterConnection:Disconnect() end)
+    end)
     ui.action(left, "Refresh player snapshot", "Refresh", refresh, {
         icon = "refresh", desc = "Re-read your own level, fruit, race and currencies.", width = 78
     })
@@ -993,7 +1030,10 @@ local function buildFarmRoute(ctx, page)
         end
     end
 
-    ui.toggle(left, "Auto Farm Level / Beli", "Automatically farms repeatable NPC quests with Fast Attack and Bring Mob enabled.", false, setFarm, "swords")
+    ui.toggle(left, "Auto Farm Level / Beli", "Automatically farms repeatable NPC quests with Fast Attack and Bring Mob enabled.", false, function(value)
+        setFarm(value)
+        setActiveFeature("Auto Farm", value)
+    end, "swords")
 
     ctx.onUnload(function()
         disposed = true
@@ -1272,6 +1312,7 @@ local function buildVisuals(ctx, page)
         enabled[category] = false
         ui.toggle(left, "ESP " .. category, "Show nearby " .. string.lower(category) .. " markers.", false, function(value)
             enabled[category] = value
+            setActiveFeature("ESP " .. category, value)
             if not value then
                 for target, entry in pairs(markers) do
                     if entry.category == category then removeMarker(target) end
@@ -1460,6 +1501,7 @@ local function buildSystem(ctx, page)
 
     ui.toggle(left, "Custom Walk Speed", "Apply your selected Walk Speed to your character.", false, function(value)
         speedEnabled = value
+        setActiveFeature("Custom Walk Speed", value)
         applySpeed()
     end, "gauge")
     ui.slider(left, "Walk Speed", 16, 250, speedValue, function(value)
@@ -1479,16 +1521,27 @@ local function buildSystem(ctx, page)
         ctx.save()
     end)
     ui.toggle(left, "Fly", "Local character flight; use movement controls and jump to rise.", false, function(value)
+        setActiveFeature("Fly", value)
         if value then startFly() else stopFly() end
     end, "wind")
     ui.toggle(left, "NoClip", "Temporarily disable collision on your character parts.", false, function(value)
         noclipEnabled = value
+        setActiveFeature("NoClip", value)
         if not value then restoreCollision() end
     end, "move")
 
-    ui.toggle(right, "Low Graphics", "Disable local particles, trails, beams and global shadows.", false, setLowGraphics, "gauge")
-    ui.toggle(right, "Full Bright", "Set local lighting to a bright preset; restores original values when off.", false, setFullBright, "sun")
-    ui.toggle(right, "Remove Fog", "Remove local fog and Atmosphere haze; restores original values when off.", false, setNoFog, "cloud")
+    ui.toggle(right, "Low Graphics", "Disable local particles, trails, beams and global shadows.", false, function(value)
+        setActiveFeature("Low Graphics", value)
+        setLowGraphics(value)
+    end, "gauge")
+    ui.toggle(right, "Full Bright", "Set local lighting to a bright preset; restores original values when off.", false, function(value)
+        setActiveFeature("Full Bright", value)
+        setFullBright(value)
+    end, "sun")
+    ui.toggle(right, "Remove Fog", "Remove local fog and Atmosphere haze.", false, function(value)
+        setActiveFeature("Remove Fog", value)
+        setNoFog(value)
+    end, "cloud")
     ui.slider(right, "FPS Cap", 30, 240, fpsCap, function(value)
         fpsCap = value
         ctx.settings.fpsCap = value
