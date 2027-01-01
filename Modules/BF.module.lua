@@ -762,7 +762,7 @@ local function buildFarmRoute(ctx, page)
         elseif now - G.hitAt > 4 then
             statusLabel.Text = "Sending hits · waiting for server damage confirmation"
         else
-            statusLabel.Text = "Fast Attack · " .. #near .. " NPCs"
+            statusLabel.Text = "Attacking group · Fast Attack · " .. #near .. " NPCs"
         end
     end
 
