@@ -4605,22 +4605,11 @@ local function buildHome(ctx, page)
     local sea = ui.info(left, "Detected Sea", "Reading Workspace.MAP…", "waves")
     local fruit = ui.info(left, "Blox Fruit", "Reading…", "flame")
     local race = ui.info(left, "Race", "Reading…", "users")
-    local beli = ui.info(left, "Beli", "Reading…", "coins")
-    local fragments = ui.info(right, "Fragments", "Reading…", "gem")
-    local mastery = ui.info(right, "Fruit mastery", "Reading…", "award")
-    local equipped = ui.info(right, "Owned tools", "Reading…", "swords")
-    local character = ui.info(right, "Character", "Reading…", "user-round")
-    local health = ui.info(right, "Health", "Reading…", "heart")
     local active = ui.info(left, "Active Features", "No active features", "activity")
-    ui.info(right, "Module scope", "Live player data and verified local feature states.", "shield")
     activeFeatureSubscribers[active] = true
     local function refresh()
         local s = readSnapshot()
         level.Text, sea.Text, fruit.Text, race.Text = tostring(s.level), s.sea, s.fruit, s.race
-        beli.Text, fragments.Text, mastery.Text = tostring(s.beli), tostring(s.fragments), tostring(s.fruitMastery)
-        equipped.Text = tostring(#s.tools)
-        character.Text = s.characterReady and player.DisplayName or "Character unavailable"
-        health.Text = s.characterReady and (tostring(s.health) .. " / " .. tostring(s.maxHealth)) or "Unavailable"
         refreshActiveFeatureSubscribers()
     end
     refresh()
@@ -4632,10 +4621,8 @@ local function buildHome(ctx, page)
         pcall(function() characterConnection:Disconnect() end)
     end)
     ui.action(left, "Refresh player snapshot", "Refresh", refresh, {
-        icon = "refresh", desc = "Re-read your own level, fruit, race and currencies.", width = 78
+        icon = "refresh", desc = "Refresh your level, active sea, Blox Fruit and race.", width = 78
     })
-    ui.info(left, "Game universe", tostring(game.GameId), "globe")
-    ui.info(right, "Fair-play boundary", "PvE uses the game combat controller only; no PvP automation, silent aim, forged hits or anti-cheat bypass.", "shield")
 end
 
 local function buildQuestPlanner(ctx, page)
@@ -6059,6 +6046,13 @@ local function buildSystem(ctx, page)
     end)
 end
 
+local function buildPendingSection(ctx, page, sectionName, iconName)
+    local ui = ctx.ui
+    local left = ui.section(page.left, sectionName, iconName or "clock")
+    ui.info(left, "Status", "Pending", "clock")
+    ui.info(left, "Availability", "This section will be enabled when its feature is implemented and tested.", "info")
+end
+
 local definition = {
     Id = "blox-fruits",
     Name = "Blox Fruits",
@@ -6070,15 +6064,22 @@ local definition = {
     Icon = "compass",
     Defaults = { showMastery = true, farmWeapon = "Melee", farmGoal = "Level + Beli", farmTravelSpeed = 800, farmAttackRange = 14, farmFastAttack = true, farmBringMob = true, farmAutoQuest = true, farmAerial = true, farmHoverHeight = 25, espMaxDistance = 2500, espShowDistance = true, espThroughWalls = false, walkSpeed = 80, flySpeed = 90, flyMode = "MoveDirection", fpsCap = 60 },
     Tabs = {
-        { Name = "BF Home", Icon = "compass", Build = buildHome },
-        { Name = "Visuals / ESP", Icon = "eye", Build = buildVisuals },
-        { Name = "System", Icon = "settings", Build = buildSystem },
-        { Name = "Farming", Icon = "swords", Build = buildFarmRoute },
-        { Name = "Quest Planner", Icon = "map", Build = buildQuestPlanner },
-        { Name = "Inventory", Icon = "backpack", Build = buildInventory },
-        { Name = "Build Planner", Icon = "chart-no-axes-combined", Build = buildBuildPlanner },
-        { Name = "Progression", Icon = "milestone", Build = buildProgression },
-        { Name = "Settings", Icon = "settings", Build = buildSettings },
+        { Name = "Blox Fruits / Dashboard", Icon = "layout-dashboard", Build = buildHome },
+        { Name = "Blox Fruits / Player - ESP", Icon = "eye", Build = buildVisuals },
+        { Name = "Blox Fruits / Player - Movement", Icon = "user-round", Build = buildSystem },
+        { Name = "Blox Fruits / Farming", Icon = "swords", Build = buildFarmRoute },
+        { Name = "Blox Fruits / Quest Planner", Icon = "map", Build = buildQuestPlanner },
+        { Name = "Blox Fruits / Bosses", Icon = "skull", Build = function(ctx, page) buildPendingSection(ctx, page, "Bosses", "skull") end },
+        { Name = "Blox Fruits / Materials & Mastery", Icon = "backpack", Build = buildInventory },
+        { Name = "Blox Fruits / Sea Events", Icon = "waves", Build = function(ctx, page) buildPendingSection(ctx, page, "Sea Events", "waves") end },
+        { Name = "Blox Fruits / Dragon & Dojo", Icon = "flame", Build = function(ctx, page) buildPendingSection(ctx, page, "Dragon & Dojo", "flame") end },
+        { Name = "Blox Fruits / Dungeons & Trials", Icon = "swords", Build = function(ctx, page) buildPendingSection(ctx, page, "Dungeons & Trials", "swords") end },
+        { Name = "Blox Fruits / Travel", Icon = "compass", Build = function(ctx, page) buildPendingSection(ctx, page, "Travel", "compass") end },
+        { Name = "Blox Fruits / Shop & Crafting", Icon = "shopping-bag", Build = function(ctx, page) buildPendingSection(ctx, page, "Shop & Crafting", "shopping-bag") end },
+        { Name = "Blox Fruits / Misc & Webhook", Icon = "webhook", Build = function(ctx, page) buildPendingSection(ctx, page, "Misc & Webhook", "webhook") end },
+        { Name = "Blox Fruits / Build Planner", Icon = "chart-no-axes-combined", Build = buildBuildPlanner },
+        { Name = "Blox Fruits / Progression", Icon = "milestone", Build = buildProgression },
+        { Name = "Blox Fruits / Settings", Icon = "settings", Build = buildSettings },
     },
 }
 
