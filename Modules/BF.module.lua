@@ -1,4 +1,5 @@
 -- BRAWL EMPIRE | Blox Fruits module (TEST)
+-- UI rebuild checkpoint: preserve registered features and the working farm controller.
 -- TEST module: Blox Fruits live data, local ESP, movement, quest routing and standard PvE combat.
 -- Quest acceptance follows the game StartQuest flow; attacks use CombatController, never forged hit registration.
 
