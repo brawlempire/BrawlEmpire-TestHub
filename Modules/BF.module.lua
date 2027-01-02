@@ -2185,6 +2185,38 @@ local function buildChristmasDeliveries(ctx, page)
         VirtualInputManager:SendMouseButtonEvent(point.X, point.Y, 0, false, game, 0)
         return true
     end
+    -- RichMan is a distinct house scene: the Butler guards the host until the
+    -- Ming vase is broken. Resolve that prop before waiting for the host prompt.
+    local function findRichManVase(room)
+        if not room then return nil end
+        local _, _, root = parts()
+        local best, bestDistance
+        for _, object in ipairs(room:GetDescendants()) do
+            local objectName = string.lower(tostring(object.Name))
+            if (objectName == "ming" or objectName == "vase" or string.find(objectName, "ming vase", 1, true))
+                and (object:IsA("Model") or object:IsA("BasePart")) then
+                local part = object:IsA("BasePart") and object or object:FindFirstChildWhichIsA("BasePart", true)
+                if part and part:IsDescendantOf(room) then
+                    local distance = root and (part.Position - root.Position).Magnitude or math.huge
+                    if not bestDistance or distance < bestDistance then
+                        best, bestDistance = object, distance
+                    end
+                end
+            end
+        end
+        return best
+    end
+    local function objectivePromptScore(prompt, objective)
+        local promptText = string.lower(tostring(prompt.ActionText) .. " " .. tostring(prompt.Name) .. " " .. tostring(prompt.ObjectText))
+        local score = 0
+        if string.find(promptText, "gift", 1, true) or string.find(promptText, "regalo", 1, true) then score += 8 end
+        for word in string.lower(tostring(objective or "")):gmatch("[%w']+") do
+            if #word >= 4 and string.find(promptText, word, 1, true) then score += 4 end
+        end
+        if string.find(promptText, "talk", 1, true) or string.find(promptText, "interact", 1, true)
+            or string.find(promptText, "speak", 1, true) then score += 2 end
+        return score
+    end
     local function deliverOne(mine)
         local function alive()
             return mine == X.run and parts() ~= nil
@@ -2205,19 +2237,35 @@ local function buildChristmasDeliveries(ctx, page)
             restore()
         end
         if X.candyCleanup then pcall(X.candyCleanup) X.candyCleanup = nil end
-        local data = { house = "?", ring = 1, rung = false, ringAttemptAt = 0, finished = false, candyConfirmed = false }
+        local data = {
+            house = "?", scene = "Unknown", sceneAction = "", sceneArgs = {},
+            objective = "", objectiveChangedAt = 0, sceneAnnounced = false,
+            vaseDone = false, vaseLastAttack = 0, vaseRetryAt = 0,
+            ring = 1, rung = false, ringAttemptAt = 0, finished = false, candyConfirmed = false
+        }
         X.last = data
         X.candyCleanup = watchCandy(data)
         if X.conn then X.conn:Disconnect() end
-        X.conn = remote.OnClientEvent:Connect(function(a, b, c)
+        X.conn = remote.OnClientEvent:Connect(function(a, b, c, d, e, f)
             if a == commands.House then
                 data.house = tostring(b)
-                houseLabel.Text = data.house
+                data.scene = tostring(b)
+                data.sceneAction = tostring(c or "")
+                data.sceneArgs = { d, e, f }
+                houseLabel.Text = data.scene .. (data.sceneAction ~= "" and (" · " .. data.sceneAction) or "")
+                if not data.sceneAnnounced then
+                    data.sceneAnnounced = true
+                    note("Detected Christmas scene · " .. data.scene)
+                end
+            elseif a == commands.Scene and b == "Objective" then
+                data.objective = tostring(c or "")
+                data.objectiveChangedAt = os.clock()
+                if data.objective ~= "" then note("Objective · " .. data.objective) end
             elseif a == commands.Scene and b == "Ring" then
                 data.ring, data.rung, data.ringAttemptAt = tonumber(c) or 1, false, 0
             elseif a == commands.Scene and b == "Finish" then
                 data.finished = true
-                note("Scene finished · preparing ExitZone")
+                note("Scene finished · waiting for candy confirmation")
             end
         end)
 
@@ -2308,18 +2356,15 @@ local function buildChristmasDeliveries(ctx, page)
             local character, humanoid, root = parts()
             local room = workspace:FindFirstChild("Map")
             room = room and room:FindFirstChild("ChristmasChimneyRooms")
-            local prompt, promptDistance, promptIsGift = nil, math.huge, false
+            local prompt, promptDistance, promptScore = nil, math.huge, -1
             for _, candidate in ipairs(room and room:GetDescendants() or {}) do
                 if candidate:IsA("ProximityPrompt") and candidate.Enabled then
                     local host = candidate.Parent
                     local pos = host and (host:IsA("BasePart") and host.Position or host:IsA("Model") and host:GetPivot().Position)
                     local distance = pos and (pos - root.Position).Magnitude or math.huge
-                    local textValue = string.lower(tostring(candidate.ActionText) .. " " .. tostring(candidate.Name) .. " " .. tostring(candidate.ObjectText))
-                    local isGift = string.find(textValue, "gift", 1, true) ~= nil
-                        or string.find(textValue, "regalo", 1, true) ~= nil
-                    if distance <= 35 and ((isGift and (not promptIsGift or distance < promptDistance))
-                        or (not prompt and not promptIsGift and distance < promptDistance)) then
-                        prompt, promptDistance, promptIsGift = candidate, distance, isGift
+                    local score = objectivePromptScore(candidate, data.objective)
+                    if distance <= 35 and (score > promptScore or (score == promptScore and distance < promptDistance)) then
+                        prompt, promptDistance, promptScore = candidate, distance, score
                     end
                 end
             end
@@ -2334,10 +2379,67 @@ local function buildChristmasDeliveries(ctx, page)
                     break
                 end
             end
+            local sceneTarget
+            if data.scene == "RichMan" and not data.vaseDone and os.clock() >= (data.vaseRetryAt or 0) then
+                sceneTarget = findRichManVase(room)
+            end
             local rings = workspace:FindFirstChild("ChristmasTalkRings")
             local hint = rings and rings:FindFirstChild("TalkHint")
             local activeDialogue = dialogue and dialogue.getActiveDialogue and dialogue.getActiveDialogue()
-            if enemy then
+            if sceneTarget then
+                X.state = "Scene task"
+                local vasePart = sceneTarget:IsA("BasePart") and sceneTarget or sceneTarget:FindFirstChildWhichIsA("BasePart", true)
+                if vasePart then
+                    local distance = (vasePart.Position - root.Position).Magnitude
+                    if distance > 8 then
+                        humanoid:MoveTo(vasePart.Position)
+                        note("RichMan · approaching the Ming vase to distract the Butler")
+                    elseif os.clock() - (data.vaseLastAttack or 0) >= 0.35 then
+                        data.vaseLastAttack = os.clock()
+                        local backpack = player:FindFirstChildOfClass("Backpack")
+                        local tool
+                        for _, container in ipairs({ character, backpack }) do
+                            if container then
+                                for _, item in ipairs(container:GetChildren()) do
+                                    if item:IsA("Tool") and (item.ToolTip == "Melee" or item.ToolTip == "Sword") then
+                                        tool = item
+                                        break
+                                    end
+                                end
+                            end
+                            if tool then break end
+                        end
+                        if tool then
+                            if tool.Parent ~= character then humanoid:EquipTool(tool) task.wait(0.12) end
+                            local controllers = ReplicatedStorage:FindFirstChild("Controllers")
+                            local combatModule = controllers and controllers:FindFirstChild("CombatController")
+                            local combatOk, combat = pcall(function() return require(combatModule) end)
+                            local attacked = false
+                            if combatOk and type(combat) == "table" and type(combat.Attack) == "function" then
+                                attacked = pcall(function() combat:Attack(tool) end)
+                            end
+                            if not attacked then pcall(function() tool:Activate() end) end
+                            if os.clock() - (data.vaseNoticeAt or 0) > 2 then
+                                note("RichMan · attacking the Ming vase; waiting for Butler to leave the host")
+                                data.vaseNoticeAt = os.clock()
+                            end
+                        else
+                            note("RichMan · no Melee/Sword tool available to break the vase")
+                            data.vaseRetryAt = os.clock() + 2
+                        end
+                    end
+                    if not sceneTarget.Parent then
+                        data.vaseDone = true
+                        note("RichMan · vase cleared; resuming host interaction")
+                    elseif os.clock() - (data.vaseLastAttack or 0) > 8 then
+                        data.vaseRetryAt = os.clock() + 1.5
+                    end
+                else
+                    data.vaseDone = true
+                end
+                task.wait(0.25)
+                idle = os.clock()
+            elseif enemy then
                 X.state = "Farming"
                 local enemyHumanoid = enemy:FindFirstChildOfClass("Humanoid")
                 local enemyRoot = enemy:FindFirstChild("HumanoidRootPart")
