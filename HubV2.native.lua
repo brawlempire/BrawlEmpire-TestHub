@@ -1684,7 +1684,7 @@ local function pad(o, n)
 	new("UIPadding", { PaddingTop = u, PaddingBottom = u, PaddingLeft = u, PaddingRight = u }, o)
 end
 local function scroller(parent, size, pos, horizontal)
-	return new("ScrollingFrame", { Size = size, Position = pos, BackgroundTransparency = 1, ScrollBarThickness = horizontal and 0 or 3,
+	return new("ScrollingFrame", { Size = size, Position = pos, BackgroundTransparency = 1, Active = true, ScrollBarThickness = horizontal and 0 or 3,
 		ScrollBarImageColor3 = C.Accent, CanvasSize = UDim2.new(),
 		AutomaticCanvasSize = horizontal and Enum.AutomaticSize.X or Enum.AutomaticSize.Y,
 		ScrollingDirection = horizontal and Enum.ScrollingDirection.X or Enum.ScrollingDirection.Y }, parent)
