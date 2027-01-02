@@ -6638,6 +6638,44 @@ local function buildChristmasDeliveries(ctx, page)
         detail.Text = tostring(message)
         status.Text = X.state
     end
+    -- A delivery is successful only after a NEW candy notification appears.
+    -- Existing notifications are deliberately ignored when a house attempt starts.
+    local function watchCandy(data)
+        local gui = player:FindFirstChild("PlayerGui")
+        local stack = gui and gui:FindFirstChild("NotificationStack", true)
+        local connections, hooked = {}, {}
+        if not stack then
+            note("Candy confirmation feed unavailable · delivery will not be counted")
+            return function() end
+        end
+        local function inspect(object, isNew)
+            if not (object:IsA("TextLabel") or object:IsA("TextButton")) or hooked[object] then return end
+            hooked[object] = true
+            local function check()
+                if data.candyConfirmed then return end
+                local textValue = string.lower(tostring(object.Text or ""))
+                textValue = string.gsub(textValue, "<[^>]->", " ")
+                local spanish = string.find(textValue, "obtuviste", 1, true)
+                    and string.find(textValue, "caramelo", 1, true)
+                local english = (string.find(textValue, "you got", 1, true)
+                    or string.find(textValue, "obtained", 1, true))
+                    and string.find(textValue, "candy", 1, true)
+                if spanish or english then
+                    data.candyConfirmed = true
+                    data.candyText = textValue
+                    note("Candy received · delivery confirmed")
+                end
+            end
+            table.insert(connections, object:GetPropertyChangedSignal("Text"):Connect(check))
+            if isNew then task.defer(check) end
+        end
+        for _, object in ipairs(stack:GetDescendants()) do inspect(object, false) end
+        table.insert(connections, stack.DescendantAdded:Connect(function(object) inspect(object, true) end))
+        return function()
+            for _, connection in ipairs(connections) do pcall(function() connection:Disconnect() end) end
+            table.clear(connections)
+        end
+    end
     local function parts()
         local character = player.Character
         local humanoid = character and character:FindFirstChildOfClass("Humanoid")
@@ -6693,6 +6731,7 @@ local function buildChristmasDeliveries(ctx, page)
         X.run += 1
         X.state = "Idle"
         if X.conn then pcall(function() X.conn:Disconnect() end) X.conn = nil end
+        if X.candyCleanup then pcall(X.candyCleanup) X.candyCleanup = nil end
         if X.bringConn then pcall(function() X.bringConn:Disconnect() end) X.bringConn = nil end
         local _, humanoid, root = parts()
         if humanoid and root then
@@ -6750,8 +6789,10 @@ local function buildChristmasDeliveries(ctx, page)
             end
             restore()
         end
-        local data = { house = "?", ring = 1, rung = false, finished = false }
+        if X.candyCleanup then pcall(X.candyCleanup) X.candyCleanup = nil end
+        local data = { house = "?", ring = 1, rung = false, finished = false, candyConfirmed = false }
         X.last = data
+        X.candyCleanup = watchCandy(data)
         if X.conn then X.conn:Disconnect() end
         X.conn = remote.OnClientEvent:Connect(function(a, b, c)
             if a == commands.House then
@@ -6838,23 +6879,32 @@ local function buildChristmasDeliveries(ctx, page)
 
         local started, idle, lastHit, warned = os.clock(), os.clock(), 0, false
         while alive() and os.clock() - started < 240 do
-            if not indoors() then return true, "House " .. data.house .. " completed and exited" end
+            if not indoors() then
+                if data.candyConfirmed then
+                    if X.candyCleanup then pcall(X.candyCleanup) X.candyCleanup = nil end
+                    return true, "House " .. data.house .. " delivered candy and exited"
+                end
+                task.wait(1)
+                if not alive() then return false, "Stopped after leaving house" end
+                note("Exited without candy · delivery NOT counted")
+                if X.candyCleanup then pcall(X.candyCleanup) X.candyCleanup = nil end
+                return false, "House " .. data.house .. " exited without candy confirmation"
+            end
             local character, humanoid, root = parts()
             local room = workspace:FindFirstChild("Map")
             room = room and room:FindFirstChild("ChristmasChimneyRooms")
-            local prompt, promptCount, promptDistance = nil, 0, math.huge
+            local prompt, promptDistance, promptIsGift = nil, math.huge, false
             for _, candidate in ipairs(room and room:GetDescendants() or {}) do
                 if candidate:IsA("ProximityPrompt") and candidate.Enabled then
-                    promptCount += 1
                     local host = candidate.Parent
                     local pos = host and (host:IsA("BasePart") and host.Position or host:IsA("Model") and host:GetPivot().Position)
                     local distance = pos and (pos - root.Position).Magnitude or math.huge
                     local textValue = string.lower(tostring(candidate.ActionText) .. " " .. tostring(candidate.Name) .. " " .. tostring(candidate.ObjectText))
                     local isGift = string.find(textValue, "gift", 1, true) ~= nil
-                    if distance < 35 and (isGift or (not prompt and promptCount == 1)) then
-                        if not prompt or isGift or distance < promptDistance then
-                            prompt, promptDistance = candidate, distance
-                        end
+                        or string.find(textValue, "regalo", 1, true) ~= nil
+                    if distance <= 35 and ((isGift and (not promptIsGift or distance < promptDistance))
+                        or (not prompt and not promptIsGift and distance < promptDistance)) then
+                        prompt, promptDistance, promptIsGift = candidate, distance, isGift
                     end
                 end
             end
@@ -7013,8 +7063,19 @@ local function buildChristmasDeliveries(ctx, page)
                         note("Damage confirmed · nearby NPC HP " .. tostring(math.floor(healthSum)))
                     end
                     lastHealthSum = healthSum
-                    targetIndex = (targetIndex % #targets) + 1
-                    local target = targets[targetIndex]
+                    local inRange = {}
+                    for _, candidate in ipairs(targets) do
+                        local candidateHead = candidate:FindFirstChild("Head")
+                        if candidateHead and (candidateHead.Position - currentRoot.Position).Magnitude <= 60 then
+                            table.insert(inRange, candidate)
+                        end
+                    end
+                    if #inRange == 0 then
+                        targetIndex = (targetIndex % #targets) + 1
+                    else
+                        targetIndex = (targetIndex % #inRange) + 1
+                    end
+                    local target = #inRange > 0 and inRange[targetIndex] or targets[targetIndex]
                     local targetRoot = target and target:FindFirstChild("HumanoidRootPart")
                     if targetRoot then
                         step(targetRoot.Position + Vector3.new(0, 7, 0), 100, RunService.Heartbeat:Wait())
@@ -7025,6 +7086,12 @@ local function buildChristmasDeliveries(ctx, page)
                         lastHit = os.clock()
                         combo = combo % 4 + 1
                         local sent, sendError = sendGiftFastHit(target, currentRoot, combo)
+                        if not sent and targetRoot
+                            and (targetRoot.Position - currentRoot.Position).Magnitude <= 14 then
+                            -- Same native fallback used by Auto Farm when hit-sender is unavailable.
+                            local attackOk, attackError = pcall(function() combat:Attack(tool) end)
+                            if attackOk then sent = true else sendError = tostring(attackError) end
+                        end
                         if not sent and os.clock() - lastNoDamageNotice > 3 then
                             note("Fast Attack unavailable · " .. tostring(sendError))
                             lastNoDamageNotice = os.clock()
@@ -7051,11 +7118,35 @@ local function buildChristmasDeliveries(ctx, page)
                 end
                 if #buttons == 1 then
                     tap(buttons[1])
-                elseif #buttons == 0 then
-                    if window then tap(window) end
-                elseif not warned then
-                    warned = true
-                    note("Multiple dialogue choices · choose manually")
+                    note("Dialogue action · " .. tostring(buttons[1].Text))
+                elseif #buttons > 1 then
+                    local best, bestScore
+                    for _, button in ipairs(buttons) do
+                        local textValue = string.lower(tostring(button.Text or ""))
+                        for _, child in ipairs(button:GetDescendants()) do
+                            if child:IsA("TextLabel") then textValue = textValue .. " " .. string.lower(child.Text) end
+                        end
+                        local score = 0
+                        for _, word in ipairs({ "gift", "deliver", "yes", "accept", "continue", "help", "give", "regalo", "entregar", "si", "ayudar" }) do
+                            if string.find(textValue, word, 1, true) then score += 2 end
+                        end
+                        for _, word in ipairs({ "no", "cancel", "leave", "later", "decline", "salir", "despues" }) do
+                            if string.find(textValue, word, 1, true) then score -= 4 end
+                        end
+                        if score > 0 and (not bestScore or score > bestScore) then best, bestScore = button, score end
+                    end
+                    if best then
+                        tap(best)
+                        note("Selected delivery dialogue option · " .. tostring(best.Text))
+                        warned = false
+                    elseif not warned then
+                        warned = true
+                        local choices = {}
+                        for _, button in ipairs(buttons) do table.insert(choices, tostring(button.Text)) end
+                        note("Unrecognized dialogue choices · " .. table.concat(choices, " / "))
+                    end
+                elseif window then
+                    tap(window)
                 end
                 task.wait(1)
                 idle = os.clock()
@@ -7080,16 +7171,25 @@ local function buildChristmasDeliveries(ctx, page)
                 remote:FireServer(commands.Ring, data.ring)
                 task.wait(2)
                 idle = os.clock()
-            elseif os.clock() - idle > (data.finished and 3 or 25) then
+            elseif data.candyConfirmed and os.clock() - idle > 2 then
                 local exit = room and room:FindFirstChild("ExitZone", true)
                 if exit and exit:IsA("BasePart") then
                     X.state = "Traveling"
-                    note("Leaving house through ExitZone")
+                    note("Candy confirmed · leaving house")
                     humanoid:MoveTo(Vector3.new(exit.Position.X, root.Position.Y, exit.Position.Z))
                     waitFor(8, function() return not indoors() end)
                 else
-                    return false, "ExitZone not found in active house"
+                    return false, "Candy confirmed but ExitZone not found"
                 end
+                idle = os.clock()
+            elseif data.finished and not data.candyConfirmed then
+                if os.clock() - idle > 10 and os.clock() - lastHit > 10 then
+                    note("Scene finished · waiting for candy notification; staying inside")
+                    idle = os.clock()
+                end
+                task.wait(0.5)
+            elseif os.clock() - idle > 45 then
+                note("No candy confirmation yet · continuing house objectives")
                 idle = os.clock()
             else
                 task.wait(0.35)
@@ -7122,16 +7222,17 @@ local function buildChristmasDeliveries(ctx, page)
                     setActiveFeature("Auto Deliver Gifts", false)
                     return
                 end
-                note((success and "Completed: " or "Failed: ") .. tostring(message))
+                note((success and "Completed: " or "Attempt incomplete: ") .. tostring(message))
                 if not success then
-                    X.state = "Error"
-                    if X.conn then pcall(function() X.conn:Disconnect() end) X.conn = nil end
-                    restore()
-                    setActiveFeature("Auto Deliver Gifts", false)
-                    return
+                    if X.candyCleanup then pcall(X.candyCleanup) X.candyCleanup = nil end
+                    if mine ~= X.run then return end
+                    X.state = "Retrying"
+                    note("Delivery not counted · retrying the active house/chimney")
+                    task.wait(3)
+                else
+                    done += 1
+                    task.wait(3)
                 end
-                done += 1
-                task.wait(3)
             end
             if mine == X.run then
                 X.state = "Completed"
