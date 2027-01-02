@@ -29,7 +29,7 @@ UniverseId: 994732206. Current ScriptNow observation: the user's active Third Se
 
 - Farm extensions: Auto Farm Nearest/selected mob, boss selection and farming, mastery modes, chest collection, Stop When Rare Item and additional stop conditions.
 - Combat expansion: normal M1 only for the selected weapon is implemented. Fruit skill rotations, gun aim assistance, grouped mob pulling, hitbox expansion and forced impacts are not implemented.
-- Events: Christmas gift routes, gift box breaking/delivery, stockings, Candy Corn, Santa/Gacha and raid-chip flows.
+- Events: gift box breaking/delivery, stockings, Candy Corn, Santa/Gacha and raid-chip flows remain pending. Christmas Auto Deliver Gifts now has an isolated TEST integration for chimney entry, Ring, single-choice dialogue, enabled ProximityPrompt handling, enemy detection, native CombatController calls, low-health retreat and ExitZone exit. It does not claim support for all 41 house scripts.
 - Local settings still needing exact controller mapping: camera shake, damage numbers, ally effects, attack effects, reduced motion and black screen.
 - ESP collectible folders for berries/flowers must be confirmed when those collectibles are actually spawned in the current region.
 
@@ -66,3 +66,14 @@ All changes remain on `test/bf-module-migration`. UBG is preserved. The previous
 - Long-distance travel first climbs vertically, then crosses toward the destination at a cruise height of 85 studs above the destination's Y coordinate. It descends only near the destination, reducing time spent touching the sea.
 - This is local character movement, not server-side invulnerability. Water damage can still occur if the destination itself is in water or if the game applies a server-side sea damage check independent of collision.
 - Delta runtime verification is still required for the route height and collision restoration in each Sea.
+
+
+## Christmas Auto Deliver Gifts (TEST integration, 2027-01-02)
+- Added a dedicated Auto Deliver Gifts toggle and delivery-count slider inside the Blox Fruits Farm tab. The ScriptNow menu is not embedded.
+- Reads the live Christmas client module `Players.LocalPlayer.PlayerScripts.ChristmasLocal.ChimneyTravel` and uses its `COMMANDS` table; the `ChristmasEvent` remote and RoomRing/RoomHouse/RoomScene command names were confirmed in the live client source.
+- Chimney selection uses the `ChristmasChimneyMouth` tag and `Open=true`; entry, Ring, room dialogue, available gift prompts, enemy presence and `ExitZone` follow the supplied user's tested script flow.
+- Combat calls the game's `ReplicatedStorage.Controllers.CombatController:Attack(tool)` path rather than adding another manual RegisterAttack/RegisterHit sender. The method exists in the live CombatController source; successful combat inside each Christmas house has not yet been verified through this integration.
+- The movement routine is isolated and guarded against Auto Farm, Auto Boss, Chest Farm and manual Fly. Those toggles reject starting while gift delivery owns movement. Stop disconnects the room listener and restores the character's original collision values.
+- User-reported source-script test: one full delivery in Zioles house version 2. This is not a Delta validation of the Hub integration.
+- UNTESTED: multi-choice dialogue, Give Gift prompt activation, enemy combat through the native controller, North Pole travel, Stop mid-run, low-health retreat below 30%, and all other house variants. The North Pole route and low-health threshold remain provisional. Unknown house-specific objectives must not be assumed complete.
+- Known failure to preserve: an earlier Inspector attempt entered the house but Give Gift remained disabled. Do not treat a prompt activation as a successful delivery unless the game confirms exit/next delivery.
