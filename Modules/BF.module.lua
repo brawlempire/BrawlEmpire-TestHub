@@ -2069,10 +2069,46 @@ local function buildChristmasDeliveries(ctx, page)
         end
         table.clear(collide)
     end
+    local function inCutscene(character)
+        if not character then return false end
+        if character:GetAttribute("InCutscene") == true then return true end
+        local flag = character:FindFirstChild("InCutscene")
+        return flag ~= nil and flag:IsA("BoolValue") and flag.Value == true
+    end
+    -- Same Fast Attack sender as Auto Farm: RegisterAttack + SendHitsToServer.
+    -- Head validation is the same 60-stud hit range; no artificial body-size edits.
+    local function sendGiftFastHit(target, playerRoot, combo)
+        local executorEnv
+        if type(getrenv) == "function" then
+            local ok, result = pcall(getrenv)
+            if ok then executorEnv = result end
+        end
+        executorEnv = executorEnv or _G
+        local runtimeGlobals = type(executorEnv) == "table" and executorEnv._G
+        local sendHits = type(runtimeGlobals) == "table" and runtimeGlobals.SendHitsToServer
+        if type(sendHits) ~= "function" then return false, "SendHitsToServer unavailable" end
+        local modules = ReplicatedStorage:FindFirstChild("Modules")
+        local net = modules and modules:FindFirstChild("Net")
+        local registerAttack = net and net:FindFirstChild("RE/RegisterAttack")
+        if not registerAttack then return false, "RegisterAttack unavailable" end
+        local targetHumanoid = target and target:FindFirstChildOfClass("Humanoid")
+        local head = target and target:FindFirstChild("Head")
+        if not targetHumanoid or targetHumanoid.Health <= 0 or not head
+            or (head.Position - playerRoot.Position).Magnitude > 60 then
+            return false, "Target outside 60-stud hit range"
+        end
+        local ok, err = pcall(function()
+            registerAttack:FireServer(0.4, combo)
+            sendHits(head, {})
+        end)
+        if not ok then return false, tostring(err) end
+        return true
+    end
     function X.stop()
         X.run += 1
         X.state = "Idle"
         if X.conn then pcall(function() X.conn:Disconnect() end) X.conn = nil end
+        if X.bringConn then pcall(function() X.bringConn:Disconnect() end) X.bringConn = nil end
         local _, humanoid, root = parts()
         if humanoid and root then
             pcall(function()
@@ -2265,26 +2301,139 @@ local function buildChristmasDeliveries(ctx, page)
                 if not character:FindFirstChild("HasBuso") and comm then
                     task.spawn(function() pcall(function() comm:InvokeServer("Buso") end) end)
                 end
-                local fightStarted = os.clock()
-                while alive() and indoors() and enemy.Parent and enemyHumanoid.Health > 0 and os.clock() - fightStarted < 60 do
-                    if humanoid.Health < humanoid.MaxHealth * 0.3 then
+                local function houseTargets()
+                    local result = {}
+                    local folder = workspace:FindFirstChild("Enemies")
+                    local _, _, currentRoot = parts()
+                    if not folder or not currentRoot then return result end
+                    for _, model in ipairs(folder:GetChildren()) do
+                        local hum = model:FindFirstChildOfClass("Humanoid")
+                        local modelRoot = model:FindFirstChild("HumanoidRootPart")
+                        if hum and hum.Health > 0 and modelRoot
+                            and (modelRoot.Position - currentRoot.Position).Magnitude <= 200 then
+                            table.insert(result, model)
+                        end
+                    end
+                    return result
+                end
+                local originalMobState = setmetatable({}, { __mode = "k" })
+                local function stopBring()
+                    if X.bringConn then pcall(function() X.bringConn:Disconnect() end) X.bringConn = nil end
+                    for part, saved in pairs(originalMobState) do
+                        if part and part.Parent then
+                            pcall(function()
+                                part.CanCollide = saved.canCollide
+                                local mobHumanoid = saved.humanoid
+                                if mobHumanoid and mobHumanoid.Parent then
+                                    mobHumanoid.WalkSpeed = saved.walkSpeed
+                                    mobHumanoid.JumpPower = saved.jumpPower
+                                end
+                            end)
+                        end
+                    end
+                    table.clear(originalMobState)
+                end
+                local ownerCheck = isnetworkowner
+                if type(ownerCheck) == "function" then
+                    X.bringConn = RunService.Heartbeat:Connect(function()
+                        if not alive() or not indoors() then return end
+                        local targets = houseTargets()
+                        local anchorModel = targets[1]
+                        local anchorRoot = anchorModel and anchorModel:FindFirstChild("HumanoidRootPart")
+                        if not anchorRoot then return end
+                        local anchor = anchorRoot.Position
+                        for _, model in ipairs(targets) do
+                            local mobRoot = model:FindFirstChild("HumanoidRootPart")
+                            local mobHumanoid = model:FindFirstChildOfClass("Humanoid")
+                            if mobRoot and mobHumanoid then
+                                local near = (mobRoot.Position - anchor).Magnitude <= 300
+                                if near then
+                                    local okOwner, owns = pcall(ownerCheck, mobRoot)
+                                    if okOwner and owns then
+                                        if not originalMobState[mobRoot] then
+                                            originalMobState[mobRoot] = {
+                                                canCollide = mobRoot.CanCollide,
+                                                humanoid = mobHumanoid,
+                                                walkSpeed = mobHumanoid.WalkSpeed,
+                                                jumpPower = mobHumanoid.JumpPower,
+                                            }
+                                        end
+                                        pcall(function()
+                                            mobRoot.CFrame = CFrame.new(anchor)
+                                            mobRoot.AssemblyLinearVelocity = Vector3.zero
+                                            mobRoot.AssemblyAngularVelocity = Vector3.zero
+                                            mobRoot.CanCollide = false
+                                            mobHumanoid.WalkSpeed = 0
+                                            mobHumanoid.JumpPower = 0
+                                        end)
+                                    end
+                                end
+                            end
+                        end
+                    end)
+                else
+                    note("Bring Mob unavailable · isnetworkowner missing")
+                end
+                local fightStarted, lastDamageAt = os.clock(), os.clock()
+                local combo, targetIndex, lastHealthSum = 0, 0, nil
+                local lastNoDamageNotice = 0
+                while alive() and indoors() and os.clock() - fightStarted < 60 do
+                    local currentCharacter, currentHumanoid, currentRoot = parts()
+                    if not currentCharacter then break end
+                    if inCutscene(currentCharacter) then
+                        X.state = "Waiting"
+                        note("Waiting for InCutscene to finish before attacking")
+                        repeat task.wait(0.25) until not alive() or not indoors()
+                            or not inCutscene(player.Character)
+                        if not alive() or not indoors() then break end
+                        X.state = "Farming"
+                    end
+                    if currentHumanoid.Health < currentHumanoid.MaxHealth * 0.3 then
                         X.state = "Waiting"
                         note("Low health · retreating to heal")
-                        local safe = root.Position + Vector3.new(0, 80, 0)
-                        while alive() and indoors() and humanoid.Health < humanoid.MaxHealth * 0.7 do
+                        local safe = currentRoot.Position + Vector3.new(0, 80, 0)
+                        while alive() and indoors() and currentHumanoid.Health < currentHumanoid.MaxHealth * 0.7 do
                             step(safe, 150, RunService.Heartbeat:Wait())
                         end
                         restore()
                         note("Health recovered · returning to enemy")
                         X.state, fightStarted, started = "Farming", os.clock(), os.clock()
                     end
-                    step(enemyRoot.Position + Vector3.new(0, 7, 0), 100, RunService.Heartbeat:Wait())
-                    if os.clock() - lastHit > 0.35 then
+                    local targets = houseTargets()
+                    if #targets == 0 then break end
+                    local healthSum = 0
+                    for _, model in ipairs(targets) do
+                        local mobHumanoid = model:FindFirstChildOfClass("Humanoid")
+                        if mobHumanoid then healthSum += mobHumanoid.Health end
+                    end
+                    if lastHealthSum and healthSum < lastHealthSum then
+                        lastDamageAt = os.clock()
+                        note("Damage confirmed · nearby NPC HP " .. tostring(math.floor(healthSum)))
+                    end
+                    lastHealthSum = healthSum
+                    targetIndex = (targetIndex % #targets) + 1
+                    local target = targets[targetIndex]
+                    local targetRoot = target and target:FindFirstChild("HumanoidRootPart")
+                    if targetRoot then
+                        step(targetRoot.Position + Vector3.new(0, 7, 0), 100, RunService.Heartbeat:Wait())
+                    else
+                        task.wait(0.1)
+                    end
+                    if os.clock() - lastHit >= 0.35 then
                         lastHit = os.clock()
-                        local attackOk, attackErr = pcall(function() combat:Attack(tool) end)
-                        if not attackOk then note("Native attack error: " .. tostring(attackErr)) end
+                        combo = combo % 4 + 1
+                        local sent, sendError = sendGiftFastHit(target, currentRoot, combo)
+                        if not sent and os.clock() - lastNoDamageNotice > 3 then
+                            note("Fast Attack unavailable · " .. tostring(sendError))
+                            lastNoDamageNotice = os.clock()
+                        end
+                    end
+                    if os.clock() - lastDamageAt > 4 and os.clock() - lastNoDamageNotice > 3 then
+                        note("Fast Attack active · waiting for server damage confirmation")
+                        lastNoDamageNotice = os.clock()
                     end
                 end
+                stopBring()
                 restore()
                 idle = os.clock()
             elseif activeDialogue then
