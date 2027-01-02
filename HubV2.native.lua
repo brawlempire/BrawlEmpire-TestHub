@@ -6872,12 +6872,14 @@ local function buildChristmasDeliveries(ctx, page)
         X.last = data
         X.candyCleanup = watchCandy(data)
         if X.conn then X.conn:Disconnect() end
-        X.conn = remote.OnClientEvent:Connect(function(a, b, c, d, e, f)
+        X.conn = remote.OnClientEvent:Connect(function(a, ...)
+            local args = { ... }
+            local b, c = args[1], args[2]
             if a == commands.House then
                 data.house = tostring(b)
                 data.scene = tostring(b)
                 data.sceneAction = tostring(c or "")
-                data.sceneArgs = { d, e, f }
+                data.sceneArgs = args
                 houseLabel.Text = data.scene .. (data.sceneAction ~= "" and (" · " .. data.sceneAction) or "")
                 if not data.sceneAnnounced then
                     data.sceneAnnounced = true
