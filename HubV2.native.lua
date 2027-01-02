@@ -6790,7 +6790,7 @@ local function buildChristmasDeliveries(ctx, page)
             restore()
         end
         if X.candyCleanup then pcall(X.candyCleanup) X.candyCleanup = nil end
-        local data = { house = "?", ring = 1, rung = false, finished = false, candyConfirmed = false }
+        local data = { house = "?", ring = 1, rung = false, ringAttemptAt = 0, finished = false, candyConfirmed = false }
         X.last = data
         X.candyCleanup = watchCandy(data)
         if X.conn then X.conn:Disconnect() end
@@ -6799,7 +6799,7 @@ local function buildChristmasDeliveries(ctx, page)
                 data.house = tostring(b)
                 houseLabel.Text = data.house
             elseif a == commands.Scene and b == "Ring" then
-                data.ring, data.rung = tonumber(c) or 1, false
+                data.ring, data.rung, data.ringAttemptAt = tonumber(c) or 1, false, 0
             elseif a == commands.Scene and b == "Finish" then
                 data.finished = true
                 note("Scene finished · preparing ExitZone")
@@ -7162,14 +7162,15 @@ local function buildChristmasDeliveries(ctx, page)
                 fire(prompt)
                 task.wait(2)
                 idle = os.clock()
-            elseif hint and not data.rung then
+            elseif hint and (not data.rung or os.clock() - (data.ringAttemptAt or 0) > 5) then
                 X.state = "Waiting"
                 humanoid:MoveTo(Vector3.new(hint.Position.X, root.Position.Y, hint.Position.Z))
-                task.wait(2)
+                task.wait(1)
                 data.rung = true
-                note("House " .. data.house .. " · Ring " .. tostring(data.ring))
+                data.ringAttemptAt = os.clock()
+                note("House " .. data.house .. " · Ring " .. tostring(data.ring) .. " · sending/retrying")
                 remote:FireServer(commands.Ring, data.ring)
-                task.wait(2)
+                task.wait(1)
                 idle = os.clock()
             elseif data.candyConfirmed and os.clock() - idle > 2 then
                 local exit = room and room:FindFirstChild("ExitZone", true)
