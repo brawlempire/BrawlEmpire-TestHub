@@ -2225,10 +2225,10 @@ local function buildChristmasDeliveries(ctx, page)
         end
         if not destructive or not room or not root then return nil end
         local ignored = {
-            the=true, and=true, with=true, from=true, this=true, that=true, your=true,
-            break=true, destroy=true, smash=true, crack=true, shatter=true, hit=true,
-            attack=true, damage=true, rompa=true, romper=true, destruye=true, golpea=true,
-            butler=true, guard=true, host=true, npc=true, enemy=true, object=true
+            ["the"]=true, ["and"]=true, ["with"]=true, ["from"]=true, ["this"]=true, ["that"]=true, ["your"]=true,
+            ["break"]=true, ["destroy"]=true, ["smash"]=true, ["crack"]=true, ["shatter"]=true, ["hit"]=true,
+            ["attack"]=true, ["damage"]=true, ["rompa"]=true, ["romper"]=true, ["destruye"]=true, ["golpea"]=true,
+            ["butler"]=true, ["guard"]=true, ["host"]=true, ["npc"]=true, ["enemy"]=true, ["object"]=true
         }
         local words = {}
         for word in textValue:gmatch("[%w']+") do
