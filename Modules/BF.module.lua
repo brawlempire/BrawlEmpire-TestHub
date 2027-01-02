@@ -2181,12 +2181,15 @@ local function buildChristmasDeliveries(ctx, page)
         end)
 
         if not indoors() then
+            local attemptedMouths = setmetatable({}, { __mode = "k" })
             local function nearestOpenMouth()
                 local _, _, root = parts()
+                if not root then return nil end
                 local best, bestDistance
                 for _, item in ipairs(CollectionService:GetTagged("ChristmasChimneyMouth")) do
                     local mouth = item:IsA("BasePart") and item or item:FindFirstChildWhichIsA("BasePart")
-                    if mouth and mouth:IsDescendantOf(workspace) and item:GetAttribute("Open") == true then
+                    if mouth and mouth:IsDescendantOf(workspace) and item:GetAttribute("Open") == true
+                        and not attemptedMouths[mouth] then
                         local distance = (mouth.Position - root.Position).Magnitude
                         if not bestDistance or distance < bestDistance then best, bestDistance = mouth, distance end
                     end
@@ -2205,33 +2208,47 @@ local function buildChristmasDeliveries(ctx, page)
                 if not alive() then return false, "Stopped during North Pole travel" end
                 glide(Vector3.new(-1042, 60, -14500), 150)
                 if not alive() then return false, "Stopped during North Pole travel" end
-
-                -- Chimneys open on a cycle. Stay active and keep scanning instead of
-                -- treating a temporarily closed set as a failed delivery.
-                local lastNotice = 0
-                while alive() and not mouth do
-                    mouth = nearestOpenMouth()
-                    if not mouth then
-                        X.state = "Waiting"
-                        if os.clock() - lastNotice >= 15 then
-                            note("Waiting for an open chimney · scanning again")
-                            lastNotice = os.clock()
-                        end
-                        task.wait(2)
-                    end
-                end
-                if not alive() then return false, "Stopped while waiting for an open chimney" end
             end
-            X.state = "Traveling"
-            note("Entering open chimney")
-            local _, _, root = parts()
-            local base = mouth.Position - Vector3.new(0, mouth.Size.Y / 2, 0)
-            local top = math.max(base.Y + 25, root.Position.Y)
-            glide(Vector3.new(root.Position.X, top, root.Position.Z), 120)
-            glide(Vector3.new(base.X, base.Y + 20, base.Z), 120)
-            glide(base + Vector3.new(0, 18, 0), 80)
-            if not waitFor(8, indoors) then return false, "Did not enter the house" end
-            task.wait(2)
+
+            -- A chimney can report Open=true without successfully assigning a house.
+            -- Try another open mouth; if every current mouth failed, clear the attempt
+            -- set after a short cycle and scan again. Only Stop cancels this loop.
+            local lastNotice, lastReset = 0, os.clock()
+            while alive() and not indoors() do
+                mouth = nearestOpenMouth()
+                if not mouth then
+                    if os.clock() - lastReset >= 12 then
+                        table.clear(attemptedMouths)
+                        lastReset = os.clock()
+                    end
+                    X.state = "Waiting"
+                    if os.clock() - lastNotice >= 15 then
+                        note("No usable house yet · scanning other chimneys")
+                        lastNotice = os.clock()
+                    end
+                    task.wait(2)
+                else
+                    attemptedMouths[mouth] = true
+                    X.state = "Traveling"
+                    note("Trying another open chimney")
+                    local _, _, root = parts()
+                    if not root then return false, "Character unavailable while entering chimney" end
+                    local base = mouth.Position - Vector3.new(0, mouth.Size.Y / 2, 0)
+                    local top = math.max(base.Y + 25, root.Position.Y)
+                    glide(Vector3.new(root.Position.X, top, root.Position.Z), 120)
+                    glide(Vector3.new(base.X, base.Y + 20, base.Z), 120)
+                    glide(base + Vector3.new(0, 18, 0), 80)
+                    if waitFor(8, indoors) then
+                        note("House entered · continuing delivery")
+                        task.wait(2)
+                        break
+                    end
+                    restore()
+                    note("Chimney did not create a house · switching chimney")
+                    task.wait(0.5)
+                end
+            end
+            if not alive() then return false, "Stopped while searching for a usable chimney" end
         end
 
         local started, idle, lastHit, warned = os.clock(), os.clock(), 0, false
