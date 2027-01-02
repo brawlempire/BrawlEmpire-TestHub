@@ -4,6 +4,7 @@ on:
   push:
     branches:
       - test/bf-module-migration
+      - test/bf-auto-deliver-gifts
       - test/startup-asset-preload
     paths:
       - "tools/build_hubv2.py"
