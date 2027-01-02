@@ -1,12 +1,15 @@
 name: Build Hub V2 Native
+# Rebuild native artifact after the Christmas chimney retry change.
 
 on:
   push:
     branches:
       - test/bf-module-migration
+      - test/bf-auto-deliver-gifts
       - test/startup-asset-preload
     paths:
       - "tools/build_hubv2.py"
+      - "testhub.lua"
       - "Modules/UI/**"
       - "Modules/BF.module.lua"
       - "Modules/UntitledBoxing.module.lua"

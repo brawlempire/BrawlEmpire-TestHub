@@ -29,7 +29,7 @@ UniverseId: 994732206. Current ScriptNow observation: the user's active Third Se
 
 - Farm extensions: Auto Farm Nearest/selected mob, boss selection and farming, mastery modes, chest collection, Stop When Rare Item and additional stop conditions.
 - Combat expansion: normal M1 only for the selected weapon is implemented. Fruit skill rotations, gun aim assistance, grouped mob pulling, hitbox expansion and forced impacts are not implemented.
-- Events: Christmas gift routes, gift box breaking/delivery, stockings, Candy Corn, Santa/Gacha and raid-chip flows.
+- Events: gift box breaking/delivery, stockings, Candy Corn, Santa/Gacha and raid-chip flows remain pending. Christmas Auto Deliver Gifts now has an isolated TEST integration for chimney entry, Ring, scene/objective tracking, objective-matched prompts and breakable props, enemy combat, low-health retreat and candy-confirmed ExitZone exit. Scene-specific Delta validation is still required; it does not claim every one of the 41 house scripts is proven.
 - Local settings still needing exact controller mapping: camera shake, damage numbers, ally effects, attack effects, reduced motion and black screen.
 - ESP collectible folders for berries/flowers must be confirmed when those collectibles are actually spawned in the current region.
 
@@ -37,7 +37,7 @@ UniverseId: 994732206. Current ScriptNow observation: the user's active Third Se
 
 No silent aim, aimbot, PvP target selection or anti-cheat bypass/tampering. Do not assume undocumented remote arguments. No purchases, trades, fruit eating, reward claims or other irreversible actions without a separate explicit test approval.
 
-All changes remain on `test/bf-module-migration`. UBG is preserved. The previous RCU branch remains intact as a rollback/archive.
+All changes remain isolated on `test/bf-auto-deliver-gifts` targeting `test/bf-module-migration`; no merge or deployment was performed. UBG is preserved. The previous RCU branch remains intact as a rollback/archive.
 
 
 ## Sea detection and repeatable quest rewards
@@ -66,3 +66,14 @@ All changes remain on `test/bf-module-migration`. UBG is preserved. The previous
 - Long-distance travel first climbs vertically, then crosses toward the destination at a cruise height of 85 studs above the destination's Y coordinate. It descends only near the destination, reducing time spent touching the sea.
 - This is local character movement, not server-side invulnerability. Water damage can still occur if the destination itself is in water or if the game applies a server-side sea damage check independent of collision.
 - Delta runtime verification is still required for the route height and collision restoration in each Sea.
+
+
+## Christmas Auto Deliver Gifts (TEST integration, 2027-01-02)
+- Added a dedicated Auto Deliver Gifts toggle and delivery-count slider inside the Blox Fruits Farm tab. The ScriptNow menu is not embedded.
+- Reads the live Christmas client module `Players.LocalPlayer.PlayerScripts.ChristmasLocal.ChimneyTravel` and uses its `COMMANDS` table; the `ChristmasEvent` remote and RoomRing/RoomHouse/RoomScene command names were confirmed in the live client source. It captures the full RoomHouse scene/action payload and RoomScene Objective text dynamically, so scene names such as `Snowmen` are not restricted to a hard-coded list.
+- Chimney selection uses the `ChristmasChimneyMouth` tag and `Open=true`; entry, Ring, room dialogue, enabled gift prompts, enemy presence and `ExitZone` follow the live client flow. Prompt selection scores against the active objective, and break/destroy objectives can select a matching nearby prop.
+- Chimney enemy combat uses the same Fast Attack sender as Auto Farm (`RE/RegisterAttack` + `SendHitsToServer`) with the same 60-stud Head validation, and falls back to `CombatController:Attack(tool)` at close range. This is not a physical hitbox expansion.
+- The movement routine is isolated and guarded against Auto Farm, Auto Boss, Chest Farm and manual Fly. Those toggles reject starting while gift delivery owns movement. Stop disconnects the room listener and restores the character's original collision values.
+- User-reported source-script test: one full delivery in Zioles house version 2. This is not a Delta validation of the Hub integration.
+- UNTESTED: each distinct scene variant in Delta, multi-choice dialogue, Give Gift prompt activation, enemy damage confirmation, RichMan vase destruction/unlocking the host prompt, North Pole travel, Stop mid-run and low-health retreat below 30%. The live client exposes many HouseFx scene handlers (including RichMan and Snowmen); the automation now captures their dynamic scene names/objectives and has a RichMan/Ming-vase handler plus a generic objective resolver, but that does not replace per-scene Delta validation. Unknown or unresolved objectives must never be counted as completed.
+- Known failure to preserve: an earlier Inspector attempt entered the house but Give Gift remained disabled. Do not treat a prompt activation as a successful delivery unless the game confirms exit/next delivery.

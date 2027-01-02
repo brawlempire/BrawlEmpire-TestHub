@@ -1,10 +1,11 @@
+# TEST build note: rebuild native artifact when the shared touch-scrolling core changes.
 # Reproducible Hub V2 native builder. Run from the repository root with lupa==2.4 installed.
 # Rebuild checkpoint: dashboard labels and Blox Fruits sidebar are part of the generated artifact.
 import re
 import subprocess
 import lupa.lua54 as L
 
-HUB = "c100df51d74668db9c612c4b731b62eb90e887e3"
+HUB = "d54b9d24564e97fa1a418e337af00f425fd3e02e"
 HUB_V2 = "a27566029ac0e4462dfb959126370409a25f5191"
 UI = "HEAD"
 UBG = "651c2bd0d9c0937a2524b403e580b02ddeeb353c"

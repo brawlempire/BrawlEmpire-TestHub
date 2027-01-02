@@ -1020,6 +1020,10 @@ local function buildFarmRoute(ctx, page)
     end
 
     ui.toggle(left, "Auto Farm Level / Beli", "Automatically farms repeatable NPC quests using the integrated combat and group controller.", false, function(value)
+        if value and activeFeatureStates["Auto Deliver Gifts"] then
+            ctx.notify("Auto Farm", "Stop Auto Deliver Gifts before starting Auto Farm.", "Warning")
+            return
+        end
         setFarm(value)
         setActiveFeature("Auto Farm", value)
     end, "swords")
@@ -1385,6 +1389,10 @@ local function buildBossFarm(ctx, page)
     ui.dropdown(left, "Select Boss", { "Todos", table.unpack(BOSSES) }, function(value) selected, currentBoss, anchor = value, nil, nil end)
     ui.dropdown(left, "Weapon", { "Melee", "Sword" }, function(value) weapon = value end)
     ui.toggle(left, "Auto Boss", "Automatically locates and fights the selected boss using its integrated combat and positioning controller.", false, function(value)
+        if value and activeFeatureStates["Auto Deliver Gifts"] then
+            ctx.notify("Auto Boss", "Stop Auto Deliver Gifts before starting Auto Boss.", "Warning")
+            return
+        end
         state.boss, missingSince = value, nil
         state.fast = value
         setBring(value)
@@ -1398,6 +1406,10 @@ local function buildBossFarm(ctx, page)
     end, "crown")
     ui.toggle(utilities, "Auto Quest", "Accept the matching boss quest when no quest is already active.", false, function(value) state.quest = value end, "scroll-text")
     ui.toggle(utilities, "Chest Farm", "Move to nearby loaded chests and continue scanning for the next one.", false, function(value)
+        if value and activeFeatureStates["Auto Deliver Gifts"] then
+            ctx.notify("Chest Farm", "Stop Auto Deliver Gifts before starting Chest Farm.", "Warning")
+            return
+        end
         state.chest = value
         if value then start() end
         setActiveFeature("Chest Farm", value)
@@ -1892,6 +1904,10 @@ local function buildSystem(ctx, page)
         ctx.save()
     end)
     ui.toggle(left, "Fly", "Local character flight; use movement controls and jump to rise.", false, function(value)
+        if value and activeFeatureStates["Auto Deliver Gifts"] then
+            ctx.notify("Fly", "Stop Auto Deliver Gifts before starting manual Fly.", "Warning")
+            return
+        end
         setActiveFeature("Fly", value)
         if value then startFly() else stopFly() end
     end, "wind")
@@ -1988,6 +2004,839 @@ local function buildSystem(ctx, page)
     end)
 end
 
+
+-- TEST Christmas automation. Isolated from the existing farm and boss controllers.
+local function buildChristmasDeliveries(ctx, page)
+    local ui = ctx.ui
+    local left = ui.section(page.left, "Christmas Deliveries", "package")
+    local right = ui.section(page.right, "Delivery Status", "package")
+    local status = ui.info(left, "Status", "Idle", "activity")
+    local detail = ui.info(right, "Current step", "Waiting to start", "info")
+    local houseLabel = ui.info(right, "House", "—", "home")
+    local count = tonumber(ctx.settings.christmasDeliveryCount) or 1
+    count = math.clamp(math.floor(count), 1, 41)
+    ui.slider(left, "Deliveries", 1, 41, count, function(value)
+        count = math.clamp(math.floor(value), 1, 41)
+        ctx.settings.christmasDeliveryCount = count
+        ctx.save()
+    end, "package")
+
+    local RunService = game:GetService("RunService")
+    local CollectionService = game:GetService("CollectionService")
+    local ReplicatedStorage = game:GetService("ReplicatedStorage")
+    local VirtualInputManager = game:GetService("VirtualInputManager")
+    local GuiService = game:GetService("GuiService")
+    local env = (getgenv and getgenv()) or _G
+    local X = { state = "Idle", run = 0, log = {}, conn = nil }
+    local collide = {}
+    local playerScripts = player:FindFirstChild("PlayerScripts")
+    local christmasLocal = playerScripts and playerScripts:FindFirstChild("ChristmasLocal")
+    local travelModule = christmasLocal and christmasLocal:FindFirstChild("ChimneyTravel")
+    local remoteFolder = ReplicatedStorage:FindFirstChild("Remotes")
+    local remote = remoteFolder and remoteFolder:FindFirstChild("ChristmasEvent")
+    local dialogueModule = ReplicatedStorage:FindFirstChild("DialogueController")
+    local commands, dialogue
+    local moduleOk, moduleValue = pcall(function()
+        assert(travelModule, "ChristmasLocal.ChimneyTravel missing")
+        return require(travelModule)
+    end)
+    if moduleOk and type(moduleValue) == "table" then commands = moduleValue.COMMANDS end
+    local dialogueOk, dialogueValue = pcall(function()
+        assert(dialogueModule, "DialogueController missing")
+        return require(dialogueModule)
+    end)
+    if dialogueOk and type(dialogueValue) == "table" then dialogue = dialogueValue end
+
+    local function note(message)
+        table.insert(X.log, tostring(message))
+        if #X.log > 12 then table.remove(X.log, 1) end
+        detail.Text = tostring(message)
+        status.Text = X.state
+    end
+    -- A delivery is successful only after a NEW candy notification appears.
+    -- Existing notifications are deliberately ignored when a house attempt starts.
+    local function watchCandy(data)
+        local gui = player:FindFirstChild("PlayerGui")
+        local stack = gui and gui:FindFirstChild("NotificationStack", true)
+        local connections, hooked = {}, {}
+        if not stack then
+            note("Candy confirmation feed unavailable · delivery will not be counted")
+            return function() end
+        end
+        local function inspect(object, isNew)
+            if not (object:IsA("TextLabel") or object:IsA("TextButton")) or hooked[object] then return end
+            hooked[object] = true
+            local function check()
+                if data.candyConfirmed then return end
+                local textValue = string.lower(tostring(object.Text or ""))
+                textValue = string.gsub(textValue, "<[^>]->", " ")
+                local spanish = string.find(textValue, "obtuviste", 1, true)
+                    and string.find(textValue, "caramelo", 1, true)
+                local english = (string.find(textValue, "you got", 1, true)
+                    or string.find(textValue, "obtained", 1, true))
+                    and string.find(textValue, "candy", 1, true)
+                if spanish or english then
+                    data.candyConfirmed = true
+                    data.candyText = textValue
+                    note("Candy received · delivery confirmed")
+                end
+            end
+            table.insert(connections, object:GetPropertyChangedSignal("Text"):Connect(check))
+            if isNew then task.defer(check) end
+        end
+        for _, object in ipairs(stack:GetDescendants()) do inspect(object, false) end
+        table.insert(connections, stack.DescendantAdded:Connect(function(object) inspect(object, true) end))
+        return function()
+            for _, connection in ipairs(connections) do pcall(function() connection:Disconnect() end) end
+            table.clear(connections)
+        end
+    end
+    local function parts()
+        local character = player.Character
+        local humanoid = character and character:FindFirstChildOfClass("Humanoid")
+        local root = character and character:FindFirstChild("HumanoidRootPart")
+        if humanoid and root and humanoid.Health > 0 then return character, humanoid, root end
+    end
+    local function indoors()
+        local _, _, root = parts()
+        return root ~= nil and root.Position.Y < -4000
+    end
+    local function restore()
+        for part, original in pairs(collide) do
+            if part and part.Parent then pcall(function() part.CanCollide = original end) end
+        end
+        table.clear(collide)
+    end
+    local function inCutscene(character)
+        if not character then return false end
+        if character:GetAttribute("InCutscene") == true then return true end
+        local flag = character:FindFirstChild("InCutscene")
+        return flag ~= nil and flag:IsA("BoolValue") and flag.Value == true
+    end
+    -- Same Fast Attack sender as Auto Farm: RegisterAttack + SendHitsToServer.
+    -- Head validation is the same 60-stud hit range; no artificial body-size edits.
+    local function sendGiftFastHit(target, playerRoot, combo)
+        local executorEnv
+        if type(getrenv) == "function" then
+            local ok, result = pcall(getrenv)
+            if ok then executorEnv = result end
+        end
+        executorEnv = executorEnv or _G
+        local runtimeGlobals = type(executorEnv) == "table" and executorEnv._G
+        local sendHits = type(runtimeGlobals) == "table" and runtimeGlobals.SendHitsToServer
+        if type(sendHits) ~= "function" then return false, "SendHitsToServer unavailable" end
+        local modules = ReplicatedStorage:FindFirstChild("Modules")
+        local net = modules and modules:FindFirstChild("Net")
+        local registerAttack = net and net:FindFirstChild("RE/RegisterAttack")
+        if not registerAttack then return false, "RegisterAttack unavailable" end
+        local targetHumanoid = target and target:FindFirstChildOfClass("Humanoid")
+        local head = target and target:FindFirstChild("Head")
+        if not targetHumanoid or targetHumanoid.Health <= 0 or not head
+            or (head.Position - playerRoot.Position).Magnitude > 60 then
+            return false, "Target outside 60-stud hit range"
+        end
+        local ok, err = pcall(function()
+            registerAttack:FireServer(0.4, combo)
+            sendHits(head, {})
+        end)
+        if not ok then return false, tostring(err) end
+        return true
+    end
+    function X.stop()
+        X.run += 1
+        X.state = "Idle"
+        if X.conn then pcall(function() X.conn:Disconnect() end) X.conn = nil end
+        if X.candyCleanup then pcall(X.candyCleanup) X.candyCleanup = nil end
+        if X.bringConn then pcall(function() X.bringConn:Disconnect() end) X.bringConn = nil end
+        local _, humanoid, root = parts()
+        if humanoid and root then
+            pcall(function()
+                humanoid:MoveTo(root.Position)
+                humanoid:Move(Vector3.zero, false)
+                root.AssemblyLinearVelocity = Vector3.zero
+            end)
+        end
+        restore()
+        status.Text = "Idle"
+        detail.Text = "Stopped; character collision restored"
+        setActiveFeature("Auto Deliver Gifts", false)
+    end
+    local function step(goal, speed, dt)
+        local character, _, root = parts()
+        if not character then return 0 end
+        for _, part in ipairs(character:GetDescendants()) do
+            if part:IsA("BasePart") then
+                if collide[part] == nil then collide[part] = part.CanCollide end
+                if part.CanCollide then part.CanCollide = false end
+            end
+        end
+        local delta = goal - root.Position
+        root.AssemblyLinearVelocity = Vector3.zero
+        if delta.Magnitude > 0.5 then
+            root.CFrame = root.CFrame.Rotation + (root.Position + delta.Unit * math.min(delta.Magnitude, speed * math.min(dt, 0.1)))
+        end
+        return delta.Magnitude
+    end
+    local function tap(gui)
+        if not gui or not gui.Parent then return false end
+        local point = gui.AbsolutePosition + gui.AbsoluteSize / 2 + GuiService:GetGuiInset()
+        VirtualInputManager:SendMouseButtonEvent(point.X, point.Y, 0, true, game, 0)
+        task.wait(0.08)
+        VirtualInputManager:SendMouseButtonEvent(point.X, point.Y, 0, false, game, 0)
+        return true
+    end
+    -- RichMan is a distinct house scene: the Butler guards the host until the
+    -- Ming vase is broken. Resolve that prop before waiting for the host prompt.
+    local function findRichManVase(room)
+        if not room then return nil end
+        local _, _, root = parts()
+        local best, bestDistance
+        for _, object in ipairs(room:GetDescendants()) do
+            local objectName = string.lower(tostring(object.Name))
+            if (objectName == "ming" or objectName == "vase" or string.find(objectName, "ming vase", 1, true))
+                and (object:IsA("Model") or object:IsA("BasePart")) then
+                local part = object:IsA("BasePart") and object or object:FindFirstChildWhichIsA("BasePart", true)
+                if part and part:IsDescendantOf(room) then
+                    local distance = root and (part.Position - root.Position).Magnitude or math.huge
+                    if distance <= 120 and (not bestDistance or distance < bestDistance) then
+                        best, bestDistance = object, distance
+                    end
+                end
+            end
+        end
+        return best
+    end
+    local function objectivePromptScore(prompt, objective)
+        local promptText = string.lower(tostring(prompt.ActionText) .. " " .. tostring(prompt.Name) .. " " .. tostring(prompt.ObjectText))
+        local score = 0
+        if string.find(promptText, "gift", 1, true) or string.find(promptText, "regalo", 1, true) then score += 8 end
+        for word in string.lower(tostring(objective or "")):gmatch("[%w']+") do
+            if #word >= 4 and string.find(promptText, word, 1, true) then score += 4 end
+        end
+        if string.find(promptText, "talk", 1, true) or string.find(promptText, "interact", 1, true)
+            or string.find(promptText, "speak", 1, true) then score += 2 end
+        return score
+    end
+    local function findObjectiveProp(room, objective, root)
+        local textValue = string.lower(tostring(objective or ""))
+        local destructive = false
+        for _, verb in ipairs({ "break", "destroy", "smash", "crack", "shatter", "hit", "attack", "damage", "rompe", "romper", "destruye", "golpea" }) do
+            if string.find(textValue, verb, 1, true) then destructive = true break end
+        end
+        if not destructive or not room or not root then return nil end
+        local ignored = {
+            ["the"]=true, ["and"]=true, ["with"]=true, ["from"]=true, ["this"]=true, ["that"]=true, ["your"]=true,
+            ["break"]=true, ["destroy"]=true, ["smash"]=true, ["crack"]=true, ["shatter"]=true, ["hit"]=true,
+            ["attack"]=true, ["damage"]=true, ["rompa"]=true, ["romper"]=true, ["destruye"]=true, ["golpea"]=true,
+            ["butler"]=true, ["guard"]=true, ["host"]=true, ["npc"]=true, ["enemy"]=true, ["object"]=true
+        }
+        local words = {}
+        for word in textValue:gmatch("[%w']+") do
+            if #word >= 4 and not ignored[word] then table.insert(words, word) end
+        end
+        local best, bestScore, bestDistance
+        for _, object in ipairs(room:GetDescendants()) do
+            if object:IsA("Model") or object:IsA("BasePart") then
+                local name = string.lower(tostring(object.Name))
+                local isCharacter = object:IsA("Model") and object:FindFirstChildOfClass("Humanoid") ~= nil
+                if not isCharacter and name ~= "part" and name ~= "meshpart" and name ~= "handle" then
+                    local score = 0
+                    for _, word in ipairs(words) do
+                        if string.find(name, word, 1, true) then score += 3 end
+                    end
+                    if score > 0 then
+                        local part = object:IsA("BasePart") and object or object:FindFirstChildWhichIsA("BasePart", true)
+                        if part then
+                            local distance = (part.Position - root.Position).Magnitude
+                            if distance <= 120 and (not bestScore or score > bestScore or (score == bestScore and distance < bestDistance)) then
+                                best, bestScore, bestDistance = object, score, distance
+                            end
+                        end
+                    end
+                end
+            end
+        end
+        return best
+    end
+    local function deliverOne(mine)
+        local function alive()
+            return mine == X.run and parts() ~= nil
+        end
+        local function waitFor(seconds, check)
+            local started = os.clock()
+            while alive() and os.clock() - started < seconds do
+                local result = check()
+                if result then return result end
+                task.wait(0.2)
+            end
+        end
+        local function glide(goal, speed)
+            local started = os.clock()
+            while alive() and os.clock() - started < 60 do
+                if step(goal, speed, RunService.Heartbeat:Wait()) < 1.5 then break end
+            end
+            restore()
+        end
+        if X.candyCleanup then pcall(X.candyCleanup) X.candyCleanup = nil end
+        local data = {
+            house = "?", scene = "Unknown", sceneAction = "", sceneArgs = {},
+            objective = "", objectiveChangedAt = 0, sceneAnnounced = false,
+            vaseDone = false, vaseLastAttack = 0, vaseRetryAt = 0, vaseNoticeAt = 0,
+            ring = 1, rung = false, ringAttemptAt = 0, finished = false, candyConfirmed = false
+        }
+        X.last = data
+        X.candyCleanup = watchCandy(data)
+        if X.conn then X.conn:Disconnect() end
+        X.conn = remote.OnClientEvent:Connect(function(a, ...)
+            local args = { ... }
+            local b, c = args[1], args[2]
+            if a == commands.House then
+                data.house = tostring(b)
+                data.scene = tostring(b)
+                data.sceneAction = tostring(c or "")
+                data.sceneArgs = args
+                houseLabel.Text = data.scene .. (data.sceneAction ~= "" and (" · " .. data.sceneAction) or "")
+                if not data.sceneAnnounced then
+                    data.sceneAnnounced = true
+                    note("Detected Christmas scene · " .. data.scene)
+                end
+            elseif a == commands.Scene and b == "Objective" then
+                data.objective = tostring(c or "")
+                data.objectiveChangedAt = os.clock()
+                if data.objective ~= "" then note("Objective · " .. data.objective) end
+            elseif a == commands.Scene and b == "Ring" then
+                data.ring, data.rung, data.ringAttemptAt = tonumber(c) or 1, false, 0
+            elseif a == commands.Scene and b == "Finish" then
+                data.finished = true
+                note("Scene finished · waiting for candy confirmation")
+            end
+        end)
+
+        if not indoors() then
+            local attemptedMouths = setmetatable({}, { __mode = "k" })
+            local function nearestOpenMouth()
+                local _, _, root = parts()
+                if not root then return nil end
+                local best, bestDistance
+                for _, item in ipairs(CollectionService:GetTagged("ChristmasChimneyMouth")) do
+                    local mouth = item:IsA("BasePart") and item or item:FindFirstChildWhichIsA("BasePart")
+                    if mouth and mouth:IsDescendantOf(workspace) and item:GetAttribute("Open") == true
+                        and not attemptedMouths[mouth] then
+                        local distance = (mouth.Position - root.Position).Magnitude
+                        if not bestDistance or distance < bestDistance then best, bestDistance = mouth, distance end
+                    end
+                end
+                if bestDistance and bestDistance < 800 then return best end
+            end
+            local mouth = nearestOpenMouth()
+            if not mouth then
+                X.state = "Traveling"
+                note("No open chimney nearby · moving to North Pole")
+                local _, _, root = parts()
+                if not root then return false, "Character unavailable before North Pole travel" end
+                glide(Vector3.new(root.Position.X, 250, root.Position.Z), 300)
+                if not alive() then return false, "Stopped during North Pole travel" end
+                glide(Vector3.new(-1042, 250, -14500), 300)
+                if not alive() then return false, "Stopped during North Pole travel" end
+                glide(Vector3.new(-1042, 60, -14500), 150)
+                if not alive() then return false, "Stopped during North Pole travel" end
+            end
+
+            -- A chimney can report Open=true without successfully assigning a house.
+            -- Try another open mouth; if every current mouth failed, clear the attempt
+            -- set after a short cycle and scan again. Only Stop cancels this loop.
+            local lastNotice, lastReset = 0, os.clock()
+            while alive() and not indoors() do
+                mouth = nearestOpenMouth()
+                if not mouth then
+                    if os.clock() - lastReset >= 12 then
+                        table.clear(attemptedMouths)
+                        lastReset = os.clock()
+                    end
+                    X.state = "Waiting"
+                    if os.clock() - lastNotice >= 15 then
+                        note("No usable house yet · scanning other chimneys")
+                        lastNotice = os.clock()
+                    end
+                    task.wait(2)
+                else
+                    attemptedMouths[mouth] = true
+                    X.state = "Traveling"
+                    note("Trying another open chimney")
+                    local _, _, root = parts()
+                    if not root then return false, "Character unavailable while entering chimney" end
+                    local base = mouth.Position - Vector3.new(0, mouth.Size.Y / 2, 0)
+                    local top = math.max(base.Y + 25, root.Position.Y)
+                    glide(Vector3.new(root.Position.X, top, root.Position.Z), 120)
+                    glide(Vector3.new(base.X, base.Y + 20, base.Z), 120)
+                    glide(base + Vector3.new(0, 18, 0), 80)
+                    if waitFor(8, indoors) then
+                        note("House entered · continuing delivery")
+                        task.wait(2)
+                        break
+                    end
+                    restore()
+                    note("Chimney did not create a house · switching chimney")
+                    task.wait(0.5)
+                end
+            end
+            if not alive() then return false, "Stopped while searching for a usable chimney" end
+        end
+
+        local started, idle, lastHit, warned = os.clock(), os.clock(), 0, false
+        while alive() and os.clock() - started < 240 do
+            if not indoors() then
+                if data.candyConfirmed then
+                    if X.candyCleanup then pcall(X.candyCleanup) X.candyCleanup = nil end
+                    return true, "House " .. data.house .. " delivered candy and exited"
+                end
+                task.wait(1)
+                if not alive() then return false, "Stopped after leaving house" end
+                note("Exited without candy · delivery NOT counted")
+                if X.candyCleanup then pcall(X.candyCleanup) X.candyCleanup = nil end
+                return false, "House " .. data.house .. " exited without candy confirmation"
+            end
+            local character, humanoid, root = parts()
+            local room = workspace:FindFirstChild("Map")
+            room = room and room:FindFirstChild("ChristmasChimneyRooms")
+            local prompt, promptDistance, promptScore = nil, math.huge, -1
+            for _, candidate in ipairs(room and room:GetDescendants() or {}) do
+                if candidate:IsA("ProximityPrompt") and candidate.Enabled then
+                    local host = candidate.Parent
+                    local pos = host and (host:IsA("BasePart") and host.Position or host:IsA("Model") and host:GetPivot().Position)
+                    local distance = pos and (pos - root.Position).Magnitude or math.huge
+                    local score = objectivePromptScore(candidate, data.objective)
+                    if distance <= 35 and (score > promptScore or (score == promptScore and distance < promptDistance)) then
+                        prompt, promptDistance, promptScore = candidate, distance, score
+                    end
+                end
+            end
+            local enemyFolder = workspace:FindFirstChild("Enemies")
+            local enemy
+            for _, model in ipairs(enemyFolder and enemyFolder:GetChildren() or {}) do
+                local enemyHumanoid = model:FindFirstChildOfClass("Humanoid")
+                local enemyRoot = model:FindFirstChild("HumanoidRootPart")
+                if enemyHumanoid and enemyRoot and enemyHumanoid.Health > 0
+                    and (enemyRoot.Position - root.Position).Magnitude < 200 then
+                    enemy = model
+                    break
+                end
+            end
+            local sceneTarget
+            if not data.vaseDone and os.clock() >= (data.vaseRetryAt or 0) then
+                if data.scene == "RichMan" then
+                    sceneTarget = findRichManVase(room)
+                end
+                if not sceneTarget then
+                    sceneTarget = findObjectiveProp(room, data.objective, root)
+                end
+            end
+            local rings = workspace:FindFirstChild("ChristmasTalkRings")
+            local hint = rings and rings:FindFirstChild("TalkHint")
+            local activeDialogue = dialogue and dialogue.getActiveDialogue and dialogue.getActiveDialogue()
+            if sceneTarget then
+                X.state = "Scene task"
+                local vasePart = sceneTarget:IsA("BasePart") and sceneTarget or sceneTarget:FindFirstChildWhichIsA("BasePart", true)
+                if vasePart then
+                    local distance = (vasePart.Position - root.Position).Magnitude
+                    if distance > 8 then
+                        humanoid:MoveTo(vasePart.Position)
+                        note("RichMan · approaching the Ming vase to distract the Butler")
+                    elseif os.clock() - (data.vaseLastAttack or 0) >= 0.35 then
+                        data.vaseLastAttack = os.clock()
+                        local backpack = player:FindFirstChildOfClass("Backpack")
+                        local tool
+                        for _, container in ipairs({ character, backpack }) do
+                            if container then
+                                for _, item in ipairs(container:GetChildren()) do
+                                    if item:IsA("Tool") and (item.ToolTip == "Melee" or item.ToolTip == "Sword") then
+                                        tool = item
+                                        break
+                                    end
+                                end
+                            end
+                            if tool then break end
+                        end
+                        if tool then
+                            if tool.Parent ~= character then humanoid:EquipTool(tool) task.wait(0.12) end
+                            local controllers = ReplicatedStorage:FindFirstChild("Controllers")
+                            local combatModule = controllers and controllers:FindFirstChild("CombatController")
+                            local combatOk, combat = pcall(function() return require(combatModule) end)
+                            local attacked = false
+                            if combatOk and type(combat) == "table" and type(combat.Attack) == "function" then
+                                attacked = pcall(function() combat:Attack(tool) end)
+                            end
+                            if not attacked then pcall(function() tool:Activate() end) end
+                            if os.clock() - (data.vaseNoticeAt or 0) > 2 then
+                                note("RichMan · attacking the Ming vase; waiting for Butler to leave the host")
+                                data.vaseNoticeAt = os.clock()
+                            end
+                        else
+                            note("RichMan · no Melee/Sword tool available to break the vase")
+                            data.vaseRetryAt = os.clock() + 2
+                        end
+                    end
+                    if not sceneTarget.Parent then
+                        data.vaseDone = true
+                        note("RichMan · vase cleared; resuming host interaction")
+                    elseif os.clock() - (data.vaseLastAttack or 0) > 8 then
+                        data.vaseRetryAt = os.clock() + 1.5
+                    end
+                else
+                    data.vaseDone = true
+                end
+                task.wait(0.25)
+                idle = os.clock()
+            elseif enemy then
+                X.state = "Farming"
+                local enemyHumanoid = enemy:FindFirstChildOfClass("Humanoid")
+                local enemyRoot = enemy:FindFirstChild("HumanoidRootPart")
+                note("Combat inside house · " .. enemy.Name)
+                local backpack = player:FindFirstChildOfClass("Backpack")
+                local tool
+                for _, container in ipairs({ character, backpack }) do
+                    if container then
+                        for _, item in ipairs(container:GetChildren()) do
+                            if item:IsA("Tool") and (item.ToolTip == "Melee" or item.ToolTip == "Sword") then
+                                tool = item
+                                break
+                            end
+                        end
+                    end
+                    if tool then break end
+                end
+                if not tool then return false, "No Melee/Sword tool available for native combat" end
+                if tool.Parent ~= character then humanoid:EquipTool(tool) task.wait(0.15) end
+                local controllers = ReplicatedStorage:FindFirstChild("Controllers")
+                local combatModule = controllers and controllers:FindFirstChild("CombatController")
+                local combatOk, combat = pcall(function() return require(combatModule) end)
+                if not combatOk or type(combat) ~= "table" or type(combat.Attack) ~= "function" then
+                    return false, "Native CombatController:Attack unavailable"
+                end
+                local remotes = ReplicatedStorage:FindFirstChild("Remotes")
+                local comm = remotes and remotes:FindFirstChild("CommF_")
+                if not character:FindFirstChild("HasBuso") and comm then
+                    task.spawn(function() pcall(function() comm:InvokeServer("Buso") end) end)
+                end
+                local function houseTargets()
+                    local result = {}
+                    local folder = workspace:FindFirstChild("Enemies")
+                    local _, _, currentRoot = parts()
+                    if not folder or not currentRoot then return result end
+                    for _, model in ipairs(folder:GetChildren()) do
+                        local hum = model:FindFirstChildOfClass("Humanoid")
+                        local modelRoot = model:FindFirstChild("HumanoidRootPart")
+                        if hum and hum.Health > 0 and modelRoot
+                            and (modelRoot.Position - currentRoot.Position).Magnitude <= 200 then
+                            table.insert(result, model)
+                        end
+                    end
+                    return result
+                end
+                local originalMobState = setmetatable({}, { __mode = "k" })
+                local function stopBring()
+                    if X.bringConn then pcall(function() X.bringConn:Disconnect() end) X.bringConn = nil end
+                    for part, saved in pairs(originalMobState) do
+                        if part and part.Parent then
+                            pcall(function()
+                                part.CanCollide = saved.canCollide
+                                local mobHumanoid = saved.humanoid
+                                if mobHumanoid and mobHumanoid.Parent then
+                                    mobHumanoid.WalkSpeed = saved.walkSpeed
+                                    mobHumanoid.JumpPower = saved.jumpPower
+                                end
+                            end)
+                        end
+                    end
+                    table.clear(originalMobState)
+                end
+                local ownerCheck = isnetworkowner
+                if type(ownerCheck) == "function" then
+                    X.bringConn = RunService.Heartbeat:Connect(function()
+                        if not alive() or not indoors() then return end
+                        local targets = houseTargets()
+                        local anchorModel = targets[1]
+                        local anchorRoot = anchorModel and anchorModel:FindFirstChild("HumanoidRootPart")
+                        if not anchorRoot then return end
+                        local anchor = anchorRoot.Position
+                        for _, model in ipairs(targets) do
+                            local mobRoot = model:FindFirstChild("HumanoidRootPart")
+                            local mobHumanoid = model:FindFirstChildOfClass("Humanoid")
+                            if mobRoot and mobHumanoid then
+                                local near = (mobRoot.Position - anchor).Magnitude <= 300
+                                if near then
+                                    local okOwner, owns = pcall(ownerCheck, mobRoot)
+                                    if okOwner and owns then
+                                        if not originalMobState[mobRoot] then
+                                            originalMobState[mobRoot] = {
+                                                canCollide = mobRoot.CanCollide,
+                                                humanoid = mobHumanoid,
+                                                walkSpeed = mobHumanoid.WalkSpeed,
+                                                jumpPower = mobHumanoid.JumpPower,
+                                            }
+                                        end
+                                        pcall(function()
+                                            mobRoot.CFrame = CFrame.new(anchor)
+                                            mobRoot.AssemblyLinearVelocity = Vector3.zero
+                                            mobRoot.AssemblyAngularVelocity = Vector3.zero
+                                            mobRoot.CanCollide = false
+                                            mobHumanoid.WalkSpeed = 0
+                                            mobHumanoid.JumpPower = 0
+                                        end)
+                                    end
+                                end
+                            end
+                        end
+                    end)
+                else
+                    note("Bring Mob unavailable · isnetworkowner missing")
+                end
+                local fightStarted, lastDamageAt = os.clock(), os.clock()
+                local combo, targetIndex, lastHealthSum = 0, 0, nil
+                local lastNoDamageNotice = 0
+                while alive() and indoors() and os.clock() - fightStarted < 60 do
+                    local currentCharacter, currentHumanoid, currentRoot = parts()
+                    if not currentCharacter then break end
+                    if inCutscene(currentCharacter) then
+                        X.state = "Waiting"
+                        note("Waiting for InCutscene to finish before attacking")
+                        repeat task.wait(0.25) until not alive() or not indoors()
+                            or not inCutscene(player.Character)
+                        if not alive() or not indoors() then break end
+                        X.state = "Farming"
+                    end
+                    if currentHumanoid.Health < currentHumanoid.MaxHealth * 0.3 then
+                        X.state = "Waiting"
+                        note("Low health · retreating to heal")
+                        local safe = currentRoot.Position + Vector3.new(0, 80, 0)
+                        while alive() and indoors() and currentHumanoid.Health < currentHumanoid.MaxHealth * 0.7 do
+                            step(safe, 150, RunService.Heartbeat:Wait())
+                        end
+                        restore()
+                        note("Health recovered · returning to enemy")
+                        X.state, fightStarted, started = "Farming", os.clock(), os.clock()
+                    end
+                    local targets = houseTargets()
+                    if #targets == 0 then break end
+                    local healthSum = 0
+                    for _, model in ipairs(targets) do
+                        local mobHumanoid = model:FindFirstChildOfClass("Humanoid")
+                        if mobHumanoid then healthSum += mobHumanoid.Health end
+                    end
+                    if lastHealthSum and healthSum < lastHealthSum then
+                        lastDamageAt = os.clock()
+                        note("Damage confirmed · nearby NPC HP " .. tostring(math.floor(healthSum)))
+                    end
+                    lastHealthSum = healthSum
+                    local inRange = {}
+                    for _, candidate in ipairs(targets) do
+                        local candidateHead = candidate:FindFirstChild("Head")
+                        if candidateHead and (candidateHead.Position - currentRoot.Position).Magnitude <= 60 then
+                            table.insert(inRange, candidate)
+                        end
+                    end
+                    if #inRange == 0 then
+                        targetIndex = (targetIndex % #targets) + 1
+                    else
+                        targetIndex = (targetIndex % #inRange) + 1
+                    end
+                    local target = #inRange > 0 and inRange[targetIndex] or targets[targetIndex]
+                    local targetRoot = target and target:FindFirstChild("HumanoidRootPart")
+                    if targetRoot then
+                        step(targetRoot.Position + Vector3.new(0, 7, 0), 100, RunService.Heartbeat:Wait())
+                    else
+                        task.wait(0.1)
+                    end
+                    if os.clock() - lastHit >= 0.35 then
+                        lastHit = os.clock()
+                        combo = combo % 4 + 1
+                        local sent, sendError = sendGiftFastHit(target, currentRoot, combo)
+                        if not sent and targetRoot
+                            and (targetRoot.Position - currentRoot.Position).Magnitude <= 14 then
+                            -- Same native fallback used by Auto Farm when hit-sender is unavailable.
+                            local attackOk, attackError = pcall(function() combat:Attack(tool) end)
+                            if attackOk then sent = true else sendError = tostring(attackError) end
+                        end
+                        if not sent and os.clock() - lastNoDamageNotice > 3 then
+                            note("Fast Attack unavailable · " .. tostring(sendError))
+                            lastNoDamageNotice = os.clock()
+                        end
+                    end
+                    if os.clock() - lastDamageAt > 4 and os.clock() - lastNoDamageNotice > 3 then
+                        note("Fast Attack active · waiting for server damage confirmation")
+                        lastNoDamageNotice = os.clock()
+                    end
+                end
+                stopBring()
+                restore()
+                idle = os.clock()
+            elseif activeDialogue then
+                X.state = "Waiting"
+                local gui = player.PlayerGui:FindFirstChild("DialogueGui")
+                local window = gui and gui:FindFirstChild("DialogueWindow")
+                local options = gui and gui:FindFirstChild("OptionsList", true)
+                local scroller = options and options:FindFirstChild("Scroller")
+                local buttons = {}
+                for _, option in ipairs(scroller and scroller:GetChildren() or {}) do
+                    local button = option:FindFirstChild("Button")
+                    if button and option.Visible then table.insert(buttons, button) end
+                end
+                if #buttons == 1 then
+                    tap(buttons[1])
+                    note("Dialogue action · " .. tostring(buttons[1].Text))
+                elseif #buttons > 1 then
+                    local best, bestScore
+                    for _, button in ipairs(buttons) do
+                        local textValue = string.lower(tostring(button.Text or ""))
+                        for _, child in ipairs(button:GetDescendants()) do
+                            if child:IsA("TextLabel") then textValue = textValue .. " " .. string.lower(child.Text) end
+                        end
+                        local score = 0
+                        for _, word in ipairs({ "gift", "deliver", "yes", "accept", "continue", "help", "give", "regalo", "entregar", "si", "ayudar" }) do
+                            if string.find(textValue, word, 1, true) then score += 2 end
+                        end
+                        for _, word in ipairs({ "no", "cancel", "leave", "later", "decline", "salir", "despues" }) do
+                            if string.find(textValue, word, 1, true) then score -= 4 end
+                        end
+                        if score > 0 and (not bestScore or score > bestScore) then best, bestScore = button, score end
+                    end
+                    if best then
+                        tap(best)
+                        note("Selected delivery dialogue option · " .. tostring(best.Text))
+                        warned = false
+                    elseif not warned then
+                        warned = true
+                        local choices = {}
+                        for _, button in ipairs(buttons) do table.insert(choices, tostring(button.Text)) end
+                        note("Unrecognized dialogue choices · " .. table.concat(choices, " / "))
+                    end
+                elseif window then
+                    tap(window)
+                end
+                task.wait(1)
+                idle = os.clock()
+            elseif prompt then
+                X.state = "Waiting"
+                local host = prompt.Parent
+                local pos = host and (host:IsA("BasePart") and host.Position or host:IsA("Model") and host:GetPivot().Position)
+                if pos then humanoid:MoveTo(pos) end
+                waitFor(5, function() return pos and (root.Position - pos).Magnitude <= prompt.MaxActivationDistance end)
+                note("House " .. data.house .. " · " .. tostring(prompt.ActionText))
+                local fire = fireproximityprompt
+                if type(fire) ~= "function" then return false, "fireproximityprompt unavailable" end
+                fire(prompt)
+                task.wait(2)
+                idle = os.clock()
+            elseif hint and (not data.rung or os.clock() - (data.ringAttemptAt or 0) > 5) then
+                X.state = "Waiting"
+                humanoid:MoveTo(Vector3.new(hint.Position.X, root.Position.Y, hint.Position.Z))
+                task.wait(1)
+                data.rung = true
+                data.ringAttemptAt = os.clock()
+                note("House " .. data.house .. " · Ring " .. tostring(data.ring) .. " · sending/retrying")
+                remote:FireServer(commands.Ring, data.ring)
+                task.wait(1)
+                idle = os.clock()
+            elseif data.candyConfirmed and os.clock() - idle > 2 then
+                local exit = room and room:FindFirstChild("ExitZone", true)
+                if exit and exit:IsA("BasePart") then
+                    X.state = "Traveling"
+                    note("Candy confirmed · leaving house")
+                    humanoid:MoveTo(Vector3.new(exit.Position.X, root.Position.Y, exit.Position.Z))
+                    waitFor(8, function() return not indoors() end)
+                else
+                    return false, "Candy confirmed but ExitZone not found"
+                end
+                idle = os.clock()
+            elseif data.finished and not data.candyConfirmed then
+                if os.clock() - idle > 10 and os.clock() - lastHit > 10 then
+                    note("Scene finished · waiting for candy notification; staying inside")
+                    idle = os.clock()
+                end
+                task.wait(0.5)
+            elseif os.clock() - idle > 45 then
+                note("No candy confirmation yet · continuing house objectives")
+                idle = os.clock()
+            else
+                task.wait(0.35)
+            end
+        end
+        return false, "House " .. data.house .. " timed out or was interrupted"
+    end
+
+    local function start(total)
+        X.stop()
+        local mine = X.run
+        setActiveFeature("Auto Deliver Gifts", true)
+        if not (remote and commands and dialogue) then
+            X.state = "Error"
+            note("Christmas game modules/remotes are unavailable")
+            setActiveFeature("Auto Deliver Gifts", false)
+            return
+        end
+        task.spawn(function()
+            local done = 0
+            while mine == X.run and done < total and player:GetAttribute("ChristmasDeliveriesAvailable") do
+                local ok, success, message = pcall(deliverOne, mine)
+                restore()
+                if mine ~= X.run then return end
+                if not ok then
+                    X.state = "Error"
+                    if X.conn then pcall(function() X.conn:Disconnect() end) X.conn = nil end
+                    restore()
+                    note("Error: " .. tostring(success))
+                    setActiveFeature("Auto Deliver Gifts", false)
+                    return
+                end
+                note((success and "Completed: " or "Attempt incomplete: ") .. tostring(message))
+                if not success then
+                    if X.candyCleanup then pcall(X.candyCleanup) X.candyCleanup = nil end
+                    if mine ~= X.run then return end
+                    X.state = "Retrying"
+                    note("Delivery not counted · retrying the active house/chimney")
+                    task.wait(3)
+                else
+                    done += 1
+                    task.wait(3)
+                end
+            end
+            if mine == X.run then
+                X.state = "Completed"
+                if X.conn then pcall(function() X.conn:Disconnect() end) X.conn = nil end
+                restore()
+                note("Deliveries completed: " .. tostring(done))
+                setActiveFeature("Auto Deliver Gifts", false)
+            end
+        end)
+    end
+
+    ui.toggle(left, "Auto Deliver Gifts", "Automates supported Christmas chimney scenes. Unrecognized multi-choice dialogue pauses for manual input.", false, function(value)
+        if value then
+            local blocked = { "Auto Farm", "Auto Boss", "Chest Farm", "Fly", "Teleport", "Auto Teleport", "Travel" }
+            for _, name in ipairs(blocked) do
+                if activeFeatureStates[name] then
+                    ctx.notify("Auto Deliver Gifts", "Stop " .. name .. " before starting gift delivery.", "Warning")
+                    return
+                end
+            end
+            local character = player.Character
+            local root = character and character:FindFirstChild("HumanoidRootPart")
+            if root and (root:FindFirstChild("BE_BF_FlyVelocity") or root:FindFirstChild("BE_BF_AutoFarmVelocity")
+                or root:FindFirstChild("BE_BF_BossVelocity")) then
+                ctx.notify("Auto Deliver Gifts", "Another movement controller is active. Stop it first.", "Warning")
+                return
+            end
+            setActiveFeature("Auto Deliver Gifts", true)
+            X.state = "Starting"
+            status.Text = X.state
+            start(count)
+        else
+            X.stop()
+        end
+    end, "package")
+    ctx.onUnload(function() X.stop() end)
+end
+
 local function buildPendingSection(ctx, page, sectionName, iconName)
     local ui = ctx.ui
     local left = ui.section(page.left, sectionName, iconName or "clock")
@@ -2004,7 +2853,7 @@ local definition = {
     GameIds = { 994732206 },
     PlaceIds = { 2753915549, 4442272183, 7449423635, 85211729168715, 113741252407134, 114279672983750, 79091703265657, 100117331123089 },
     Icon = "compass",
-    Defaults = { showMastery = true, farmWeapon = "Melee", farmGoal = "Level + Beli", farmTravelSpeed = 800, farmAttackRange = 14, farmFastAttack = true, farmBringMob = true, farmAutoQuest = true, farmAerial = true, farmHoverHeight = 25, espMaxDistance = 2500, espShowDistance = true, espThroughWalls = false, walkSpeed = 80, flySpeed = 90, flyMode = "MoveDirection", fpsCap = 60 },
+    Defaults = { christmasDeliveryCount = 1, showMastery = true, farmWeapon = "Melee", farmGoal = "Level + Beli", farmTravelSpeed = 800, farmAttackRange = 14, farmFastAttack = true, farmBringMob = true, farmAutoQuest = true, farmAerial = true, farmHoverHeight = 25, espMaxDistance = 2500, espShowDistance = true, espThroughWalls = false, walkSpeed = 80, flySpeed = 90, flyMode = "MoveDirection", fpsCap = 60 },
     Tabs = {
         { Name = "Blox Fruits / Dashboard", Icon = "compass", Build = buildHome },
         { Name = "Blox Fruits / Player - ESP", Icon = "eye", Build = buildVisuals },
@@ -2012,6 +2861,7 @@ local definition = {
         { Name = "Blox Fruits / Farm", Icon = "tractor", Build = function(ctx, page)
             buildFarmRoute(ctx, page)
             buildBossFarm(ctx, page)
+            buildChristmasDeliveries(ctx, page)
         end },
         { Name = "Blox Fruits / Quest Planner", Icon = "compass", Build = buildQuestPlanner },
         { Name = "Blox Fruits / Materials & Mastery", Icon = "gem", Build = buildInventory },
