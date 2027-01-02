@@ -2073,6 +2073,14 @@ local function buildChristmasDeliveries(ctx, page)
         X.run += 1
         X.state = "Idle"
         if X.conn then pcall(function() X.conn:Disconnect() end) X.conn = nil end
+        local _, humanoid, root = parts()
+        if humanoid and root then
+            pcall(function()
+                humanoid:MoveTo(root.Position)
+                humanoid:Move(Vector3.zero, false)
+                root.AssemblyLinearVelocity = Vector3.zero
+            end)
+        end
         restore()
         status.Text = "Idle"
         detail.Text = "Stopped; character collision restored"
