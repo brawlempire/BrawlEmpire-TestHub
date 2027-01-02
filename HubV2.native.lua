@@ -6783,7 +6783,7 @@ local function buildChristmasDeliveries(ctx, page)
                 local part = object:IsA("BasePart") and object or object:FindFirstChildWhichIsA("BasePart", true)
                 if part and part:IsDescendantOf(room) then
                     local distance = root and (part.Position - root.Position).Magnitude or math.huge
-                    if not bestDistance or distance < bestDistance then
+                    if distance <= 120 and (not bestDistance or distance < bestDistance) then
                         best, bestDistance = object, distance
                     end
                 end
@@ -6833,7 +6833,7 @@ local function buildChristmasDeliveries(ctx, page)
                         local part = object:IsA("BasePart") and object or object:FindFirstChildWhichIsA("BasePart", true)
                         if part then
                             local distance = (part.Position - root.Position).Magnitude
-                            if not bestScore or score > bestScore or (score == bestScore and distance < bestDistance) then
+                            if distance <= 120 and (not bestScore or score > bestScore or (score == bestScore and distance < bestDistance)) then
                                 best, bestScore, bestDistance = object, score, distance
                             end
                         end
