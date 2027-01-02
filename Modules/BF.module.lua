@@ -2217,6 +2217,47 @@ local function buildChristmasDeliveries(ctx, page)
             or string.find(promptText, "speak", 1, true) then score += 2 end
         return score
     end
+    local function findObjectiveProp(room, objective, root)
+        local textValue = string.lower(tostring(objective or ""))
+        local destructive = false
+        for _, verb in ipairs({ "break", "destroy", "smash", "crack", "shatter", "hit", "attack", "damage", "rompe", "romper", "destruye", "golpea" }) do
+            if string.find(textValue, verb, 1, true) then destructive = true break end
+        end
+        if not destructive or not room or not root then return nil end
+        local ignored = {
+            the=true, and=true, with=true, from=true, this=true, that=true, your=true,
+            break=true, destroy=true, smash=true, crack=true, shatter=true, hit=true,
+            attack=true, damage=true, rompa=true, romper=true, destruye=true, golpea=true,
+            butler=true, guard=true, host=true, npc=true, enemy=true, object=true
+        }
+        local words = {}
+        for word in textValue:gmatch("[%w']+") do
+            if #word >= 4 and not ignored[word] then table.insert(words, word) end
+        end
+        local best, bestScore, bestDistance
+        for _, object in ipairs(room:GetDescendants()) do
+            if object:IsA("Model") or object:IsA("BasePart") then
+                local name = string.lower(tostring(object.Name))
+                local isCharacter = object:IsA("Model") and object:FindFirstChildOfClass("Humanoid") ~= nil
+                if not isCharacter and name ~= "part" and name ~= "meshpart" and name ~= "handle" then
+                    local score = 0
+                    for _, word in ipairs(words) do
+                        if string.find(name, word, 1, true) then score += 3 end
+                    end
+                    if score > 0 then
+                        local part = object:IsA("BasePart") and object or object:FindFirstChildWhichIsA("BasePart", true)
+                        if part then
+                            local distance = (part.Position - root.Position).Magnitude
+                            if not bestScore or score > bestScore or (score == bestScore and distance < bestDistance) then
+                                best, bestScore, bestDistance = object, score, distance
+                            end
+                        end
+                    end
+                end
+            end
+        end
+        return best
+    end
     local function deliverOne(mine)
         local function alive()
             return mine == X.run and parts() ~= nil
@@ -2240,7 +2281,7 @@ local function buildChristmasDeliveries(ctx, page)
         local data = {
             house = "?", scene = "Unknown", sceneAction = "", sceneArgs = {},
             objective = "", objectiveChangedAt = 0, sceneAnnounced = false,
-            vaseDone = false, vaseLastAttack = 0, vaseRetryAt = 0,
+            vaseDone = false, vaseLastAttack = 0, vaseRetryAt = 0, vaseNoticeAt = 0,
             ring = 1, rung = false, ringAttemptAt = 0, finished = false, candyConfirmed = false
         }
         X.last = data
@@ -2380,8 +2421,13 @@ local function buildChristmasDeliveries(ctx, page)
                 end
             end
             local sceneTarget
-            if data.scene == "RichMan" and not data.vaseDone and os.clock() >= (data.vaseRetryAt or 0) then
-                sceneTarget = findRichManVase(room)
+            if not data.vaseDone and os.clock() >= (data.vaseRetryAt or 0) then
+                if data.scene == "RichMan" then
+                    sceneTarget = findRichManVase(room)
+                end
+                if not sceneTarget then
+                    sceneTarget = findObjectiveProp(room, data.objective, root)
+                end
             end
             local rings = workspace:FindFirstChild("ChristmasTalkRings")
             local hint = rings and rings:FindFirstChild("TalkHint")
