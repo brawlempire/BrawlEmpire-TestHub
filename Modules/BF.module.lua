@@ -1904,6 +1904,10 @@ local function buildSystem(ctx, page)
         ctx.save()
     end)
     ui.toggle(left, "Fly", "Local character flight; use movement controls and jump to rise.", false, function(value)
+        if value and activeFeatureStates["Auto Deliver Gifts"] then
+            ctx.notify("Fly", "Stop Auto Deliver Gifts before starting manual Fly.", "Warning")
+            return
+        end
         setActiveFeature("Fly", value)
         if value then startFly() else stopFly() end
     end, "wind")
@@ -2004,7 +2008,7 @@ end
 -- TEST Christmas automation. Isolated from the existing farm and boss controllers.
 local function buildChristmasDeliveries(ctx, page)
     local ui = ctx.ui
-    local left = ui.section(page.left, "Christmas Deliveries", "gift")
+    local left = ui.section(page.left, "Christmas Deliveries", "package")
     local right = ui.section(page.right, "Delivery Status", "package")
     local status = ui.info(left, "Status", "Idle", "activity")
     local detail = ui.info(right, "Current step", "Waiting to start", "info")
@@ -2015,7 +2019,7 @@ local function buildChristmasDeliveries(ctx, page)
         count = math.clamp(math.floor(value), 1, 41)
         ctx.settings.christmasDeliveryCount = count
         ctx.save()
-    end, "gift")
+    end, "package")
 
     local RunService = game:GetService("RunService")
     local CollectionService = game:GetService("CollectionService")
@@ -2174,7 +2178,7 @@ local function buildChristmasDeliveries(ctx, page)
             local character, humanoid, root = parts()
             local room = workspace:FindFirstChild("Map")
             room = room and room:FindFirstChild("ChristmasChimneyRooms")
-            local prompt, promptCount, promptDistance
+            local prompt, promptCount, promptDistance = nil, 0, math.huge
             for _, candidate in ipairs(room and room:GetDescendants() or {}) do
                 if candidate:IsA("ProximityPrompt") and candidate.Enabled then
                     promptCount += 1
@@ -2320,6 +2324,7 @@ local function buildChristmasDeliveries(ctx, page)
     local function start(total)
         X.stop()
         local mine = X.run
+        setActiveFeature("Auto Deliver Gifts", true)
         if not (remote and commands and dialogue) then
             X.state = "Error"
             note("Christmas game modules/remotes are unavailable")
@@ -2334,6 +2339,8 @@ local function buildChristmasDeliveries(ctx, page)
                 if mine ~= X.run then return end
                 if not ok then
                     X.state = "Error"
+                    if X.conn then pcall(function() X.conn:Disconnect() end) X.conn = nil end
+                    restore()
                     note("Error: " .. tostring(success))
                     setActiveFeature("Auto Deliver Gifts", false)
                     return
@@ -2341,6 +2348,8 @@ local function buildChristmasDeliveries(ctx, page)
                 note((success and "Completed: " or "Failed: ") .. tostring(message))
                 if not success then
                     X.state = "Error"
+                    if X.conn then pcall(function() X.conn:Disconnect() end) X.conn = nil end
+                    restore()
                     setActiveFeature("Auto Deliver Gifts", false)
                     return
                 end
@@ -2349,6 +2358,8 @@ local function buildChristmasDeliveries(ctx, page)
             end
             if mine == X.run then
                 X.state = "Completed"
+                if X.conn then pcall(function() X.conn:Disconnect() end) X.conn = nil end
+                restore()
                 note("Deliveries completed: " .. tostring(done))
                 setActiveFeature("Auto Deliver Gifts", false)
             end
@@ -2378,7 +2389,7 @@ local function buildChristmasDeliveries(ctx, page)
         else
             X.stop()
         end
-    end, "gift")
+    end, "package")
     ctx.onUnload(function() X.stop() end)
 end
 
@@ -2398,7 +2409,7 @@ local definition = {
     GameIds = { 994732206 },
     PlaceIds = { 2753915549, 4442272183, 7449423635, 85211729168715, 113741252407134, 114279672983750, 79091703265657, 100117331123089 },
     Icon = "compass",
-    Defaults = { showMastery = true, farmWeapon = "Melee", farmGoal = "Level + Beli", farmTravelSpeed = 800, farmAttackRange = 14, farmFastAttack = true, farmBringMob = true, farmAutoQuest = true, farmAerial = true, farmHoverHeight = 25, espMaxDistance = 2500, espShowDistance = true, espThroughWalls = false, walkSpeed = 80, flySpeed = 90, flyMode = "MoveDirection", fpsCap = 60 },
+    Defaults = { christmasDeliveryCount = 1, showMastery = true, farmWeapon = "Melee", farmGoal = "Level + Beli", farmTravelSpeed = 800, farmAttackRange = 14, farmFastAttack = true, farmBringMob = true, farmAutoQuest = true, farmAerial = true, farmHoverHeight = 25, espMaxDistance = 2500, espShowDistance = true, espThroughWalls = false, walkSpeed = 80, flySpeed = 90, flyMode = "MoveDirection", fpsCap = 60 },
     Tabs = {
         { Name = "Blox Fruits / Dashboard", Icon = "compass", Build = buildHome },
         { Name = "Blox Fruits / Player - ESP", Icon = "eye", Build = buildVisuals },
