@@ -6745,14 +6745,32 @@ local function buildChristmasDeliveries(ctx, page)
             local mouth = nearestOpenMouth()
             if not mouth then
                 X.state = "Traveling"
-                note("North Pole route · provisional, not yet Delta-tested")
+                note("No open chimney nearby · moving to North Pole")
                 local _, _, root = parts()
+                if not root then return false, "Character unavailable before North Pole travel" end
                 glide(Vector3.new(root.Position.X, 250, root.Position.Z), 300)
+                if not alive() then return false, "Stopped during North Pole travel" end
                 glide(Vector3.new(-1042, 250, -14500), 300)
+                if not alive() then return false, "Stopped during North Pole travel" end
                 glide(Vector3.new(-1042, 60, -14500), 150)
-                mouth = waitFor(8, nearestOpenMouth)
+                if not alive() then return false, "Stopped during North Pole travel" end
+
+                -- Chimneys open on a cycle. Stay active and keep scanning instead of
+                -- treating a temporarily closed set as a failed delivery.
+                local lastNotice = 0
+                while alive() and not mouth do
+                    mouth = nearestOpenMouth()
+                    if not mouth then
+                        X.state = "Waiting"
+                        if os.clock() - lastNotice >= 15 then
+                            note("Waiting for an open chimney · scanning again")
+                            lastNotice = os.clock()
+                        end
+                        task.wait(2)
+                    end
+                end
+                if not alive() then return false, "Stopped while waiting for an open chimney" end
             end
-            if not mouth then return false, "No open chimney found" end
             X.state = "Traveling"
             note("Entering open chimney")
             local _, _, root = parts()
